@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { useNavigate, useRouterState } from "@tanstack/react-router"
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router"
 
 import {
   AuthDialog,
@@ -24,6 +24,7 @@ export type AppShellProps = {
  */
 export function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate()
+  const router = useRouter()
   const { refresh } = usePermissions()
   const [authMode, setAuthMode] = useState<AuthMode | null>(null)
   const [logoutOpen, setLogoutOpen] = useState(false)
@@ -40,17 +41,25 @@ export function AppShell({ children }: AppShellProps) {
     return unsubscribe
   }, [])
 
-  const isAuthOnlyRoute = useRouterState({
-    select: (state) =>
-      state.matches.some(
-        (match) =>
-          match.routeId === "/_authenticated" ||
-          match.routeId.startsWith("/_authenticated/"),
-      ),
+  const signInReturnUrl = useRouterState({
+    select: (state) => {
+      if (state.location.pathname !== "/sign-in") return null
+      const redirect = (state.location.search as { redirect?: unknown }).redirect
+      return typeof redirect === "string" ? redirect : null
+    },
   })
 
   const handleSignedIn = async () => {
     await refresh()
+    if (router.state.location.pathname === "/sign-in") {
+      const redirect = signInReturnUrl
+      const returnUrl =
+        redirect?.startsWith("/") && !redirect.startsWith("//") &&
+        !redirect.includes("\\")
+          ? redirect
+          : "/"
+      router.history.replace(returnUrl)
+    }
   }
 
   const handleSignOut = async () => {
@@ -61,9 +70,7 @@ export function AppShell({ children }: AppShellProps) {
       setSigningOut(false)
       setLogoutOpen(false)
       await refresh()
-      // Signed-in-only pages cannot render without a session and their guard
-      // only runs on navigation, so send them home. Everything else stays put.
-      if (isAuthOnlyRoute) await navigate({ to: "/" })
+      await navigate({ to: "/" })
     }
   }
 

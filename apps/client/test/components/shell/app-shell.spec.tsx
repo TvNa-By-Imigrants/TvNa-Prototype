@@ -4,12 +4,17 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppShell } from '@/components/shell/app-shell'
 import { LanguageProvider } from '@/i18n'
-import { signOut } from '@/lib/auth'
+import { signIn, signOut } from '@/lib/auth'
 import { openAuthDialog } from '@/lib/auth-dialog'
 import { appEn } from '@/i18n/app-en'
 
 const navigate = vi.fn()
 const refresh = vi.fn()
+const historyReplace = vi.hoisted(() => vi.fn())
+const currentLocation = vi.hoisted(() => ({
+  pathname: '/',
+  search: {} as Record<string, unknown>,
+}))
 const authOnly = vi.hoisted(() => ({ value: false }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -17,17 +22,22 @@ vi.mock('@tanstack/react-router', () => ({
     <a {...props}>{children}</a>
   ),
   useNavigate: () => navigate,
+  useRouter: () => ({
+    state: { location: currentLocation },
+    history: { replace: historyReplace },
+  }),
   useRouterState: (opts?: { select?: (s: unknown) => unknown }) =>
     opts?.select
       ? opts.select({
           matches: [
             { routeId: authOnly.value ? '/_authenticated/pokemon' : '/' },
           ],
+          location: currentLocation,
         })
       : {},
 }))
 
-vi.mock('@/lib/auth', () => ({ signOut: vi.fn() }))
+vi.mock('@/lib/auth', () => ({ signIn: vi.fn(), signOut: vi.fn() }))
 
 const session = vi.hoisted(() => ({
   user: { id: 'u1', name: 'Sok', email: 'sok@b.test' } as unknown,
@@ -44,6 +54,7 @@ vi.mock('@/lib/permissions', () => ({
 }))
 
 const mockedSignOut = vi.mocked(signOut)
+const mockedSignIn = vi.mocked(signIn)
 
 function renderShell() {
   return render(
@@ -71,6 +82,10 @@ describe('AppShell auth dialogs', () => {
     navigate.mockReset()
     refresh.mockReset().mockResolvedValue(undefined)
     mockedSignOut.mockReset().mockResolvedValue(undefined)
+    mockedSignIn.mockReset().mockResolvedValue({ ok: true })
+    historyReplace.mockReset()
+    currentLocation.pathname = '/'
+    currentLocation.search = {}
     authOnly.value = false
   })
 
@@ -84,7 +99,7 @@ describe('AppShell auth dialogs', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it('stays on the page after signing out of an ordinary route', async () => {
+  it('redirects to the public landing page after signing out', async () => {
     const user = userEvent.setup()
     renderShell()
 
@@ -92,17 +107,21 @@ describe('AppShell auth dialogs', () => {
 
     await waitFor(() => expect(mockedSignOut).toHaveBeenCalled())
     await waitFor(() => expect(refresh).toHaveBeenCalled())
-    expect(navigate).not.toHaveBeenCalled()
-    expect(screen.getByText('page content')).toBeTruthy()
+    expect(navigate).toHaveBeenCalledWith({ to: '/' })
   })
 
-  it('leaves a signed-in-only page, which cannot render without a session', async () => {
-    authOnly.value = true
+  it('returns to the requested internal URL after signing in', async () => {
+    currentLocation.pathname = '/sign-in'
+    currentLocation.search = { redirect: '/plan?draft=1' }
     const user = userEvent.setup()
     renderShell()
 
-    await confirmSignOut(user)
+    openAuthDialog('login')
+    await screen.findByRole('dialog')
+    await user.type(screen.getByLabelText(/email/i), 'sok@example.com')
+    await user.type(screen.getByLabelText(/^password/i), 'password123')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/' }))
+    await waitFor(() => expect(historyReplace).toHaveBeenCalledWith('/plan?draft=1'))
   })
 })

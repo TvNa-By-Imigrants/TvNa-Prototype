@@ -1,4 +1,5 @@
 import type { ErrorEnvelope, FieldIssue } from '@repo/contracts';
+import { clearAuthToken, getAuthToken } from './auth-token';
 
 export const AUTH_UNAUTHORIZED_EVENT = 'auth:unauthorized';
 
@@ -29,12 +30,18 @@ export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body !== undefined && !headers.has('content-type')) {
+    headers.set('content-type', 'application/json');
+  }
+  const token = getAuthToken();
+  if (token && !headers.has('authorization')) {
+    headers.set('authorization', `Bearer ${token}`);
+  }
+
   const response = await fetch(`${API_BASE}${path}`, {
     method: options.method ?? 'GET',
-    headers: {
-      ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
-      ...options.headers,
-    },
+    headers,
     credentials: 'include',
     ...(options.body === undefined
       ? {}
@@ -51,12 +58,14 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const envelope = (body ?? {}) as Partial<ErrorEnvelope>;
-    if (
-      options.redirectOnUnauthorized !== false &&
-      (response.status === 401 ||
-        (envelope.code !== undefined && AUTH_FAILURE_CODES.has(envelope.code)))
-    ) {
-      window.dispatchEvent(new Event(AUTH_UNAUTHORIZED_EVENT));
+    const isAuthFailure =
+      response.status === 401 ||
+      (envelope.code !== undefined && AUTH_FAILURE_CODES.has(envelope.code));
+    if (isAuthFailure) {
+      clearAuthToken();
+      if (options.redirectOnUnauthorized !== false) {
+        window.dispatchEvent(new Event(AUTH_UNAUTHORIZED_EVENT));
+      }
     }
     throw new ApiRequestError(
       envelope.message ?? `API request failed (${response.status})`,

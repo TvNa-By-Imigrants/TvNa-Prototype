@@ -24,12 +24,12 @@ import { Route } from '@/routes/_authenticated/route'
 
 const mockedGetSession = vi.mocked(getSession)
 const beforeLoad = Route.options.beforeLoad as unknown as (opts: {
-  location: { pathname: string }
+  location: { pathname: string; href: string }
 }) => Promise<unknown>
 
 async function runGuard(pathname: string): Promise<unknown> {
   try {
-    return await beforeLoad({ location: { pathname } })
+    return await beforeLoad({ location: { pathname, href: `${pathname}?tab=plans` } })
   } catch (error) {
     return error
   }
@@ -40,15 +40,18 @@ describe('authenticated layout guard', () => {
     mockedGetSession.mockReset()
   })
 
-  it('sends a signed-out visitor home and asks for the dialog', async () => {
+  it('redirects signed-out visitors to sign-in with their return URL', async () => {
     mockedGetSession.mockResolvedValue({ data: null } as never)
 
     const result = (await runGuard('/Driver-list')) as {
-      options?: { to?: string }
+      options?: { to?: string; search?: { redirect?: string } }
     }
 
-    expect(result.options).toMatchObject({ to: '/' })
-    expect(openAuthDialog).toHaveBeenCalledWith('login')
+    expect(result.options).toMatchObject({
+      to: '/sign-in',
+      search: { redirect: '/Driver-list?tab=plans' },
+    })
+    expect(openAuthDialog).not.toHaveBeenCalled()
   })
 
   it('allows a signed-in visitor through', async () => {
