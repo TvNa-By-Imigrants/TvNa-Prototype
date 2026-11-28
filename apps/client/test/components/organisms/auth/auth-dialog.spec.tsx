@@ -210,7 +210,7 @@ describe('AuthDialog', () => {
   })
 
   it('surfaces a duplicate email on register', async () => {
-    signUpMock.mockResolvedValue({ ok: false, status: 422 })
+    signUpMock.mockResolvedValue({ ok: false, status: 409 })
     const user = userEvent.setup()
     renderDialog('register')
 

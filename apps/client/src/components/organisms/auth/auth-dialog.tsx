@@ -143,13 +143,12 @@ export function AuthDialog({
       onSignedIn?.()
       return
     }
-    // better-auth answers 422 for an existing email.
     fail(
       t("auth.errSignUpTitle"),
-      result.status === 422
+      result.status === 409
         ? t("auth.errDuplicateEmail")
         : t("auth.errGeneric"),
-      result.status === 422 ? "email" : undefined,
+      result.status === 409 ? "email" : undefined,
     )
   }
 

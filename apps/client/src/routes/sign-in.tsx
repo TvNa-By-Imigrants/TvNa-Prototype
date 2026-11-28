@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { openAuthDialog } from "@/lib/auth-dialog"
 
 export const Route = createFileRoute("/sign-in")({
@@ -15,14 +15,8 @@ export const Route = createFileRoute("/sign-in")({
  * to where they were.
  */
 function SignInEntry() {
-  const { redirect } = Route.useSearch()
-  const navigate = useNavigate()
-
   useEffect(() => {
-    // Let the shell drain the request first so it does not mount mid-navigation.
     openAuthDialog("login")
-    void navigate({ to: redirect ?? "/", replace: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per entry
   }, [])
 
   return null

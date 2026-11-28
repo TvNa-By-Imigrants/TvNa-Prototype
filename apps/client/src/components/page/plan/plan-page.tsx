@@ -17,7 +17,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
@@ -43,7 +43,6 @@ import { SharePlanModal } from "@/components/molecules"
 import { useLanguage } from "@/i18n"
 import { usePlan, type PlanStopItem } from "@/lib/plan-context"
 import { ApiRequestError } from "@/lib/api"
-import { openAuthDialog } from "@/lib/auth-dialog"
 import {
   createPlan,
   deletePlan,
@@ -302,6 +301,7 @@ function SortableStop({
 
 export function PlanPage() {
   const { t } = useLanguage()
+  const navigate = useNavigate()
   const { stops, reorderStops, replaceStops } = usePlan()
   const { user, isLoading: isAuthLoading } = usePermissions()
   const queryClient = useQueryClient()
@@ -495,7 +495,12 @@ export function PlanPage() {
               {t("planPage.signInToSave")}{" "}
               <button
                 type="button"
-                onClick={() => openAuthDialog("login")}
+                onClick={() =>
+                  void navigate({
+                    to: "/sign-in",
+                    search: { redirect: "/plan" },
+                  })
+                }
                 className="font-medium text-primary underline"
               >
                 {t("planPage.signIn")}

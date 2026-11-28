@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest, AUTH_UNAUTHORIZED_EVENT } from '@/lib/api';
+import { clearAuthToken, getAuthToken, storeAuthToken } from '@/lib/auth-token';
 
 function mockResponse(body: unknown, status = 200) {
   vi.stubGlobal(
@@ -23,6 +24,7 @@ function listenForUnauthorized() {
 
 describe('apiRequest', () => {
   afterEach(() => {
+    clearAuthToken();
     vi.unstubAllGlobals();
   });
 
@@ -50,7 +52,20 @@ describe('apiRequest', () => {
     );
   });
 
+  it('sends the stored session token as a bearer credential', async () => {
+    storeAuthToken('session-token');
+    mockResponse({ ok: true });
+
+    await apiRequest('/api/me');
+
+    const request = vi.mocked(fetch).mock.calls[0]?.[1];
+    expect(new Headers(request?.headers).get('authorization')).toBe(
+      'Bearer session-token',
+    );
+  });
+
   it('signals unauthorized failures so the session is dropped', async () => {
+    storeAuthToken('expired-token');
     mockResponse(
       { statusCode: 401, code: 'SESSION_REVOKED', message: 'Revoked' },
       401,
@@ -62,6 +77,7 @@ describe('apiRequest', () => {
       statusCode: 401,
     });
     expect(listener).toHaveBeenCalledTimes(1);
+    expect(getAuthToken()).toBeNull();
     dispose();
   });
 
