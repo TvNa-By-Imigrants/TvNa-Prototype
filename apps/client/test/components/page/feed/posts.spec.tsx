@@ -94,6 +94,29 @@ describe("FeedPostCard & PostCommentsDialog", () => {
     expect(img.getAttribute("src")).toBe("https://example.com/bayon.jpg")
   })
 
+  it("uses post.locationUrl when provided instead of default Google directions query", () => {
+    const postWithCustomUrl: FeedPost = {
+      ...mockPost,
+      location: "Riverside Sisowath",
+      locationUrl: "https://maps.app.goo.gl/riverside123",
+    }
+
+    render(
+      <LanguageProvider>
+        <FeedPostCard
+          post={postWithCustomUrl}
+          commentCount={10}
+          onOpenComments={vi.fn()}
+        />
+      </LanguageProvider>,
+    )
+
+    const locationLinks = screen.getAllByRole("link", { name: /Riverside Sisowath/i })
+    expect(locationLinks.length).toBeGreaterThan(0)
+    expect(locationLinks[0]?.getAttribute("href")).toBe("https://maps.app.goo.gl/riverside123")
+    expect(screen.queryByText("https://maps.app.goo.gl/riverside123")).toBeNull()
+  })
+
   it("toggles like optimistically and calls onLikeToggle", async () => {
     const user = userEvent.setup()
     const onLikeToggle = vi.fn()

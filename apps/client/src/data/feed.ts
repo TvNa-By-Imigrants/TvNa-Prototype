@@ -19,6 +19,7 @@ export type FeedPost = {
   title: string
   description: string
   location?: string
+  locationUrl?: string
   timestamp?: string
   tags?: string[]
   author: FeedAuthor

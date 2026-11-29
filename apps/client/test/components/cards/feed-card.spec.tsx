@@ -83,6 +83,25 @@ describe('FeedCard', () => {
     expect(img.getAttribute('src')).toBe('/photo.jpg')
   })
 
+  it('links to custom locationUrl when provided while displaying the friendly name', () => {
+    const postWithCustomUrl: FeedPost = {
+      ...mockPost,
+      location: 'CADT Campus',
+      locationUrl: 'https://maps.app.goo.gl/cadt123',
+    }
+
+    render(
+      <LanguageProvider>
+        <FeedCard post={postWithCustomUrl} variant="full" />
+      </LanguageProvider>,
+    )
+
+    const locationLink = screen.getByRole('link', { name: /CADT Campus/i })
+    expect(locationLink.getAttribute('href')).toBe('https://maps.app.goo.gl/cadt123')
+    expect(screen.getByText('CADT Campus')).toBeTruthy()
+    expect(screen.queryByText('https://maps.app.goo.gl/cadt123')).toBeNull()
+  })
+
   it('allows unauthenticated guests to navigate directly to creator profile', async () => {
     const user = userEvent.setup()
     render(

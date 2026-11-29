@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  MAX_PHOTO_SIZE_BYTES,
   PHOTO_LIMIT,
   addPhotos,
   isAcceptedPhoto,
@@ -8,8 +9,9 @@ import {
   type Photo,
 } from '@/components/page/create-post/photos'
 
-function file(type: string, name = 'photo'): File {
-  return new File(['x'], `${name}.${type.split('/')[1]}`, { type })
+function file(type: string, name = 'photo', size = 100): File {
+  const blob = new Blob([new Uint8Array(size)], { type })
+  return new File([blob], `${name}.${type.split('/')[1]}`, { type })
 }
 
 const createUrl = (f: File) => `blob:${f.name}`
@@ -36,6 +38,14 @@ describe('addPhotos', () => {
     )
 
     expect(result.error).toBe('unsupported')
+    expect(result.photos).toEqual([])
+  })
+
+  it('rejects a file exceeding the maximum size limit', () => {
+    const largeFile = file('image/png', 'giant', MAX_PHOTO_SIZE_BYTES + 1)
+    const result = addPhotos([], [largeFile], createUrl)
+
+    expect(result.error).toBe('too-large')
     expect(result.photos).toEqual([])
   })
 

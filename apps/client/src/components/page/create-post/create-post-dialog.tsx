@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { SessionUser } from "@repo/contracts"
-import { ImageIcon, LoaderIcon, MapPinIcon, XIcon } from "lucide-react"
+import { ImageIcon, MapPinIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -14,15 +13,19 @@ import {
 import { Field, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useLanguage } from "@/i18n"
-import { fetchPlaces } from "@/lib/places-api"
 import { cn } from "@/lib/utils"
 
-import { PHOTO_LIMIT, PHOTO_TYPES, addPhotos, releasePhotos, type Photo } from "./photos"
+import {
+  PHOTO_LIMIT,
+  PHOTO_TYPES,
+  addPhotos,
+  releasePhotos,
+  type Photo,
+} from "./photos"
 
 const BODY_LIMIT = 500
 /** The counter stays hidden until the caption is close to the limit. */
 const COUNTER_FROM = 350
-const PLACES_LIMIT = 100
 const KHMER_DIGITS = ["០", "១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩"]
 
 /** Khmer digits, so a km count reads in the same script as its ៥០០ limit. */
@@ -30,10 +33,24 @@ function toKhmerDigits(value: number): string {
   return String(value).replace(/\d/g, (digit) => KHMER_DIGITS[Number(digit)])
 }
 
+/** Validates that a string is a valid HTTP(S) URL or empty. */
+export function isValidUrl(urlString: string): boolean {
+  const trimmed = urlString.trim()
+  if (!trimmed) return true
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
 export type CreatePostInput = {
+  title?: string
   body: string
   photos: Photo[]
   location: string | null
+  locationUrl?: string | null
 }
 
 export type CreatePostDialogProps = {
@@ -52,15 +69,16 @@ export function CreatePostDialog({
   const { language, t } = useLanguage()
   const isKm = language === "km"
 
+  const [title, setTitle] = useState("")
   const [body, setBody] = useState("")
   const [photos, setPhotos] = useState<Photo[]>([])
   const [photosOpen, setPhotosOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const [location, setLocation] = useState<string | null>(null)
+  const [locationName, setLocationName] = useState("")
+  const [locationUrl, setLocationUrl] = useState("")
   const [locationOpen, setLocationOpen] = useState(false)
-  const [locationQuery, setLocationQuery] = useState("")
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -69,15 +87,10 @@ export function CreatePostDialog({
   const photosRef = useRef<Photo[]>([])
   photosRef.current = photos
 
-  const placesQuery = useQuery({
-    queryKey: ["places", { limit: PLACES_LIMIT }],
-    queryFn: () => fetchPlaces({ limit: PLACES_LIMIT }),
-    enabled: open && locationOpen,
-  })
-
   // Fresh draft on every open — a stale caption from last time is a bug.
   useEffect(() => {
     if (!open) return
+    setTitle("")
     setBody("")
     setPhotos((current) => {
       releasePhotos(current)
@@ -86,29 +99,33 @@ export function CreatePostDialog({
     setPhotosOpen(false)
     setError(null)
     setSubmitting(false)
-    setLocation(null)
+    setLocationName("")
+    setLocationUrl("")
     setLocationOpen(false)
-    setLocationQuery("")
   }, [open])
 
   useEffect(() => () => releasePhotos(photosRef.current), [])
 
+  const trimmedName = locationName.trim()
+  const trimmedUrl = locationUrl.trim()
+  const urlValid = isValidUrl(trimmedUrl)
+  const urlWithoutName = Boolean(trimmedUrl && !trimmedName)
+
   const tooLong = body.length > BODY_LIMIT
   const isEmpty = body.trim().length === 0 && photos.length === 0
-  const canSubmit = !submitting && !isEmpty && !tooLong
-  /** Derived, not stored: explains the disabled button on every render. */
-  const shownError = error ?? (tooLong ? t("createPost.errTooLong") : null)
+  const isInvalid = !urlValid || urlWithoutName || tooLong
+  const canSubmit = !submitting && !isEmpty && !isInvalid && !error
 
-  const matches = useMemo(() => {
-    const places = placesQuery.data?.items ?? []
-    const query = locationQuery.trim().toLowerCase()
-    if (!query) return places
-    return places.filter((place) =>
-      [place.name, place.nameKm, place.area].some((value) =>
-        value?.toLowerCase().includes(query),
-      ),
-    )
-  }, [placesQuery.data, locationQuery])
+  /** Derived, not stored: explains the disabled button on every render. */
+  const shownError =
+    error ??
+    (tooLong
+      ? t("createPost.errTooLong")
+      : !urlValid
+        ? t("createPost.errInvalidUrl")
+        : urlWithoutName
+          ? t("createPost.errLocationNameRequired")
+          : null)
 
   const pickPhotos = (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -120,7 +137,9 @@ export function CreatePostDialog({
         ? t("createPost.unsupported")
         : result.error === "too-many"
           ? t("createPost.tooMany")
-          : null,
+          : result.error === "too-large"
+            ? t("createPost.tooLarge")
+            : null,
     )
   }
 
@@ -130,6 +149,7 @@ export function CreatePostDialog({
       if (target?.objectUrl) URL.revokeObjectURL(target.src)
       return current.filter((photo) => photo.id !== id)
     })
+    setError(null)
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -138,19 +158,17 @@ export function CreatePostDialog({
     if (!canSubmit) return
 
     setSubmitting(true)
-    onPublished?.({ body: body.trim(), photos, location })
+    onPublished?.({
+      title: title.trim() || undefined,
+      body: body.trim(),
+      photos,
+      location: trimmedName || null,
+      locationUrl: trimmedUrl || null,
+    })
     // No upload endpoint yet: show the result and drop the draft.
     toast.success(t("createPost.published"), { description: t("createPost.publishedBody") })
     setSubmitting(false)
     onOpenChange(false)
-  }
-
-  const pickFirstMatch = () => {
-    const first = matches[0]
-    if (!first) return
-    setLocation(first.name)
-    setLocationOpen(false)
-    setLocationQuery("")
   }
 
   return (
@@ -189,6 +207,17 @@ export function CreatePostDialog({
               pickPhotos(event.dataTransfer?.files ?? null)
             }}
           >
+            <Input
+              value={title}
+              placeholder={t("createPost.titlePlaceholder")}
+              aria-label={t("createPost.titleLabel")}
+              onChange={(event) => {
+                setTitle(event.target.value)
+                if (error) setError(null)
+              }}
+              className="border-0 bg-transparent px-0 text-base font-semibold text-foreground placeholder:text-muted-foreground focus-visible:ring-0"
+            />
+
             <Field data-invalid={!!shownError}>
               <textarea
                 ref={textareaRef}
@@ -299,82 +328,74 @@ export function CreatePostDialog({
             ) : null}
 
             {locationOpen ? (
-              <div className="flex flex-col gap-2">
-                <Input
-                  autoFocus
-                  value={locationQuery}
-                  placeholder={t("createPost.locationSearch")}
-                  aria-label={t("createPost.locationSearch")}
-                  className="h-11"
-                  onChange={(event) => setLocationQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    // The search sits inside the post form: Enter must pick a
-                    // place, never publish the post.
-                    if (event.key !== "Enter") return
-                    event.preventDefault()
-                    pickFirstMatch()
-                  }}
-                />
-                <ul className="max-h-40 overflow-y-auto">
-                  {placesQuery.isLoading ? (
-                    <li className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
-                      <LoaderIcon aria-hidden="true" className="size-4 animate-spin" />
-                      {t("createPost.locationSearch")}
-                    </li>
-                  ) : matches.length === 0 ? (
-                    <li className="px-3 py-2 text-sm text-muted-foreground">
-                      {t("createPost.locationEmpty")}
-                    </li>
-                  ) : (
-                    matches.map((place) => (
-                      <li key={place.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLocation(place.name)
-                            setLocationOpen(false)
-                            setLocationQuery("")
-                          }}
-                          className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60"
-                        >
-                          <span className="text-sm text-foreground">{place.name}</span>
-                          <span
-                            className={cn(
-                              "text-muted-foreground",
-                              isKm ? "text-sm" : "text-xs",
-                            )}
-                          >
-                            {place.area}
-                          </span>
-                        </button>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </div>
-            ) : null}
-
-            {location ? (
-              <div className="w-fit">
-                <span
-                  className={cn(
-                    "flex items-center gap-1 rounded-full bg-secondary py-1 pl-2.5 pr-1 text-secondary-foreground",
-                    isKm ? "text-sm" : "text-xs",
-                  )}
-                >
-                  <MapPinIcon aria-hidden="true" className="size-3.5" />
-                  {location}
+              <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/30 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <MapPinIcon aria-hidden="true" className="size-3.5 text-primary" />
+                    {t("createPost.locationButton")}
+                  </span>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-xs"
                     aria-label={t("createPost.removeLocation")}
                     onClick={() => {
-                      setLocation(null)
+                      setLocationName("")
+                      setLocationUrl("")
+                      setLocationOpen(false)
                       setError(null)
                     }}
                   >
-                    <XIcon />
+                    <XIcon className="size-3.5" />
+                  </Button>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    value={locationName}
+                    placeholder={t("createPost.locationNamePlaceholder")}
+                    aria-label={t("createPost.locationNameLabel")}
+                    className="h-10 text-sm"
+                    onChange={(event) => {
+                      setLocationName(event.target.value)
+                      if (error) setError(null)
+                    }}
+                  />
+                  <Input
+                    value={locationUrl}
+                    placeholder={t("createPost.locationUrlPlaceholder")}
+                    aria-label={t("createPost.locationUrlLabel")}
+                    className="h-10 text-sm"
+                    onChange={(event) => {
+                      setLocationUrl(event.target.value)
+                      if (error) setError(null)
+                    }}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {trimmedName && !locationOpen ? (
+              <div className="w-fit">
+                <span
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full bg-secondary py-1 pl-2.5 pr-1 text-secondary-foreground",
+                    isKm ? "text-sm" : "text-xs",
+                  )}
+                >
+                  <MapPinIcon aria-hidden="true" className="size-3.5 text-primary" />
+                  <span>{trimmedName}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t("createPost.removeLocation")}
+                    onClick={() => {
+                      setLocationName("")
+                      setLocationUrl("")
+                      setError(null)
+                    }}
+                  >
+                    <XIcon className="size-3" />
                   </Button>
                 </span>
               </div>

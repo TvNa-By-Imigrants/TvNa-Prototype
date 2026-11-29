@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionUser } from '@repo/contracts'
 
-import { CreatePostDialog } from '@/components/page/create-post'
+import { CreatePostDialog, MAX_PHOTO_SIZE_BYTES } from '@/components/page/create-post'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
-import { fetchPlaces } from '@/lib/places-api'
 
 const toastSuccess = vi.fn()
 const toastError = vi.fn()
@@ -18,10 +17,6 @@ vi.mock('sonner', () => ({
     error: (...args: unknown[]) => toastError(...args),
   },
 }))
-
-vi.mock('@/lib/places-api', () => ({ fetchPlaces: vi.fn() }))
-
-const mockedFetchPlaces = vi.mocked(fetchPlaces)
 
 const user = {
   id: 'u1',
@@ -61,50 +56,15 @@ function stubObjectUrl() {
   return { create, revoke }
 }
 
-function image(name: string, type = 'image/png') {
-  return new File(['x'], name, { type })
+function image(name: string, type = 'image/png', size = 100) {
+  const blob = new Blob([new Uint8Array(size)], { type })
+  return new File([blob], name, { type })
 }
 
 beforeEach(() => {
   localStorage.setItem('tvna-language', 'en')
   toastSuccess.mockReset()
   toastError.mockReset()
-  mockedFetchPlaces.mockReset().mockResolvedValue({
-    items: [
-      {
-        id: 'p1',
-        name: 'Tsutaya Bookstore',
-        nameKm: 'ស៊ូតាយ៉ា',
-        area: 'BKK1',
-        province: 'Phnom Penh',
-        category: 'cafe',
-        categoryId: 'c1',
-        image: '/a.webp',
-        photos: [],
-        is24Hours: false,
-        isPartnered: false,
-        tags: [],
-      },
-      {
-        id: 'p2',
-        name: 'Russian Market',
-        nameKm: 'ផ្សារទូលទំពួង',
-        area: 'TTP',
-        province: 'Phnom Penh',
-        category: 'visit',
-        categoryId: 'c2',
-        image: '/b.webp',
-        photos: [],
-        is24Hours: false,
-        isPartnered: false,
-        tags: [],
-      },
-    ],
-    total: 2,
-    page: 1,
-    limit: 100,
-    totalPages: 1,
-  })
 })
 
 describe('CreatePostDialog', () => {
@@ -182,8 +142,6 @@ describe('CreatePostDialog', () => {
     stubObjectUrl()
     renderDialog()
 
-    // Drag-drop bypasses the input's `accept`, so this is the path that
-    // actually needs guarding.
     fireDrop(screen.getByLabelText(appEn.createPost.bodyLabel), [
       new File(['x'], 'clip.gif', { type: 'image/gif' }),
     ])
@@ -192,6 +150,23 @@ describe('CreatePostDialog', () => {
       expect(screen.getByText(appEn.createPost.unsupported)).toBeTruthy(),
     )
     expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(0)
+  })
+
+  it('rejects a file exceeding the size limit with an error message', async () => {
+    stubObjectUrl()
+    renderDialog()
+
+    fireDrop(screen.getByLabelText(appEn.createPost.bodyLabel), [
+      image('huge.png', 'image/png', MAX_PHOTO_SIZE_BYTES + 10),
+    ])
+
+    await waitFor(() =>
+      expect(screen.getByText(appEn.createPost.tooLarge)).toBeTruthy(),
+    )
+    expect(
+      (screen.getByRole('button', { name: appEn.createPost.submit }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
   })
 
   it('previews a picked photo and can remove it', async () => {
@@ -231,51 +206,101 @@ describe('CreatePostDialog', () => {
     expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(0)
   })
 
-  it('publishes the caption, and resets the draft', async () => {
+  it('publishes the post with optional title and resets the draft', async () => {
     const userEvent_ = userEvent.setup()
     const { onPublished } = renderDialog()
 
-    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), '  Evening walk  ')
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.titleLabel), 'Evening stroll')
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), '  Walking along Koh Norea  ')
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
 
     await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
     expect(onPublished.mock.calls[0][0]).toMatchObject({
-      body: 'Evening walk',
+      title: 'Evening stroll',
+      body: 'Walking along Koh Norea',
       location: null,
+      locationUrl: null,
     })
     expect(toastSuccess).toHaveBeenCalledTimes(1)
   })
 
-  it('tags a place from the location search without publishing on Enter', async () => {
+  it('allows filling location name and custom URL and submits both', async () => {
     const userEvent_ = userEvent.setup()
     const { onPublished } = renderDialog()
 
-    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Matcha run')
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Thrifting fun')
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
 
-    const search = screen.getByLabelText(appEn.createPost.locationSearch)
-    await userEvent_.type(search, 'tsutaya')
-    await waitFor(() => expect(screen.getByText('Tsutaya Bookstore')).toBeTruthy())
+    const nameInput = screen.getByLabelText(appEn.createPost.locationNameLabel)
+    const urlInput = screen.getByLabelText(appEn.createPost.locationUrlLabel)
 
-    // Enter inside a search box must never submit the post form.
-    await userEvent_.type(search, '{Enter}')
+    await userEvent_.type(nameInput, 'Russian Market (TTP)')
+    await userEvent_.type(urlInput, 'https://maps.google.com/?q=Russian+Market')
 
-    expect(onPublished).not.toHaveBeenCalled()
-    expect(screen.getByText('Tsutaya Bookstore')).toBeTruthy()
-    expect(screen.queryByLabelText(appEn.createPost.locationSearch)).toBeNull()
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+    expect(onPublished.mock.calls[0][0]).toMatchObject({
+      body: 'Thrifting fun',
+      location: 'Russian Market (TTP)',
+      locationUrl: 'https://maps.google.com/?q=Russian+Market',
+    })
   })
 
-  it('clears the location chip', async () => {
+  it('disables submit and shows error if location URL is invalid', async () => {
     const userEvent_ = userEvent.setup()
     renderDialog()
 
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Good coffee')
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
-    await userEvent_.type(screen.getByLabelText(appEn.createPost.locationSearch), 'russian')
-    await waitFor(() => expect(screen.getByText('Russian Market')).toBeTruthy())
-    await userEvent_.click(screen.getByText('Russian Market'))
 
+    const nameInput = screen.getByLabelText(appEn.createPost.locationNameLabel)
+    const urlInput = screen.getByLabelText(appEn.createPost.locationUrlLabel)
+
+    await userEvent_.type(nameInput, 'Cafe Amazon')
+    await userEvent_.type(urlInput, 'not-a-valid-url')
+
+    const submit = screen.getByRole('button', { name: appEn.createPost.submit })
+    expect((submit as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(appEn.createPost.errInvalidUrl)).toBeTruthy()
+  })
+
+  it('disables submit if location URL is provided without a location name', async () => {
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Good food')
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
+
+    const urlInput = screen.getByLabelText(appEn.createPost.locationUrlLabel)
+    await userEvent_.type(urlInput, 'https://maps.google.com/?q=Food')
+
+    const submit = screen.getByRole('button', { name: appEn.createPost.submit })
+    expect((submit as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(appEn.createPost.errLocationNameRequired)).toBeTruthy()
+  })
+
+  it('clears the location and can publish without it', async () => {
+    const userEvent_ = userEvent.setup()
+    const { onPublished } = renderDialog()
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Quick stop')
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
+
+    const nameInput = screen.getByLabelText(appEn.createPost.locationNameLabel)
+    await userEvent_.type(nameInput, 'Riverside')
+
+    // Click remove location in the open section
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.removeLocation }))
-    expect(screen.queryByText('Russian Market')).toBeNull()
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+    expect(onPublished.mock.calls[0][0]).toMatchObject({
+      body: 'Quick stop',
+      location: null,
+      locationUrl: null,
+    })
   })
 })
 
@@ -290,5 +315,7 @@ function fireSubmit() {
 function fireDrop(target: HTMLElement, files: File[]) {
   const event = new Event('drop', { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'dataTransfer', { value: { files } })
-  target.dispatchEvent(event)
+  act(() => {
+    target.dispatchEvent(event)
+  })
 }

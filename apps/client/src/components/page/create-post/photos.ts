@@ -3,14 +3,18 @@ export const PHOTO_TYPES = ["image/png", "image/jpeg", "image/webp"] as const
 
 export const PHOTO_LIMIT = 4
 
+/** Maximum photo file size: 5MB. */
+export const MAX_PHOTO_SIZE_BYTES = 5 * 1024 * 1024
+
 export type Photo = {
   id: string
   src: string
+  file?: File
   /** Object URLs we created, so they can be revoked. Plain paths are not. */
   objectUrl?: boolean
 }
 
-export type AddPhotosError = "unsupported" | "too-many" | null
+export type AddPhotosError = "unsupported" | "too-many" | "too-large" | null
 
 export type AddPhotosResult = {
   photos: Photo[]
@@ -44,6 +48,10 @@ export function addPhotos(
     return { photos: current, error: "unsupported" }
   }
 
+  if (files.some((file) => file.size > MAX_PHOTO_SIZE_BYTES)) {
+    return { photos: current, error: "too-large" }
+  }
+
   if (current.length >= PHOTO_LIMIT) {
     return { photos: current, error: "too-many" }
   }
@@ -55,6 +63,7 @@ export function addPhotos(
   const added = files.map((file) => ({
     id: nextId(),
     src: createUrl(file),
+    file,
     objectUrl: true,
   }))
 

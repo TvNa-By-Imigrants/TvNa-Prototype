@@ -167,7 +167,7 @@ export function FeedCard({
         </CardDescription>
         {full && post.location ? (
           <a
-            href={createGoogleMapsDirectionsUrl(post.location)}
+            href={post.locationUrl || createGoogleMapsDirectionsUrl(post.location)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
