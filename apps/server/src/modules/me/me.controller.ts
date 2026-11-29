@@ -13,8 +13,8 @@ import type { FastifyRequest } from 'fastify';
 import { auth } from '../../auth.ts';
 import { permissionsForRoles } from '../../auth/rbac.ts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
-import { UpdateUserSchema } from '../users/users.schemas.ts';
-import type { UpdateUserInput } from '../users/users.schemas.ts';
+import { UpdateAuthUserSchema } from '../users/users.schemas.ts';
+import type { UpdateAuthUserInput } from '../users/users.schemas.ts';
 import type { PublicUser } from '../users/users.service.ts';
 
 export type SessionUser = {
@@ -33,7 +33,9 @@ type AuthenticatedRequest = FastifyRequest & {
   user?: SessionUser | null;
 };
 
-export type SelfUser = Omit<PublicUser, 'banned'> & { permissions: string[] };
+export type SelfUser = Omit<PublicUser, 'banned' | 'bio' | 'location'> & {
+  permissions: string[];
+};
 
 export function toSelfUser(user: SessionUser): SelfUser {
   return {
@@ -67,11 +69,11 @@ export class MeController {
   @Patch()
   async updateMe(
     @Body(
-      new ZodValidationPipe(UpdateUserSchema, {
+      new ZodValidationPipe(UpdateAuthUserSchema, {
         forbiddenKeys: ['role', 'email', 'password'],
       }),
     )
-    input: UpdateUserInput,
+    input: UpdateAuthUserInput,
     @Req() req: AuthenticatedRequest,
   ): Promise<{ user: SelfUser }> {
     if (!req.user) {

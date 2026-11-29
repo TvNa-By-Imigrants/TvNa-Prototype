@@ -7,7 +7,7 @@ import { LanguageProvider } from '@/i18n'
 import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
 import { signIn, signOut } from '@/lib/auth'
 import { openAuthDialog } from '@/lib/auth-dialog'
-import { fetchUserProfile } from '@/lib/users-api'
+import { fetchUserProfile, updateCurrentUserProfile } from '@/lib/users-api'
 import { appEn } from '@/i18n/app-en'
 
 const navigate = vi.fn()
@@ -43,12 +43,18 @@ vi.mock('@/lib/auth', () => ({ signIn: vi.fn(), signOut: vi.fn() }))
 
 vi.mock('@/lib/users-api', () => ({
   fetchUserProfile: vi.fn(),
+  updateCurrentUserProfile: vi.fn(),
 }))
 
 const mockedFetchUserProfile = vi.mocked(fetchUserProfile)
 
 const session = vi.hoisted(() => ({
-  user: { id: 'u1', name: 'Sok', email: 'sok@b.test' } as unknown,
+  user: {
+    id: 'u1',
+    name: 'Sok',
+    email: 'sok@b.test',
+    image: 'https://cdn.example.test/avatar.png',
+  } as unknown,
 }))
 
 vi.mock('@/lib/permissions', () => ({
@@ -111,14 +117,9 @@ describe('AppShell auth dialogs', () => {
     refresh.mockReset().mockResolvedValue(undefined)
     mockedSignOut.mockReset().mockResolvedValue(undefined)
     mockedSignIn.mockReset().mockResolvedValue({ ok: true })
-    mockedFetchUserProfile.mockReset().mockResolvedValue({
-      id: 'u1',
-      name: 'Sok',
-      firstName: null,
-      lastName: null,
-      image: 'https://cdn.example.test/avatar.png',
-      createdAt: '2026-01-01T00:00:00.000Z',
-    })
+    mockedFetchUserProfile.mockReset().mockRejectedValue(
+      new Error('Profile request should not run from the app shell'),
+    )
     historyReplace.mockReset()
     currentLocation.pathname = '/'
     currentLocation.search = {}
@@ -135,12 +136,10 @@ describe('AppShell auth dialogs', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it('hydrates the shared profile and avatar from the signed-in user API', async () => {
+  it('seeds the shared profile and avatar from session data', async () => {
     const view = renderShell()
 
-    await waitFor(() =>
-      expect(mockedFetchUserProfile).toHaveBeenCalledWith('u1'),
-    )
+    expect(mockedFetchUserProfile).not.toHaveBeenCalled()
     await waitFor(() =>
       expect(
         view.container.querySelector(
@@ -154,9 +153,6 @@ describe('AppShell auth dialogs', () => {
     renderShell(true)
 
     await waitFor(() =>
-      expect(mockedFetchUserProfile).toHaveBeenCalledWith('u1'),
-    )
-    await waitFor(() =>
       expect(screen.getByTestId('owner-profile').textContent).toContain(
         '"name":"Sok"',
       ),
@@ -165,9 +161,6 @@ describe('AppShell auth dialogs', () => {
       .setup()
       .click(screen.getByRole('button', { name: 'Rename owner' }))
 
-    await waitFor(() =>
-      expect(mockedFetchUserProfile).toHaveBeenCalledTimes(2),
-    )
     await waitFor(() =>
       expect(screen.getByTestId('owner-profile').textContent).toContain(
         '"handle":"dara_dev"',

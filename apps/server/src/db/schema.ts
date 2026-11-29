@@ -21,6 +21,8 @@ export const user = pgTable('user', {
   email: text('email').unique().notNull(),
   emailVerified: boolean('email_verified').default(false).notNull(),
   image: text('image'),
+  bio: text('bio'),
+  location: text('location'),
   role: text('role').default('user').notNull(),
   banned: boolean('banned').default(false),
   banReason: text('ban_reason'),

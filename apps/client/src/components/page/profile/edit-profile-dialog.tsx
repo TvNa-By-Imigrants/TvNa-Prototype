@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouterState } from "@tanstack/react-router"
+import { ImageIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -43,7 +44,7 @@ type Values = {
   location: string
   avatar?: string
 }
-type Errors = Partial<Record<keyof Values, string>>
+type Errors = Partial<Record<"name" | "handle" | "bio", string>>
 
 export type EditProfileDialogProps = {
   open: boolean
@@ -71,6 +72,8 @@ export function EditProfileDialog({
   })
   const [errors, setErrors] = useState<Errors>({})
   const [saving, setSaving] = useState(false)
+  const [avatarRemoved, setAvatarRemoved] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Seed from the profile every time it opens, so Cancel leaves nothing behind.
   useEffect(() => {
@@ -82,10 +85,14 @@ export function EditProfileDialog({
       location: language === "km" ? profile.locationKm : profile.location,
       avatar: profile.avatar,
     })
+    setAvatarRemoved(false)
     setErrors({})
   }, [open, profile, language])
 
-  const setValue = (key: keyof Values, value: string) => {
+  const setValue = (
+    key: "name" | "handle" | "bio" | "location",
+    value: string,
+  ) => {
     setValues((prev) => ({ ...prev, [key]: value }))
     setErrors((prev) => {
       if (!prev[key]) return prev
@@ -93,6 +100,16 @@ export function EditProfileDialog({
       delete next[key]
       return next
     })
+  }
+
+  const pickPhoto = (file: File | undefined) => {
+    if (!file) return
+    if (file.type !== "image/jpeg" && file.type !== "image/png") {
+      toast.error(t("profile.photoInvalid"))
+      return
+    }
+    setAvatarRemoved(false)
+    setValues((prev) => ({ ...prev, avatar: URL.createObjectURL(file) }))
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -108,12 +125,6 @@ export function EditProfileDialog({
       nextErrors.handle = t("profile.errHandleTaken")
     }
     if (values.bio.length > BIO_LIMIT) nextErrors.bio = t("profile.errBioLong")
-    const avatar = values.avatar?.trim() ?? ""
-    if (avatar && !/^https?:\/\/\S+$/i.test(avatar)) {
-      nextErrors.avatar = t("profile.errAvatarUrl")
-    } else if (!avatar && profile.avatar) {
-      nextErrors.avatar = t("profile.errAvatarRequired")
-    }
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
@@ -121,17 +132,21 @@ export function EditProfileDialog({
     try {
       const updatedProfile = await updateCurrentUserProfile({
         name,
-        ...(avatar && avatar !== profile.avatar ? { image: avatar } : {}),
+        bio: values.bio,
+        location: values.location.trim(),
+        ...(avatarRemoved ? { image: null } : {}),
       })
 
-      const bioKey = language === "km" ? "bioKm" : "bio"
-      const locationKey = language === "km" ? "locationKm" : "location"
       updateProfile(profile.handle, {
         name: updatedProfile.name,
         handle,
-        avatar: updatedProfile.image ?? undefined,
-        [bioKey]: values.bio,
-        [locationKey]: values.location.trim(),
+        avatar: avatarRemoved
+          ? updatedProfile.image ?? undefined
+          : values.avatar ?? updatedProfile.image ?? undefined,
+        bio: values.bio,
+        bioKm: values.bio,
+        location: values.location.trim(),
+        locationKm: values.location.trim(),
       })
       await refresh()
       onOpenChange(false)
@@ -183,18 +198,45 @@ export function EditProfileDialog({
                   {values.name.charAt(0)}
                 </span>
               )}
-              <Field className="min-w-0 flex-1" data-invalid={!!errors.avatar}>
-                <FieldLabel htmlFor="profile-avatar">{t("profile.avatarUrl")}</FieldLabel>
-                <Input
-                  id="profile-avatar"
-                  className={inputClass}
-                  type="url"
-                  value={values.avatar ?? ""}
-                  aria-invalid={!!errors.avatar}
-                  onChange={(event) => setValue("avatar", event.target.value)}
-                />
-                <FieldError>{errors.avatar}</FieldError>
-              </Field>
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-1">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    aria-label={t("profile.changePhoto")}
+                    className="hidden"
+                    onChange={(event) => {
+                      pickPhoto(event.target.files?.[0])
+                      event.target.value = ""
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImageIcon aria-hidden="true" className="size-4" />
+                    {t("profile.changePhoto")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setAvatarRemoved(true)
+                      setValues((prev) => ({ ...prev, avatar: undefined }))
+                    }}
+                  >
+                    <Trash2Icon aria-hidden="true" className="size-4" />
+                    {t("profile.removePhoto")}
+                  </Button>
+                </div>
+                <p className={cn("text-xs text-muted-foreground", language === "km" && "leading-relaxed")}>
+                  {t("profile.photoHint")}
+                </p>
+              </div>
             </div>
 
             <FieldGroup className="gap-3">

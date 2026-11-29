@@ -4,10 +4,12 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ProfilePage } from '@/components/page/profile'
+import { ApiRequestError } from '@/lib/api'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
 import { fetchPlans } from '@/lib/plans-api'
 import { ProfileProvider } from '@/lib/profile-context'
+import { fetchUserProfile } from '@/lib/users-api'
 
 const navigate = vi.fn()
 const mockOpenAuthDialog = vi.fn()
@@ -15,6 +17,10 @@ const session = vi.hoisted(() => ({ user: null as unknown }))
 
 vi.mock('@/lib/plans-api', () => ({
   fetchPlans: vi.fn(),
+}))
+
+vi.mock('@/lib/users-api', () => ({
+  fetchUserProfile: vi.fn(),
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -39,6 +45,7 @@ vi.mock('@/lib/permissions', () => ({
 }))
 
 const mockedFetchPlans = vi.mocked(fetchPlans)
+const mockedFetchUserProfile = vi.mocked(fetchUserProfile)
 
 function renderProfile(handle: string) {
   return render(
@@ -71,6 +78,16 @@ beforeEach(() => {
       },
     ],
   } as never)
+  mockedFetchUserProfile.mockReset().mockResolvedValue({
+    id: 'u1',
+    name: 'Dara',
+    firstName: null,
+    lastName: null,
+    image: null,
+    bio: null,
+    location: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  })
 })
 
 describe('ProfilePage', () => {
@@ -88,6 +105,35 @@ describe('ProfilePage', () => {
     expect(screen.getByText(appEn.profile.privateNote)).toBeTruthy()
     expect(await screen.findByText('Weekend in Phnom Penh')).toBeTruthy()
     expect(mockedFetchPlans).toHaveBeenCalledOnce()
+  })
+
+  it('renders the not-found page when the backend profile is missing', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    mockedFetchUserProfile.mockRejectedValueOnce(
+      new ApiRequestError('User not found', 'USER_NOT_FOUND', 404),
+    )
+    renderProfile('dara')
+
+    expect(await screen.findByRole('heading', { name: appEn.notFound.title })).toBeTruthy()
+    expect(screen.getByRole('button', { name: appEn.notFound.backHome })).toBeTruthy()
+  })
+
+  it('hydrates the owner bio and location from the backend profile', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    mockedFetchUserProfile.mockResolvedValueOnce({
+      id: 'u1',
+      name: 'Dara',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: 'Persisted bio',
+      location: 'Persisted location',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    renderProfile('dara')
+
+    expect(await screen.findByText('Persisted bio')).toBeTruthy()
+    expect(screen.getByText('Persisted location')).toBeTruthy()
   })
 
   it('hides Saved Plans for a visitor and prompts login when clicking Follow', async () => {

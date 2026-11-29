@@ -7,7 +7,9 @@ const userProfileSchema = z.object({
   firstName: z.string().nullable(),
   lastName: z.string().nullable(),
   image: z.string().nullable(),
-  createdAt: z.string().datetime(),
+  bio: z.string().nullable(),
+  location: z.string().nullable(),
+  createdAt: z.string(),
 });
 
 export type UserProfile = z.infer<typeof userProfileSchema>;
@@ -28,7 +30,12 @@ export async function fetchUserProfile(id: string): Promise<UserProfile> {
 }
 
 export async function updateCurrentUserProfile(
-  input: { name: string; image?: string },
+  input: {
+    name: string;
+    image?: string | null;
+    bio: string;
+    location: string;
+  },
 ): Promise<UserProfile> {
   const response = await apiRequest<{ user: unknown }>('/api/v1/users/me', {
     method: 'PUT',

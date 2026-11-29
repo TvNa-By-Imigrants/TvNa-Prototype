@@ -31,6 +31,8 @@ export interface PublicUser {
   firstName: string | null;
   lastName: string | null;
   image: string | null;
+  bio: string | null;
+  location: string | null;
   createdAt: Date;
 }
 
@@ -40,6 +42,8 @@ export interface UserProfile {
   firstName: string | null;
   lastName: string | null;
   image: string | null;
+  bio: string | null;
+  location: string | null;
   createdAt: Date;
 }
 
@@ -57,12 +61,21 @@ type UserRow = {
   first_name: string | null;
   last_name: string | null;
   image: string | null;
+  bio: string | null;
+  location: string | null;
   created_at: Date;
 };
 
 type UserProfileRow = Pick<
   UserRow,
-  'id' | 'name' | 'first_name' | 'last_name' | 'image' | 'created_at'
+  | 'id'
+  | 'name'
+  | 'first_name'
+  | 'last_name'
+  | 'image'
+  | 'bio'
+  | 'location'
+  | 'created_at'
 >;
 
 function toPublicUser(row: UserRow): PublicUser {
@@ -75,6 +88,8 @@ function toPublicUser(row: UserRow): PublicUser {
     firstName: row.first_name,
     lastName: row.last_name,
     image: row.image,
+    bio: row.bio,
+    location: row.location,
     createdAt: row.created_at,
   };
 }
@@ -86,6 +101,8 @@ function toUserProfile(row: UserProfileRow): UserProfile {
     firstName: row.first_name,
     lastName: row.last_name,
     image: row.image,
+    bio: row.bio,
+    location: row.location,
     createdAt: row.created_at,
   };
 }
@@ -201,7 +218,7 @@ export class AppUsersService {
         const rows = extractRows<UserProfileRow>(
           yield* tryDb(() =>
             self.db.execute(sql`
-              select id, name, first_name, last_name, image, created_at
+              select id, name, first_name, last_name, image, bio, location, created_at
               from "user"
               where id = ${id}
               limit 1
@@ -262,6 +279,9 @@ export class AppUsersService {
       if (input.lastName !== undefined)
         sets.push(sql`last_name = ${input.lastName}`);
       if (input.image !== undefined) sets.push(sql`image = ${input.image}`);
+      if (input.bio !== undefined) sets.push(sql`bio = ${input.bio}`);
+      if (input.location !== undefined)
+        sets.push(sql`location = ${input.location}`);
 
       if (sets.length === 0) {
         return yield* Effect.fail(

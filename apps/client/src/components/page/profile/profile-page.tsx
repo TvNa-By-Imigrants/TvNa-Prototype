@@ -12,13 +12,16 @@ import { FeedCard, PlanCard } from "@/components/cards"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { NotFoundPage } from "@/components/page/not-found"
 import { postsByHandle } from "@/data/profiles"
 import type { Profile, SavedPlan } from "@/data/profiles"
 import { useLanguage } from "@/i18n"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { ApiRequestError } from "@/lib/api"
 import { fetchPlans } from "@/lib/plans-api"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
+import { fetchUserProfile } from "@/lib/users-api"
 import { cn } from "@/lib/utils"
 
 import { EditProfileDialog } from "./edit-profile-dialog"
@@ -95,7 +98,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   const { language, t } = useLanguage()
   const navigate = useNavigate()
   const { user } = usePermissions()
-  const { getProfile } = useProfileContext()
+  const { getProfile, updateProfile } = useProfileContext()
   const [tab, setTab] = useState<Tab>("posts")
   const [following, setFollowing] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -103,6 +106,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   const [plansLoading, setPlansLoading] = useState(false)
   const [plansLoadFailed, setPlansLoadFailed] = useState(false)
   const [plansRetry, setPlansRetry] = useState(0)
+  const [missingProfile, setMissingProfile] = useState<string | null>(null)
 
   // Reset per-profile local state when the handle changes so navigating between
   // profiles never leaks the previous profile's tab or follow toggle.
@@ -115,6 +119,37 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   // The signed-in prototype account is the owner; every other handle is public.
   const isOwner = !!user && profile?.owner === true
   const posts = profile ? postsByHandle(profile.sourceHandle) : []
+
+  useEffect(() => {
+    if (!user?.id || !profile?.owner) return
+
+    let active = true
+    fetchUserProfile(user.id)
+      .then((userProfile) => {
+        if (active) {
+          updateProfile(profile.handle, {
+            name: userProfile.name,
+            avatar: userProfile.image ?? undefined,
+            bio: userProfile.bio ?? "",
+            bioKm: userProfile.bio ?? "",
+            location: userProfile.location ?? "",
+            locationKm: userProfile.location ?? "",
+          })
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        if (error instanceof ApiRequestError && error.statusCode === 404) {
+          setMissingProfile(`${user.id}:${handle}`)
+        } else {
+          console.error("Could not load the current user profile", error)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [handle, profile?.handle, profile?.owner, updateProfile, user?.id])
 
   useEffect(() => {
     if (!isOwner || tab !== "saved") return
@@ -151,7 +186,9 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     }
   }, [isOwner, language, plansRetry, tab])
 
-  if (!profile) return null
+  if (!profile || missingProfile === `${user?.id}:${handle}`) {
+    return <NotFoundPage />
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col">

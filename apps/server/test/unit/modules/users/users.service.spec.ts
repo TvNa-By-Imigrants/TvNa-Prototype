@@ -28,6 +28,8 @@ function userRow(overrides: Record<string, unknown> = {}) {
     first_name: null,
     last_name: null,
     image: null,
+    bio: null,
+    location: null,
     created_at: new Date('2026-01-01T00:00:00.000Z'),
     ...overrides,
   };
@@ -182,6 +184,8 @@ describe('AppUsersService.findProfileById', () => {
         userRow({
           first_name: 'Ada',
           last_name: 'Lovelace',
+          bio: 'Analytical engine enthusiast',
+          location: 'London',
           password: 'credential-secret',
           access_token: 'token-secret',
         }),
@@ -200,12 +204,14 @@ describe('AppUsersService.findProfileById', () => {
       firstName: 'Ada',
       lastName: 'Lovelace',
       image: null,
+      bio: 'Analytical engine enthusiast',
+      location: 'London',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
     });
     expect(result).not.toHaveProperty('email');
     expect(result).not.toHaveProperty('password');
     expect(query.sql).toContain(
-      'select id, name, first_name, last_name, image, created_at',
+      'select id, name, first_name, last_name, image, bio, location, created_at',
     );
     expect(query.sql).not.toContain('password');
     expect(query.sql).not.toContain('access_token');
@@ -295,18 +301,42 @@ describe('AppUsersService.update', () => {
     const db = makeFakeDb();
     db.execute
       .mockResolvedValueOnce({ rows: [{ id: 'u1' }] })
-      .mockResolvedValueOnce({ rows: [userRow()] });
+      .mockResolvedValueOnce({
+        rows: [
+          userRow({
+            image: null,
+            bio: 'A profile bio',
+            location: 'Phnom Penh',
+          }),
+        ],
+      });
     const service = new AppUsersService(db as never, createRevocation() as never);
 
     const result = await runEffect(
       service.update('u1', {
         firstName: 'Ada',
         lastName: 'Lovelace',
-        image: 'https://cdn.test/ada.png',
+        image: null,
+        bio: 'A profile bio',
+        location: 'Phnom Penh',
       }),
     );
 
-    expect(result).toMatchObject({ id: 'u1' });
+    expect(result).toMatchObject({
+      id: 'u1',
+      image: null,
+      bio: 'A profile bio',
+      location: 'Phnom Penh',
+    });
+    const updateQuery = new PgDialect().sqlToQuery(
+      (db.execute.mock.calls as unknown as [SQL][])[1]![0],
+    );
+    expect(updateQuery.sql).toContain('image =');
+    expect(updateQuery.sql).toContain('bio =');
+    expect(updateQuery.sql).toContain('location =');
+    expect(updateQuery.params).toEqual(
+      expect.arrayContaining([null, 'A profile bio', 'Phnom Penh']),
+    );
   });
 
   it('fails with USER_NOT_FOUND when the update returns no row', async () => {

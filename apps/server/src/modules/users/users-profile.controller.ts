@@ -35,6 +35,8 @@ function toUserProfile(user: PublicUser): UserProfile {
     firstName: user.firstName,
     lastName: user.lastName,
     image: user.image,
+    bio: user.bio,
+    location: user.location,
     createdAt: user.createdAt,
   };
 }
