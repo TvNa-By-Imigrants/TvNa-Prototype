@@ -9,6 +9,16 @@ function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }
 
+/**
+ * Full-screen sheet under `sm`, card above. Kept in one place so phone
+ * behaviour can't drift between the auth, profile and create-post dialogs.
+ */
+export const dialogSheetClass = cn(
+  "max-sm:h-dvh max-sm:max-h-dvh max-sm:w-screen max-sm:max-w-none",
+  "max-sm:translate-x-[-50%] max-sm:translate-y-[-50%]",
+  "max-sm:overflow-y-auto max-sm:rounded-none max-sm:border-0",
+)
+
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
 }

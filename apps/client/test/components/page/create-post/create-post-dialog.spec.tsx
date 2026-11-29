@@ -1,0 +1,321 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { SessionUser } from '@repo/contracts'
+
+import { CreatePostDialog, MAX_PHOTO_SIZE_BYTES } from '@/components/page/create-post'
+import { LanguageProvider } from '@/i18n'
+import { appEn } from '@/i18n/app-en'
+
+const toastSuccess = vi.fn()
+const toastError = vi.fn()
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: (...args: unknown[]) => toastSuccess(...args),
+    error: (...args: unknown[]) => toastError(...args),
+  },
+}))
+
+const user = {
+  id: 'u1',
+  name: 'Sok Dara',
+  email: 'sok@example.com',
+  role: 'user',
+  permissions: [],
+} as unknown as SessionUser
+
+const noop = () => {}
+
+function renderDialog(onPublished = vi.fn()) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider>
+        <CreatePostDialog
+          open
+          onOpenChange={noop}
+          user={user}
+          onPublished={onPublished}
+        />
+      </LanguageProvider>
+    </QueryClientProvider>,
+  )
+  return { onPublished }
+}
+
+/** jsdom has no createObjectURL. */
+function stubObjectUrl() {
+  const create = vi.fn((file: File) => `blob:${file.name}`)
+  const revoke = vi.fn()
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }))
+  return { create, revoke }
+}
+
+function image(name: string, type = 'image/png', size = 100) {
+  const blob = new Blob([new Uint8Array(size)], { type })
+  return new File([blob], name, { type })
+}
+
+beforeEach(() => {
+  localStorage.setItem('tvna-language', 'en')
+  toastSuccess.mockReset()
+  toastError.mockReset()
+})
+
+describe('CreatePostDialog', () => {
+  it('keeps Post disabled until there is something to publish', async () => {
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    const submit = screen.getByRole('button', { name: appEn.createPost.submit })
+    expect((submit as HTMLButtonElement).disabled).toBe(true)
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Hello BKK1')
+    expect((submit as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('hides the counter until the caption nears the limit, then turns it red', async () => {
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+    const body = screen.getByLabelText(appEn.createPost.bodyLabel)
+
+    await userEvent_.click(body)
+    await userEvent_.paste('a'.repeat(300))
+    expect(screen.queryByText(/\/500$/)).toBeNull()
+
+    await userEvent_.paste('b'.repeat(80))
+    expect(screen.getByText('380/500')).toBeTruthy()
+
+    await userEvent_.paste('c'.repeat(130))
+    const counter = screen.getByText('510/500')
+    expect(counter.className).toContain('text-destructive')
+  })
+
+  it('counts in Khmer digits beside the Khmer limit', async () => {
+    localStorage.setItem('tvna-language', 'km')
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    const body = screen.getByLabelText('អត្ថបទបង្ហោះ')
+    await userEvent_.click(body)
+    await userEvent_.paste('a'.repeat(380))
+
+    expect(screen.getByText('៣៨០/៥០០')).toBeTruthy()
+  })
+
+  it('disables Post past the limit and explains why', async () => {
+    const userEvent_ = userEvent.setup()
+    const { onPublished } = renderDialog()
+    const body = screen.getByLabelText(appEn.createPost.bodyLabel)
+
+    await userEvent_.click(body)
+    await userEvent_.paste('a'.repeat(501))
+
+    const submit = screen.getByRole('button', { name: appEn.createPost.submit })
+    expect((submit as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(appEn.createPost.errTooLong)).toBeTruthy()
+
+    fireSubmit()
+    expect(onPublished).not.toHaveBeenCalled()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('says nothing to post yet, and Post stays disabled', async () => {
+    const { onPublished } = renderDialog()
+
+    fireSubmit()
+
+    expect(onPublished).not.toHaveBeenCalled()
+    expect(toastError).not.toHaveBeenCalled()
+    expect(
+      (screen.getByRole('button', { name: appEn.createPost.submit }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+  })
+
+  it('rejects an unsupported file dropped on the body', async () => {
+    stubObjectUrl()
+    renderDialog()
+
+    fireDrop(screen.getByLabelText(appEn.createPost.bodyLabel), [
+      new File(['x'], 'clip.gif', { type: 'image/gif' }),
+    ])
+
+    await waitFor(() =>
+      expect(screen.getByText(appEn.createPost.unsupported)).toBeTruthy(),
+    )
+    expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(0)
+  })
+
+  it('rejects a file exceeding the size limit with an error message', async () => {
+    stubObjectUrl()
+    renderDialog()
+
+    fireDrop(screen.getByLabelText(appEn.createPost.bodyLabel), [
+      image('huge.png', 'image/png', MAX_PHOTO_SIZE_BYTES + 10),
+    ])
+
+    await waitFor(() =>
+      expect(screen.getByText(appEn.createPost.tooLarge)).toBeTruthy(),
+    )
+    expect(
+      (screen.getByRole('button', { name: appEn.createPost.submit }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+  })
+
+  it('previews a picked photo and can remove it', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    const input = screen.getByLabelText(appEn.createPost.photoInput)
+    await userEvent_.upload(input, image('beach.png'))
+
+    const preview = screen.getByAltText('').closest('div')!.querySelector('img')
+    expect(preview?.getAttribute('src')).toBe('blob:beach.png')
+    // A photo alone is enough to publish.
+    expect(
+      (screen.getByRole('button', { name: appEn.createPost.submit }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.removePhoto }))
+    expect(document.querySelector('img[src="blob:beach.png"]')).toBeNull()
+  })
+
+  it('reports too many photos instead of silently dropping them', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    const input = screen.getByLabelText(appEn.createPost.photoInput)
+    await userEvent_.upload(
+      input,
+      Array.from({ length: 5 }, (_, index) => image(`p${index}.png`)),
+    )
+
+    expect(screen.getByText(appEn.createPost.tooMany)).toBeTruthy()
+    expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(0)
+  })
+
+  it('publishes the post with optional title and resets the draft', async () => {
+    const userEvent_ = userEvent.setup()
+    const { onPublished } = renderDialog()
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.titleLabel), 'Evening stroll')
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), '  Walking along Koh Norea  ')
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+    expect(onPublished.mock.calls[0][0]).toMatchObject({
+      title: 'Evening stroll',
+      body: 'Walking along Koh Norea',
+      location: null,
+      locationUrl: null,
+    })
+    expect(toastSuccess).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows filling location name and custom URL and submits both', async () => {
+    const userEvent_ = userEvent.setup()
+    const { onPublished } = renderDialog()
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Thrifting fun')
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
+
+    const nameInput = screen.getByLabelText(appEn.createPost.locationNameLabel)
+    const urlInput = screen.getByLabelText(appEn.createPost.locationUrlLabel)
+
+    await userEvent_.type(nameInput, 'Russian Market (TTP)')
+    await userEvent_.type(urlInput, 'https://maps.google.com/?q=Russian+Market')
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+    expect(onPublished.mock.calls[0][0]).toMatchObject({
+      body: 'Thrifting fun',
+      location: 'Russian Market (TTP)',
+      locationUrl: 'https://maps.google.com/?q=Russian+Market',
+    })
+  })
+
+  it('disables submit and shows error if location URL is invalid', async () => {
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Good coffee')
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
+
+    const nameInput = screen.getByLabelText(appEn.createPost.locationNameLabel)
+    const urlInput = screen.getByLabelText(appEn.createPost.locationUrlLabel)
+
+    await userEvent_.type(nameInput, 'Cafe Amazon')
+    await userEvent_.type(urlInput, 'not-a-valid-url')
+
+    const submit = screen.getByRole('button', { name: appEn.createPost.submit })
+    expect((submit as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(appEn.createPost.errInvalidUrl)).toBeTruthy()
+  })
+
+  it('disables submit if location URL is provided without a location name', async () => {
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Good food')
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
+
+    const urlInput = screen.getByLabelText(appEn.createPost.locationUrlLabel)
+    await userEvent_.type(urlInput, 'https://maps.google.com/?q=Food')
+
+    const submit = screen.getByRole('button', { name: appEn.createPost.submit })
+    expect((submit as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(appEn.createPost.errLocationNameRequired)).toBeTruthy()
+  })
+
+  it('clears the location and can publish without it', async () => {
+    const userEvent_ = userEvent.setup()
+    const { onPublished } = renderDialog()
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Quick stop')
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
+
+    const nameInput = screen.getByLabelText(appEn.createPost.locationNameLabel)
+    await userEvent_.type(nameInput, 'Riverside')
+
+    // Click remove location in the open section
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.removeLocation }))
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+    expect(onPublished.mock.calls[0][0]).toMatchObject({
+      body: 'Quick stop',
+      location: null,
+      locationUrl: null,
+    })
+  })
+})
+
+/** Submit the enclosing form the way Enter or a click would. */
+function fireSubmit() {
+  const submit = screen.getByRole('button', { name: appEn.createPost.submit })
+  const form = submit.closest('form')
+  form?.requestSubmit()
+}
+
+/** Drop files the way a browser does: `accept` is not applied here. */
+function fireDrop(target: HTMLElement, files: File[]) {
+  const event = new Event('drop', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'dataTransfer', { value: { files } })
+  act(() => {
+    target.dispatchEvent(event)
+  })
+}

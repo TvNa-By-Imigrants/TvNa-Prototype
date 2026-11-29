@@ -121,7 +121,7 @@ function AuthorLine({
         <div className="flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground">
           {post.location ? (
             <a
-              href={createGoogleMapsDirectionsUrl(post.location)}
+              href={post.locationUrl || createGoogleMapsDirectionsUrl(post.location)}
               target="_blank"
               rel="noopener noreferrer"
               className="transition-colors hover:text-primary hover:underline"
@@ -233,7 +233,7 @@ export function FeedPostCard({
         </CardTitle>
         {post.location ? (
           <a
-            href={createGoogleMapsDirectionsUrl(post.location)}
+            href={post.locationUrl || createGoogleMapsDirectionsUrl(post.location)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-start gap-2 text-sm leading-relaxed text-muted-foreground transition-colors hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
@@ -423,7 +423,7 @@ export function PostCommentsDialog({
                 <p className="text-sm text-muted-foreground">
                   {post.location ? (
                     <a
-                      href={createGoogleMapsDirectionsUrl(post.location)}
+                      href={post.locationUrl || createGoogleMapsDirectionsUrl(post.location)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="transition-colors hover:text-primary hover:underline"
@@ -460,7 +460,7 @@ export function PostCommentsDialog({
               </h3>
               {post.location ? (
                 <a
-                  href={createGoogleMapsDirectionsUrl(post.location)}
+                  href={post.locationUrl || createGoogleMapsDirectionsUrl(post.location)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-start gap-2 text-sm leading-relaxed text-muted-foreground transition-colors hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"

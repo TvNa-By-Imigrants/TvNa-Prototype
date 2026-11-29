@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router"
 import {
   CalendarDaysIcon,
   HouseIcon,
-  MapIcon,
   MapPinIcon,
+  PlusIcon,
   RssIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -18,18 +18,23 @@ export type NavItem = {
 }
 
 /**
- * The five primary destinations: Home, Place, Plan, Map, Feed.
+ * The four primary destinations: Home, Place, Plan, Feed.
+ * Map is intentionally absent: it is not a top-level destination on any
+ * breakpoint, and is reached from a place card or a place page instead.
  */
 export const navItems: NavItem[] = [
   { labelKey: "nav.home", href: "/", icon: HouseIcon },
   { labelKey: "nav.place", href: "/place", icon: MapPinIcon },
   { labelKey: "nav.plan", href: "/plan", icon: CalendarDaysIcon },
-  { labelKey: "nav.map", href: "/map", icon: MapIcon },
   { labelKey: "nav.feed", href: "/feed", icon: RssIcon },
 ]
 
 export type NavProps = {
   className?: string
+}
+
+export type BottomNavProps = NavProps & {
+  onCreatePost: () => void
 }
 
 /**
@@ -65,9 +70,13 @@ export function NavLinks({ className }: NavProps) {
  * Mobile bottom navigation bar (fixed; hidden from `lg` up).
  * Note: Design.md requires a 14px (`text-sm`) minimum for Khmer text;
  * English can use 12px (`text-xs`).
+ *
+ * The destinations match the desktop header, so Map is absent here too. The
+ * create-post button owns the middle of the five cells and sits dead centre.
  */
-export function BottomNav({ className }: NavProps) {
+export function BottomNav({ className, onCreatePost }: BottomNavProps) {
   const { language, t } = useLanguage()
+  const middle = Math.floor(navItems.length / 2)
 
   return (
     <nav
@@ -78,9 +87,9 @@ export function BottomNav({ className }: NavProps) {
       )}
     >
       <div className="grid grid-cols-5 px-2 pb-[env(safe-area-inset-bottom)]">
-        {navItems.map((item) => {
+        {navItems.map((item, index) => {
           const Icon = item.icon
-          return (
+          const link = (
             <Link
               key={item.href}
               to={item.href}
@@ -99,6 +108,24 @@ export function BottomNav({ className }: NavProps) {
               <Icon className="size-5 transition-colors group-[.active]:text-primary" />
               <span className="truncate">{t(item.labelKey)}</span>
             </Link>
+          )
+
+          if (index !== middle) return link
+
+          return (
+            <div key={`${item.href}-group`} className="contents">
+              <button
+                type="button"
+                onClick={onCreatePost}
+                aria-label={t("createPost.open")}
+                className="flex flex-col items-center justify-center py-1"
+              >
+                <span className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-95">
+                  <PlusIcon aria-hidden="true" className="size-5" />
+                </span>
+              </button>
+              {link}
+            </div>
           )
         })}
       </div>
