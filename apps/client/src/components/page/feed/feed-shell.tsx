@@ -1,16 +1,27 @@
-import { useEffect, useRef, useState } from "react"
+import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
+import {
+  QueryClient,
+  QueryClientContext,
+  QueryClientProvider,
+  useInfiniteQuery,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
+import type { Post } from "@repo/contracts"
 
-import { feedPosts, type FeedPost } from "@/data"
+import type { FeedPost } from "@/data"
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useLanguage } from "@/i18n"
 import { normalizeHandle } from "@/types/profile"
+import { ApiRequestError } from "@/lib/api"
+import { openAuthDialog } from "@/lib/auth-dialog"
+import { fetchPosts, togglePostLike } from "@/lib/posts-api"
 import { cn } from "@/lib/utils"
 
 import { sampleCommentsByPost, type FeedComment } from "./comments"
@@ -32,11 +43,38 @@ export type FeedShellProps = {
   onOpenAuthor?: (handle: string) => void
 }
 
+const PAGE_SIZE = 10
+
+function toFeedPost(post: Post): FeedPost {
+  return {
+    id: post.id,
+    userId: post.userId,
+    title: post.title,
+    description: post.description,
+    image: post.image,
+    photos: post.photos,
+    location: post.location ?? undefined,
+    locationUrl: post.locationUrl ?? undefined,
+    tags: post.tags,
+    stats: post.stats,
+    author: {
+      id: post.author.id,
+      name: post.author.name,
+      handle: post.author.handle ?? undefined,
+      avatar: post.author.avatar ?? undefined,
+      verified: post.author.verified,
+    },
+    liked: post.liked,
+    createdAt: post.createdAt,
+    updatedAt: post.updatedAt,
+  }
+}
+
 const tabTriggerClass =
   "relative inline-flex h-auto flex-none items-center justify-center rounded-none border-0 border-b-2 border-b-transparent border-t-0 border-x-0 px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-active:border-0 data-active:border-b-2 data-active:border-b-primary data-active:border-t-0 data-active:border-x-0 data-active:text-primary data-active:font-semibold bg-transparent data-active:bg-transparent shadow-none after:hidden -mb-px"
 
-export function FeedShell({
-  posts = feedPosts,
+function FeedShellContent({
+  posts: controlledPosts,
   initialLikedPostIds = [],
   onLikeToggle,
   onShare,
@@ -48,13 +86,53 @@ export function FeedShell({
   const [activePostId, setActivePostId] = useState<string | null>(null)
   const [hidden, setHidden] = useState(false)
   const lastScrollY = useRef(0)
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+
+  // Infinite query for community feed posts when posts are not controlled
+  const isControlled = controlledPosts !== undefined
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isLoading,
+  } = useInfiniteQuery({
+    queryKey: ["community-posts"],
+    queryFn: ({ pageParam = 1 }) =>
+      fetchPosts({ page: pageParam, limit: PAGE_SIZE }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined,
+    enabled: !isControlled,
+  })
+
+  // Flatten posts across pages
+  const activePosts: FeedPost[] = useMemo(() => {
+    if (isControlled) return controlledPosts ?? []
+    return data?.pages.flatMap((page) => page.items.map(toFeedPost)) ?? []
+  }, [controlledPosts, data, isControlled])
+
   const [likedIds, setLikedIds] = useState<Set<string>>(() => {
     const initial = new Set<string>(initialLikedPostIds)
-    for (const p of posts) {
+    for (const p of controlledPosts ?? []) {
       if (p.liked) initial.add(p.id)
     }
     return initial
   })
+
+  // Synchronize remote liked status when posts load
+  useEffect(() => {
+    if (isControlled || !data?.pages) return
+    setLikedIds((prev) => {
+      const next = new Set(prev)
+      for (const page of data.pages) {
+        for (const p of page.items) {
+          if (p.liked) next.add(p.id)
+        }
+      }
+      return next
+    })
+  }, [data, isControlled])
 
   const [commentsByPost, setCommentsByPost] = useState<Record<string, FeedComment[]>>(
     () =>
@@ -67,7 +145,7 @@ export function FeedShell({
   )
   const [newCommentCounts, setNewCommentCounts] = useState<Record<string, number>>({})
 
-  const activePost = posts.find((post) => post.id === activePostId) ?? null
+  const activePost = activePosts.find((post) => post.id === activePostId) ?? null
 
   const handleOpenAuthor = (handle: string) => {
     if (onOpenAuthor) {
@@ -80,6 +158,7 @@ export function FeedShell({
     }
   }
 
+  // Header hide on scroll
   useEffect(() => {
     let ticking = false
 
@@ -101,7 +180,30 @@ export function FeedShell({
     return () => window.removeEventListener("scroll", onScroll)
   }, [])
 
-  const handleLikeToggle = (postId: string, nextLiked: boolean) => {
+  // Infinite scroll observer for subsequent post batches
+  useEffect(() => {
+    const sentinel = sentinelRef.current
+    if (!sentinel || !hasNextPage || isFetchingNextPage) return
+    if (typeof IntersectionObserver === "undefined") return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void fetchNextPage()
+        }
+      },
+      { rootMargin: "200px", threshold: 0.1 },
+    )
+
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+
+  // Liking and unliking with optimistic update and rollback on error
+  const handleLikeToggle = async (postId: string, nextLiked: boolean) => {
+    const wasLiked = likedIds.has(postId)
+
+    // 1. Optimistic update
     setLikedIds((prev) => {
       const next = new Set(prev)
       if (nextLiked) next.add(postId)
@@ -109,6 +211,37 @@ export function FeedShell({
       return next
     })
     onLikeToggle?.(postId, nextLiked)
+
+    // 2. API Request
+    if (!isControlled) {
+      try {
+        const result = await togglePostLike(postId)
+        setLikedIds((prev) => {
+          const next = new Set(prev)
+          if (result.liked) next.add(postId)
+          else next.delete(postId)
+          return next
+        })
+      } catch (err: unknown) {
+        // 3. Roll back optimistic state on failure
+        setLikedIds((prev) => {
+          const next = new Set(prev)
+          if (wasLiked) next.add(postId)
+          else next.delete(postId)
+          return next
+        })
+        onLikeToggle?.(postId, wasLiked)
+
+        if (
+          err instanceof ApiRequestError &&
+          (err.statusCode === 401 || err.code === "UNAUTHORIZED")
+        ) {
+          openAuthDialog("login")
+        } else {
+          toast.error(t("feed.likeFailed"))
+        }
+      }
+    }
   }
 
   const addComment = (postId: string, text: string) => {
@@ -134,18 +267,40 @@ export function FeedShell({
 
   const feedList = (
     <section aria-label={t("nav.feed")} className="flex min-w-0 flex-col gap-4">
-      {posts.map((post) => (
-        <FeedPostCard
-          key={post.id}
-          post={post}
-          liked={likedIds.has(post.id)}
-          onLikeToggle={handleLikeToggle}
-          commentCount={post.stats.comments + (newCommentCounts[post.id] ?? 0)}
-          onOpenComments={() => setActivePostId(post.id)}
-          onOpenAuthor={handleOpenAuthor}
-          onShare={onShare}
+      {isLoading && !isControlled ? (
+        <div data-testid="feed-loading-skeleton" className="flex flex-col gap-4">
+          <Skeleton className="h-64 w-full rounded-2xl" />
+          <Skeleton className="h-64 w-full rounded-2xl" />
+        </div>
+      ) : (
+        activePosts.map((post) => (
+          <FeedPostCard
+            key={post.id}
+            post={post}
+            liked={likedIds.has(post.id)}
+            onLikeToggle={handleLikeToggle}
+            commentCount={post.stats.comments + (newCommentCounts[post.id] ?? 0)}
+            onOpenComments={() => setActivePostId(post.id)}
+            onOpenAuthor={handleOpenAuthor}
+            onShare={onShare}
+          />
+        ))
+      )}
+
+      {isFetchingNextPage ? (
+        <div data-testid="feed-loading-more" className="flex flex-col gap-4">
+          <Skeleton className="h-44 w-full rounded-xl" />
+        </div>
+      ) : null}
+
+      {hasNextPage ? (
+        <div
+          ref={sentinelRef}
+          data-testid="feed-sentinel"
+          aria-hidden="true"
+          className="h-4 w-full"
         />
-      ))}
+      ) : null}
     </section>
   )
 
@@ -223,4 +378,30 @@ export function FeedShell({
       />
     </div>
   )
+}
+
+function FeedShellFallback(props: FeedShellProps) {
+  const [fallbackClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: false },
+        },
+      }),
+  )
+  return (
+    <QueryClientProvider client={fallbackClient}>
+      <FeedShellContent {...props} />
+    </QueryClientProvider>
+  )
+}
+
+export function FeedShell(props: FeedShellProps) {
+  const existingClient = useContext(QueryClientContext)
+
+  if (!existingClient) {
+    return <FeedShellFallback {...props} />
+  }
+
+  return <FeedShellContent {...props} />
 }
