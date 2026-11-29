@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppShell } from '@/components/shell/app-shell'
 import { LanguageProvider } from '@/i18n'
-import { ProfileProvider } from '@/lib/profile-context'
+import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
 import { signIn, signOut } from '@/lib/auth'
 import { openAuthDialog } from '@/lib/auth-dialog'
 import { fetchUserProfile } from '@/lib/users-api'
@@ -64,13 +64,30 @@ vi.mock('@/lib/permissions', () => ({
 const mockedSignOut = vi.mocked(signOut)
 const mockedSignIn = vi.mocked(signIn)
 
-function renderShell() {
+function OwnerProfileProbe() {
+  const { getOwnerProfile, updateProfile } = useProfileContext()
+  const profile = getOwnerProfile()
+
+  return (
+    <>
+      <button onClick={() => updateProfile('dara', { handle: 'dara_dev' })}>
+        Rename owner
+      </button>
+      <output data-testid="owner-profile">
+        {JSON.stringify(profile)}
+      </output>
+    </>
+  )
+}
+
+function renderShell(probe = false) {
   return render(
     <LanguageProvider>
       <ProfileProvider>
         <AppShell>
           <p>page content</p>
         </AppShell>
+        {probe ? <OwnerProfileProbe /> : null}
       </ProfileProvider>
     </LanguageProvider>,
   )
@@ -130,6 +147,34 @@ describe('AppShell auth dialogs', () => {
           'img[src="https://cdn.example.test/avatar.png"]',
         ),
       ).not.toBeNull(),
+    )
+  })
+
+  it('hydrates the owner using their current handle after a rename', async () => {
+    renderShell(true)
+
+    await waitFor(() =>
+      expect(mockedFetchUserProfile).toHaveBeenCalledWith('u1'),
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('owner-profile').textContent).toContain(
+        '"name":"Sok"',
+      ),
+    )
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Rename owner' }))
+
+    await waitFor(() =>
+      expect(mockedFetchUserProfile).toHaveBeenCalledTimes(2),
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('owner-profile').textContent).toContain(
+        '"handle":"dara_dev"',
+      ),
+    )
+    expect(screen.getByTestId('owner-profile').textContent).toContain(
+      '"avatar":"https://cdn.example.test/avatar.png"',
     )
   })
 

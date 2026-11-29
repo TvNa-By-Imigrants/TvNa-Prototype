@@ -49,7 +49,8 @@ export function AppShell({ children }: AppShellProps) {
     fetchUserProfile(user.id)
       .then((profile) => {
         if (active) {
-          updateProfile(OWNER_HANDLE, {
+          const currentOwnerHandle = ownerProfile?.handle ?? OWNER_HANDLE
+          updateProfile(currentOwnerHandle, {
             name: profile.name,
             avatar: profile.image ?? undefined,
           })
@@ -62,7 +63,7 @@ export function AppShell({ children }: AppShellProps) {
     return () => {
       active = false
     }
-  }, [t, updateProfile, user?.id])
+  }, [ownerProfile?.handle, t, updateProfile, user?.id])
 
   // The mobile header is content-height and changes with Khmer wrapping, font
   // loading and zoom. Publish its measured height for the sticky tabs to use.
