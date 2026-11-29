@@ -21,6 +21,7 @@
     "seed:users": "node --env-file-if-exists=../../.env --import tsx scripts/seed-users.ts",
     "seed:places": "node --env-file-if-exists=../../.env --import tsx scripts/seed-places.ts",
     "seed:handles": "node --env-file-if-exists=../../.env --import tsx scripts/seed-handles.ts",
+    "seed:posts": "node --env-file-if-exists=../../.env --import tsx scripts/seed-posts.ts",
     "load:auth": "node --env-file-if-exists=../../.env --import tsx scripts/load-auth.ts",
     "test:e2e": "node --env-file-if-exists=../../.env --import tsx scripts/e2e-auth.ts",
     "test:e2e:users": "node --env-file-if-exists=../../.env --import tsx scripts/e2e-users.ts",

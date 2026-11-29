@@ -25,6 +25,8 @@
     "seed:admin": "npm run seed:admin -w @repo/server",
     "seed:users": "npm run seed:users -w @repo/server",
     "seed:places": "npm run seed:places -w @repo/server",
+    "seed:handles": "npm run seed:handles -w @repo/server",
+    "seed:posts": "npm run seed:posts -w @repo/server",
     "init": "node scripts/init-template.mjs",
     "compose:up": "docker compose up --build",
     "compose:down": "docker compose down -v"
