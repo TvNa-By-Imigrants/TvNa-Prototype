@@ -296,7 +296,6 @@ export const appKm: TranslationDictionary = {
     published: "បានបង្ហោះទៅហ្វីត",
     publishedBody: "នេះជាការមើលជាមុន — ការបង្ហោះមិនទាន់បានរក្សាទុកទេ។",
   },
-  },
   profile: {
     editProfile: "កែប្រែប្រវត្តិរូប",
     editTitle: "កែប្រែប្រវត្តិរូប",

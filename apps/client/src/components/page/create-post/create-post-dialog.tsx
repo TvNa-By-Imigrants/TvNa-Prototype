@@ -14,6 +14,12 @@ import { Field, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useLanguage } from "@/i18n"
 import { cn } from "@/lib/utils"
+import {
+  BODY_MAX_LENGTH,
+  createPostFormSchema,
+  isValidHttpUrl,
+  type CreatePostMessages,
+} from "@/lib/validations/post"
 
 import {
   PHOTO_LIMIT,
@@ -23,7 +29,9 @@ import {
   type Photo,
 } from "./photos"
 
-const BODY_LIMIT = 500
+/** Re-exported for backward compatibility and test convenience. */
+export const isValidUrl = isValidHttpUrl
+
 /** The counter stays hidden until the caption is close to the limit. */
 const COUNTER_FROM = 350
 const KHMER_DIGITS = ["០", "១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩"]
@@ -31,18 +39,6 @@ const KHMER_DIGITS = ["០", "១", "២", "៣", "៤", "៥", "៦", "៧", "�
 /** Khmer digits, so a km count reads in the same script as its ៥០០ limit. */
 function toKhmerDigits(value: number): string {
   return String(value).replace(/\d/g, (digit) => KHMER_DIGITS[Number(digit)])
-}
-
-/** Validates that a string is a valid HTTP(S) URL or empty. */
-export function isValidUrl(urlString: string): boolean {
-  const trimmed = urlString.trim()
-  if (!trimmed) return true
-  try {
-    const parsed = new URL(trimmed)
-    return parsed.protocol === "http:" || parsed.protocol === "https:"
-  } catch {
-    return false
-  }
 }
 
 export type CreatePostInput = {
@@ -106,26 +102,35 @@ export function CreatePostDialog({
 
   useEffect(() => () => releasePhotos(photosRef.current), [])
 
+  const messages: CreatePostMessages = {
+    bodyTooLong: t("createPost.errTooLong"),
+    emptyPost: t("createPost.errEmptyBody"),
+    invalidUrl: t("createPost.errInvalidUrl"),
+    locationNameRequired: t("createPost.errLocationNameRequired"),
+    tooManyPhotos: t("createPost.tooMany"),
+  }
+
   const trimmedName = locationName.trim()
   const trimmedUrl = locationUrl.trim()
-  const urlValid = isValidUrl(trimmedUrl)
-  const urlWithoutName = Boolean(trimmedUrl && !trimmedName)
 
-  const tooLong = body.length > BODY_LIMIT
-  const isEmpty = body.trim().length === 0 && photos.length === 0
-  const isInvalid = !urlValid || urlWithoutName || tooLong
-  const canSubmit = !submitting && !isEmpty && !isInvalid && !error
+  const validationResult = createPostFormSchema(messages).safeParse({
+    title,
+    body,
+    photos,
+    location: trimmedName || null,
+    locationUrl: trimmedUrl || null,
+  })
 
-  /** Derived, not stored: explains the disabled button on every render. */
-  const shownError =
-    error ??
-    (tooLong
-      ? t("createPost.errTooLong")
-      : !urlValid
-        ? t("createPost.errInvalidUrl")
-        : urlWithoutName
-          ? t("createPost.errLocationNameRequired")
-          : null)
+  const canSubmit = !submitting && validationResult.success && !error
+
+  // Identify specific error to show (ignoring the empty-post error while drafting)
+  const validationIssue = validationResult.success
+    ? null
+    : validationResult.error.issues.find(
+        (issue) => issue.message !== messages.emptyPost,
+      )
+
+  const shownError = error ?? validationIssue?.message ?? null
 
   const pickPhotos = (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -157,13 +162,26 @@ export function CreatePostDialog({
     // Defence in depth: the button is already disabled when this is false.
     if (!canSubmit) return
 
-    setSubmitting(true)
-    onPublished?.({
-      title: title.trim() || undefined,
-      body: body.trim(),
+    const parsed = createPostFormSchema(messages).safeParse({
+      title,
+      body,
       photos,
       location: trimmedName || null,
       locationUrl: trimmedUrl || null,
+    })
+
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? null)
+      return
+    }
+
+    setSubmitting(true)
+    onPublished?.({
+      title: parsed.data.title || undefined,
+      body: parsed.data.body.trim(),
+      photos: parsed.data.photos,
+      location: parsed.data.location || null,
+      locationUrl: parsed.data.locationUrl || null,
     })
     // No upload endpoint yet: show the result and drop the draft.
     toast.success(t("createPost.published"), { description: t("createPost.publishedBody") })
@@ -432,7 +450,7 @@ export function CreatePostDialog({
               <span
                 className={cn(
                   "text-xs tabular-nums",
-                  tooLong ? "text-destructive" : "text-muted-foreground",
+                  body.length > BODY_MAX_LENGTH ? "text-destructive" : "text-muted-foreground",
                 )}
               >
                 {t("createPost.bodyCount").replace(
