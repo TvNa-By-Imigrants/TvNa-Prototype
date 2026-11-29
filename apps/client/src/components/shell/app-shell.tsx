@@ -6,6 +6,7 @@ import {
   LogoutDialog,
   type AuthMode,
 } from "@/components/organisms/auth/auth-dialog"
+import { CreatePostDialog } from "@/components/page/create-post"
 import { EditProfileDialog } from "@/components/page/profile"
 import { signOut } from "@/lib/auth"
 import { onAuthDialogRequest, takeAuthDialogRequest } from "@/lib/auth-dialog"
@@ -31,6 +32,7 @@ export function AppShell({ children }: AppShellProps) {
   const { refresh, user } = usePermissions()
   const { getOwnerProfile, updateProfile } = useProfileContext()
   const [authMode, setAuthMode] = useState<AuthMode | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [editProfileOpen, setEditProfileOpen] = useState(false)
@@ -96,8 +98,17 @@ export function AppShell({ children }: AppShellProps) {
     }
   }
 
-  const handleSignOut = async () => {
-    setSigningOut(true)
+  // Both entry points share one gate, so a guest always gets the auth dialog
+  // and never a flash of the composer.
+  const handleCreatePost = () => {
+    if (!user) {
+      setAuthMode("login")
+      return
+    }
+    setCreateOpen(true)
+  }
+
+  const handleSignOut = async () => {    setSigningOut(true)
     try {
       await signOut()
     } finally {
@@ -114,12 +125,13 @@ export function AppShell({ children }: AppShellProps) {
         onAuthAction={setAuthMode}
         onSignOut={() => setLogoutOpen(true)}
         onEditProfile={() => setEditProfileOpen(true)}
+        onCreatePost={handleCreatePost}
         headerRef={headerRef}
       />
       <main className="mx-auto w-full max-w-7xl flex-1 pt-6 pb-24 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:pt-8 lg:pb-10 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]">
         {children}
       </main>
-      <BottomNav />
+      <BottomNav onCreatePost={handleCreatePost} />
 
       <AuthDialog
         open={authMode !== null}
@@ -127,6 +139,14 @@ export function AppShell({ children }: AppShellProps) {
         onOpenChange={(open) => setAuthMode(open ? (authMode ?? "login") : null)}
         onSignedIn={handleSignedIn}
       />
+
+      {user ? (
+        <CreatePostDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          user={user}
+        />
+      ) : null}
 
       <LogoutDialog
         open={logoutOpen}

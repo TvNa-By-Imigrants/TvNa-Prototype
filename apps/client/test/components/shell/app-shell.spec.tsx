@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { AppShell } from '@/components/shell/app-shell'
 import { LanguageProvider } from '@/i18n'
@@ -22,8 +23,7 @@ const authOnly = vi.hoisted(() => ({ value: false }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) => (
     <a {...props}>{children}</a>
-  ),
-  useNavigate: () => navigate,
+  ),  useNavigate: () => navigate,
   useRouter: () => ({
     state: { location: currentLocation },
     history: { replace: historyReplace },
@@ -57,9 +57,12 @@ const session = vi.hoisted(() => ({
   } as unknown,
 }))
 
+/** Flipped by the create-post gate test to simulate a guest. */
+const signedIn = vi.hoisted(() => ({ value: true }))
+
 vi.mock('@/lib/permissions', () => ({
   usePermissions: () => ({
-    user: session.user,
+    user: signedIn.value ? session.user : null,
     permissions: [],
     isLoading: false,
     has: () => false,
@@ -87,16 +90,31 @@ function OwnerProfileProbe() {
 }
 
 function renderShell(probe = false) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+
   return render(
-    <LanguageProvider>
-      <ProfileProvider>
-        <AppShell>
-          <p>page content</p>
-        </AppShell>
-        {probe ? <OwnerProfileProbe /> : null}
-      </ProfileProvider>
-    </LanguageProvider>,
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider>
+        <ProfileProvider>
+          <AppShell>
+            <p>page content</p>
+          </AppShell>
+          {probe ? <OwnerProfileProbe /> : null}
+        </ProfileProvider>
+      </LanguageProvider>
+    </QueryClientProvider>,
   )
+}
+
+/** The header's Create post button, not the mobile bar's. */
+function headerCreateButton() {
+  const buttons = screen
+    .getByRole('banner')
+    .querySelectorAll<HTMLButtonElement>('button[class*="bg-primary"]')
+
+  return buttons[buttons.length - 1]!
 }
 
 /** Open the logout dialog from the signed-in header, then confirm. */
@@ -124,6 +142,7 @@ describe('AppShell auth dialogs', () => {
     currentLocation.pathname = '/'
     currentLocation.search = {}
     authOnly.value = false
+    signedIn.value = true
   })
 
   it('opens the dialog from a request without navigating', async () => {
@@ -182,8 +201,53 @@ describe('AppShell auth dialogs', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/' })
   })
 
-  it('returns to the requested internal URL after signing in', async () => {
-    currentLocation.pathname = '/sign-in'
+  it('keeps Map out of both navs and puts the create button in the middle', () => {
+    renderShell()
+
+    const mobileBar = screen.getByRole('navigation', { name: 'Mobile' })
+    const mobileLinks = Array.from(mobileBar.querySelectorAll('a')).map(
+      (link) => link.getAttribute('to'),
+    )
+    expect(mobileLinks).toEqual(['/', '/place', '/plan', '/feed'])
+
+    // Desktop must agree: Map is not a top-level destination anywhere.
+    const desktopNav = screen.getByRole('navigation', { name: 'Primary' })
+    const desktopLinks = Array.from(desktopNav.querySelectorAll('a')).map(
+      (link) => link.getAttribute('to'),
+    )
+    expect(desktopLinks).toEqual(['/', '/place', '/plan', '/feed'])
+
+    // The grid holds the four links plus the create button; the button is
+    // third of five, so it is dead centre.
+    const cells = Array.from(mobileBar.querySelectorAll('a, button'))
+    expect(cells).toHaveLength(5)
+    expect(cells.findIndex((cell) => cell.tagName === 'BUTTON')).toBe(2)
+  })
+
+  it('sends a signed-in user from the header button into the composer', async () => {
+    const user = userEvent.setup()
+    renderShell()
+
+    await user.click(headerCreateButton())
+
+    expect(
+      await screen.findByPlaceholderText(appEn.createPost.bodyPlaceholder),
+    ).toBeTruthy()
+  })
+
+  it('sends a signed-out user from the header button to the auth dialog', async () => {
+    signedIn.value = false
+    const user = userEvent.setup()
+    renderShell()
+
+    await user.click(headerCreateButton())
+
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(screen.queryByPlaceholderText(appEn.createPost.bodyPlaceholder)).toBeNull()
+    signedIn.value = true
+  })
+
+  it('returns to the requested internal URL after signing in', async () => {    currentLocation.pathname = '/sign-in'
     currentLocation.search = { redirect: '/plan?draft=1' }
     const user = userEvent.setup()
     renderShell()

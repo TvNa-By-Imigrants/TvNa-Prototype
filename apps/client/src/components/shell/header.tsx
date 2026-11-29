@@ -231,6 +231,7 @@ export type HeaderProps = NavProps & {
   onAuthAction: (mode: AuthMode) => void
   onSignOut: () => void
   onEditProfile: () => void
+  onCreatePost: () => void
   /** AppShell measures this element to publish --header-h for sticky tabs. */
   headerRef?: RefObject<HTMLElement | null>
 }
@@ -244,8 +245,11 @@ export function Header({
   onAuthAction,
   onSignOut,
   onEditProfile,
+  onCreatePost,
   headerRef,
 }: HeaderProps) {
+  const { t } = useLanguage()
+
   return (
     <header
       ref={headerRef}
@@ -261,6 +265,10 @@ export function Header({
           <SearchBar className="w-64" />
           <ThemeToggle />
           <LanguageSwitcher />
+          <Button size="lg" onClick={onCreatePost} className="gap-1.5">
+            <PencilIcon aria-hidden="true" />
+            {t("createPost.open")}
+          </Button>
           <AuthButtons
             onAuthAction={onAuthAction}
             onSignOut={onSignOut}
