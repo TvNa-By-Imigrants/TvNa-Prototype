@@ -23,6 +23,7 @@ export type FeedPost = {
   tags?: string[]
   author: FeedAuthor
   stats: FeedStats
+  liked?: boolean
 }
 
 export const feedPosts: FeedPost[] = [

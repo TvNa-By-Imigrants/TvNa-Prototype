@@ -249,7 +249,7 @@ export function Header({
   return (
     <header
       ref={headerRef}
-      className={cn("sticky top-0 z-40 border-b border-border bg-card", className)}
+      className={cn("sticky top-0 z-40 border-0 border-b border-border bg-card", className)}
     >
       {/* Desktop */}
       <div className="mx-auto hidden h-16 w-full max-w-7xl items-center justify-between gap-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:flex">

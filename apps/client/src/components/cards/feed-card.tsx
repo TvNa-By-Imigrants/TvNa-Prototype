@@ -1,9 +1,10 @@
+import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import {
   BadgeCheckIcon,
-  EyeIcon,
   MapPinIcon,
   MessageCircleIcon,
+  Share2Icon,
   ThumbsUpIcon,
 } from "lucide-react"
 
@@ -19,6 +20,8 @@ import {
 import type { FeedPost } from "@/data"
 import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
+import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
+import { sharePost } from "@/lib/share-post"
 import { cn } from "@/lib/utils"
 
 function formatCount(count: number): string {
@@ -34,20 +37,64 @@ export type FeedCardProps = {
   className?: string
   /** `full` reorders the card for a one-column feed; grid keeps photo first. */
   variant?: "grid" | "full"
+  /** Controlled liked state. When omitted, the card manages optimistic state internally. */
+  liked?: boolean
+  /** Callback fired immediately when like state toggles. */
+  onLikeToggle?: (postId: string, nextLiked: boolean) => void
+  /** Optional custom share handler. Defaults to native share with clipboard fallback. */
+  onShare?: (post: FeedPost) => void
+  /** Optional comment click handler. */
+  onComment?: (post: FeedPost) => void
 }
 
 /**
  * Social / promo feed card built strictly with shadcn primitives:
  * Card + AspectRatio + Button.
+ *
+ * Supports optimistic UI for liking and unliking, native Web Share,
+ * and fallback clipboard copying with confirmation toast.
  */
 export function FeedCard({
   post,
   className,
   variant = "grid",
+  liked,
+  onLikeToggle,
+  onShare,
+  onComment,
 }: FeedCardProps) {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const full = variant === "full"
+
+  const [internalLiked, setInternalLiked] = useState<boolean>(Boolean(post.liked))
+  const isLiked = liked !== undefined ? liked : internalLiked
+
+  const baseLikes = post.stats.likes - (post.liked ? 1 : 0)
+  const currentLikes = Math.max(0, baseLikes + (isLiked ? 1 : 0))
+
+  const handleLikeToggle = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    const nextLiked = !isLiked
+    if (liked === undefined) {
+      setInternalLiked(nextLiked)
+    }
+    onLikeToggle?.(post.id, nextLiked)
+  }
+
+  const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (onShare) {
+      onShare(post)
+    } else {
+      await sharePost(post, { successToast: t("card.linkCopied") })
+    }
+  }
+
+  const handleComment = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    onComment?.(post)
+  }
 
   // Browsing an author is public; visitors navigate directly to the author profile.
   const openAuthor = () => {
@@ -119,42 +166,67 @@ export function FeedCard({
           {post.description}
         </CardDescription>
         {full && post.location ? (
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+          <a
+            href={createGoogleMapsDirectionsUrl(post.location)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            aria-label={`${post.location} (Google Maps)`}
+          >
             <MapPinIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            {post.location}
-          </p>
+            <span>{post.location}</span>
+          </a>
         ) : null}
       </CardHeader>
 
       {full ? photo : null}
 
-      <CardFooter className="mt-auto gap-1 bg-transparent p-1">
+      <CardFooter className="mt-auto gap-1 border-t border-border/50 bg-transparent p-1">
         <Button
+          type="button"
           variant="ghost"
           size="lg"
-          aria-label={t("card.likes")}
-          className="flex-1 justify-center gap-1.5 text-xs text-muted-foreground"
+          aria-pressed={isLiked}
+          aria-label={isLiked ? t("card.unlike") : t("card.like")}
+          onClick={handleLikeToggle}
+          className={cn(
+            "flex-1 justify-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground",
+            isLiked && "font-semibold text-primary hover:text-primary",
+          )}
         >
-          <ThumbsUpIcon aria-hidden="true" />
-          {formatCount(post.stats.likes)}
+          <ThumbsUpIcon
+            aria-hidden="true"
+            className={cn(
+              "size-4 shrink-0 transition-transform active:scale-125",
+              isLiked && "fill-current text-primary",
+            )}
+          />
+          <span>{formatCount(currentLikes)}</span>
         </Button>
+
         <Button
+          type="button"
           variant="ghost"
           size="lg"
           aria-label={t("card.comments")}
-          className="flex-1 justify-center gap-1.5 text-xs text-muted-foreground"
+          onClick={handleComment}
+          className="flex-1 justify-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
         >
-          <MessageCircleIcon aria-hidden="true" />
-          {formatCount(post.stats.comments)}
+          <MessageCircleIcon aria-hidden="true" className="size-4 shrink-0" />
+          <span>{formatCount(post.stats.comments)}</span>
         </Button>
+
         <Button
+          type="button"
           variant="ghost"
           size="lg"
-          aria-label={t("card.views")}
-          className="flex-1 justify-center gap-1.5 text-xs text-muted-foreground"
+          aria-label={t("card.share")}
+          onClick={handleShare}
+          className="flex-1 justify-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
         >
-          <EyeIcon aria-hidden="true" />
-          {formatCount(post.stats.views)}
+          <Share2Icon aria-hidden="true" className="size-4 shrink-0" />
+          <span>{t("card.share")}</span>
         </Button>
       </CardFooter>
     </Card>
