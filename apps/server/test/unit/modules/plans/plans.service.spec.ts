@@ -258,6 +258,19 @@ describe('PlansService.update', () => {
 });
 
 describe('PlansService.list', () => {
+  it('filters the list by the authenticated owner', async () => {
+    const { db } = createDb([{ rows: [] }]);
+    const service = new PlansService(db as never);
+
+    await runEffect(service.list('user-1'));
+
+    const query = dialect.sqlToQuery(
+      (db.execute.mock.calls as unknown as [SQL][])[0]![0],
+    );
+    expect(query.sql).toContain('where p.user_id = $1');
+    expect(query.params).toEqual(['user-1']);
+  });
+
   it('returns multiple plans with their aggregated items', async () => {
     const emptyPlan = joinedPlanRow({
       plan_id: 'plan-2',
