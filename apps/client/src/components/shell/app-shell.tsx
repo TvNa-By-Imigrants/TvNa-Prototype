@@ -11,7 +11,7 @@ import { signOut } from "@/lib/auth"
 import { onAuthDialogRequest, takeAuthDialogRequest } from "@/lib/auth-dialog"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
-import { OWNER_HANDLE } from "@/data/profiles"
+import { OWNER_HANDLE } from "@/types/profile"
 
 import { Header } from "./header"
 import { BottomNav } from "./nav"
@@ -45,6 +45,7 @@ export function AppShell({ children }: AppShellProps) {
     updateProfile(currentOwnerHandle, {
       name: user.name,
       avatar: user.image ?? undefined,
+      owner: true,
     })
   }, [ownerProfile?.handle, updateProfile, user?.id, user?.image, user?.name])
 

@@ -7,7 +7,13 @@ import {
   type ReactNode,
 } from "react"
 
-import { normalizeHandle, profiles as initialProfiles, type Profile } from "@/data/profiles"
+import {
+  OWNER_HANDLE,
+  normalizeHandle,
+  type Profile,
+} from "@/types/profile"
+
+const defaultInitialProfiles: Profile[] = []
 
 type ProfileContextValue = {
   profiles: Profile[]
@@ -20,7 +26,13 @@ type ProfileContextValue = {
 const ProfileContext = createContext<ProfileContextValue | null>(null)
 
 /** Prototype profile state: edits live here until a profile API exists. */
-export function ProfileProvider({ children }: { children: ReactNode }) {
+export function ProfileProvider({
+  children,
+  initialProfiles = defaultInitialProfiles,
+}: {
+  children: ReactNode
+  initialProfiles?: Profile[]
+}) {
   const [profiles, setProfiles] = useState(initialProfiles)
 
   const getProfile = useCallback(
@@ -48,6 +60,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       const newProfile: Profile = {
         handle: normalized,
         sourceHandle: normalized,
+        owner: patch.owner ?? (normalized === OWNER_HANDLE),
         name: patch.name ?? normalized,
         bio: patch.bio ?? "",
         bioKm: patch.bioKm ?? patch.bio ?? "",

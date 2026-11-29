@@ -25,8 +25,8 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Textarea } from "@/components/ui/textarea"
-import type { Profile } from "@/data/profiles"
-import { normalizeHandle } from "@/data/profiles"
+import type { Profile } from "@/types/profile"
+import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"

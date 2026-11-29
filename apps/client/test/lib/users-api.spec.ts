@@ -29,6 +29,7 @@ describe('users-api', () => {
     await expect(fetchUserProfile('user /1')).resolves.toEqual(profile);
     expect(mockedApiRequest).toHaveBeenCalledWith(
       '/api/v1/users/user%20%2F1/profile',
+      { redirectOnUnauthorized: false },
     );
   });
 

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { EditProfileDialog } from '@/components/page/profile'
-import { profiles } from '@/data/profiles'
+import type { Profile } from '@/types/profile'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
 import { usePermissions } from '@/lib/permissions'
@@ -42,7 +42,32 @@ vi.mocked(usePermissions).mockReturnValue({
 
 const mockedUpdateProfile = vi.mocked(updateCurrentUserProfile)
 
-const owner = profiles.find((profile) => profile.handle === 'dara')!
+const owner: Profile = {
+  handle: 'dara',
+  sourceHandle: 'dara',
+  owner: true,
+  name: 'Dara',
+  bio: 'Thrift hunter | Vintage lover',
+  bioKm: 'អ្នករកឥវ៉ាន់ចាស់ | ស្រឡាញ់របស់បុរាណ',
+  location: 'Phnom Penh, Cambodia',
+  locationKm: 'ភ្នំពេញ កម្ពុជា',
+  joined: 'March 2025',
+  followers: 256,
+  following: 180,
+}
+
+const otherUser: Profile = {
+  handle: 'chayy',
+  sourceHandle: 'chayy',
+  name: 'Chayy',
+  bio: 'Community helper',
+  bioKm: 'ជំនួយការសហគមន៍',
+  location: 'Phnom Penh, Cambodia',
+  locationKm: 'ភ្នំពេញ កម្ពុជា',
+  joined: 'January 2025',
+  followers: 128,
+  following: 95,
+}
 
 function AvatarProbe() {
   const { getOwnerProfile } = useProfileContext()
@@ -52,7 +77,7 @@ function AvatarProbe() {
 function renderDialog(onOpenChange = vi.fn()) {
   const view = render(
     <LanguageProvider>
-      <ProfileProvider>
+      <ProfileProvider initialProfiles={[owner, otherUser]}>
         <EditProfileDialog open onOpenChange={onOpenChange} profile={owner} />
         <AvatarProbe />
       </ProfileProvider>

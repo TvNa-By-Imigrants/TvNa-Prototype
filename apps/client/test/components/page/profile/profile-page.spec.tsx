@@ -96,7 +96,7 @@ describe('ProfilePage', () => {
     const user = userEvent.setup()
     renderProfile('dara')
 
-    expect(screen.getByRole('button', { name: appEn.profile.editProfile })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: appEn.profile.editProfile })).toBeTruthy()
     expect(screen.getByRole('tab', { name: /Saved Plans/i })).toBeTruthy()
     expect(screen.getByText('klengofvitage - Russian Market Thrift')).toBeTruthy()
     expect(screen.getByText('Kaixin Hotpot with the Squad')).toBeTruthy()
@@ -112,10 +112,20 @@ describe('ProfilePage', () => {
     mockedFetchUserProfile.mockRejectedValueOnce(
       new ApiRequestError('User not found', 'USER_NOT_FOUND', 404),
     )
-    renderProfile('dara')
+    renderProfile('nonexistent_user')
 
     expect(await screen.findByRole('heading', { name: appEn.notFound.title })).toBeTruthy()
     expect(screen.getByRole('button', { name: appEn.notFound.backHome })).toBeTruthy()
+  })
+
+  it('falls back to feed creator information when visiting an unseeded author', async () => {
+    mockedFetchUserProfile.mockRejectedValueOnce(
+      new ApiRequestError('User not found', 'USER_NOT_FOUND', 404),
+    )
+    renderProfile('chayy')
+
+    expect(await screen.findByRole('heading', { name: 'Chayy' })).toBeTruthy()
+    expect(screen.getByText('1000 bags of smile')).toBeTruthy()
   })
 
   it('renders posts using the live profile avatar', async () => {
@@ -158,15 +168,25 @@ describe('ProfilePage', () => {
   })
 
   it('hides Saved Plans for a visitor and prompts login when clicking Follow', async () => {
+    mockedFetchUserProfile.mockResolvedValueOnce({
+      id: 'u2',
+      name: 'Sophea',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: null,
+      location: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
     const user = userEvent.setup()
     renderProfile('sophea')
 
+    const followBtn = await screen.findByRole('button', { name: appEn.profile.follow })
     expect(screen.queryByRole('tab', { name: /Saved Plans/i })).toBeNull()
     expect(mockedFetchPlans).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: appEn.profile.follow })).toBeTruthy()
     expect(screen.getByRole('button', { name: appEn.profile.back })).toBeTruthy()
 
-    await user.click(screen.getByRole('button', { name: appEn.profile.follow }))
+    await user.click(followBtn)
     expect(mockOpenAuthDialog).toHaveBeenCalledWith('login')
     expect(screen.queryByRole('button', { name: appEn.profile.following })).toBeNull()
     expect(mockedFetchPlans).not.toHaveBeenCalled()
@@ -181,7 +201,8 @@ describe('ProfilePage', () => {
     const user = userEvent.setup()
     renderProfile('dara')
 
-    await user.click(screen.getByRole('tab', { name: /Saved Plans/i }))
+    const tab = await screen.findByRole('tab', { name: /Saved Plans/i })
+    await user.click(tab)
     expect((await screen.findByRole('alert')).textContent).toContain(
       appEn.profile.plansLoadError,
     )
@@ -193,10 +214,21 @@ describe('ProfilePage', () => {
 
   it('allows authenticated visitor to toggle Follow', async () => {
     session.user = { id: 'u2', name: 'Other User' }
+    mockedFetchUserProfile.mockResolvedValueOnce({
+      id: 'u3',
+      name: 'Sophea',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: null,
+      location: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
     const user = userEvent.setup()
     renderProfile('sophea')
 
-    await user.click(screen.getByRole('button', { name: appEn.profile.follow }))
+    const followBtn = await screen.findByRole('button', { name: appEn.profile.follow })
+    await user.click(followBtn)
     expect(mockOpenAuthDialog).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: appEn.profile.following })).toBeTruthy()
 
@@ -209,11 +241,22 @@ describe('ProfilePage', () => {
     const user = userEvent.setup()
     const view = renderProfile('dara')
 
-    await user.click(screen.getByRole('tab', { name: /Saved Plans/i }))
+    const tab = await screen.findByRole('tab', { name: /Saved Plans/i })
+    await user.click(tab)
     expect(await screen.findByText('Weekend in Phnom Penh')).toBeTruthy()
 
     // Same route, new handle: the component instance is preserved, so local
     // state would leak without the reset/guard.
+    mockedFetchUserProfile.mockResolvedValueOnce({
+      id: 'u2',
+      name: 'Sophea',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: null,
+      location: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
     view.rerender(
       <LanguageProvider>
         <ProfileProvider>
@@ -222,6 +265,7 @@ describe('ProfilePage', () => {
       </LanguageProvider>,
     )
 
+    await screen.findByRole('heading', { name: 'Sophea' })
     expect(screen.queryByText(appEn.profile.privateNote)).toBeNull()
     expect(screen.queryByText('Weekend in Phnom Penh')).toBeNull()
     expect(screen.queryByRole('tab', { name: /Saved Plans/i })).toBeNull()

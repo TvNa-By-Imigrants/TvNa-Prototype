@@ -14,8 +14,8 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { NotFoundPage } from "@/components/page/not-found"
 import { ProfileSkeleton } from "./profile-skeleton"
-import { postsByHandle } from "@/data/profiles"
-import type { Profile, SavedPlan } from "@/data/profiles"
+import { feedPosts, postsByHandle } from "@/data"
+import { normalizeHandle, type Profile, type SavedPlan } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { ApiRequestError } from "@/lib/api"
@@ -107,17 +107,20 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   const [plansLoading, setPlansLoading] = useState(false)
   const [plansLoadFailed, setPlansLoadFailed] = useState(false)
   const [plansRetry, setPlansRetry] = useState(0)
-  const [profileLoading, setProfileLoading] = useState(false)
   const [missingProfile, setMissingProfile] = useState<string | null>(null)
+
+  const profile = getProfile(handle)
+  const [profileLoading, setProfileLoading] = useState(!profile)
 
   // Reset per-profile local state when the handle changes so navigating between
   // profiles never leaks the previous profile's tab or follow toggle.
   useEffect(() => {
     setTab("posts")
     setFollowing(false)
-  }, [handle])
+    setMissingProfile(null)
+    setProfileLoading(!getProfile(handle))
+  }, [handle, getProfile])
 
-  const profile = getProfile(handle)
   // The signed-in prototype account is the owner; every other handle is public.
   const isOwner = !!user && (profile?.owner === true || handle === "dara")
   const posts = profile ? postsByHandle(profile.sourceHandle) : []
@@ -143,6 +146,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
         updateProfile(handle, {
           name: userProfile.name,
           handle: userProfile.handle ?? handle,
+          owner: isOwner || handle === "dara",
           avatar: userProfile.image ?? undefined,
           bio: userProfile.bio ?? "",
           bioKm: userProfile.bio ?? "",
@@ -155,10 +159,34 @@ export function ProfilePage({ handle }: ProfilePageProps) {
       })
       .catch((error: unknown) => {
         if (!active) return
+
+        // If the backend profile is not yet available, fallback to feed author info so guests can browse creators
+        const matchingFeedPost = feedPosts.find(
+          (p) => normalizeHandle(p.author.handle ?? "") === normalizeHandle(handle),
+        )
+        if (matchingFeedPost) {
+          updateProfile(handle, {
+            name: matchingFeedPost.author.name,
+            handle: normalizeHandle(matchingFeedPost.author.handle ?? handle),
+            owner: isOwner || handle === "dara",
+            avatar: matchingFeedPost.author.avatar,
+            verified: matchingFeedPost.author.verified,
+            bio: "",
+            bioKm: "",
+            location: "Phnom Penh, Cambodia",
+            locationKm: "ភ្នំពេញ កម្ពុជា",
+            joined: "2025",
+            followers: 0,
+            following: 0,
+          })
+          return
+        }
+
         if (error instanceof ApiRequestError && error.statusCode === 404) {
           setMissingProfile(handle)
         } else {
           console.error("Could not load the profile", error)
+          setMissingProfile(handle)
         }
       })
       .finally(() => {

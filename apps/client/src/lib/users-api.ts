@@ -28,6 +28,7 @@ function parseUserProfile(response: unknown): UserProfile {
 export async function fetchUserProfile(id: string): Promise<UserProfile> {
   const response = await apiRequest<{ user: unknown }>(
     `/api/v1/users/${encodeURIComponent(id)}/profile`,
+    { redirectOnUnauthorized: false },
   );
   return parseUserProfile(response?.user);
 }

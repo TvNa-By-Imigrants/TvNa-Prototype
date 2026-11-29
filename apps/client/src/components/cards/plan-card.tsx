@@ -1,7 +1,7 @@
 import { MapIcon } from "lucide-react"
 
 import { Card } from "@/components/ui/card"
-import type { SavedPlan } from "@/data/profiles"
+import type { SavedPlan } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 
 /** Compact read-only summary of a saved itinerary on the profile page. */

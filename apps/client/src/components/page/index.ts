@@ -1,4 +1,5 @@
 export * from "./home"
+export * from "./feed"
 export * from "./place"
 export * from "./place-detail"
 export * from "./map"
