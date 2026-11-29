@@ -91,6 +91,22 @@ describe('PostsService.list', () => {
   });
 });
 
+describe('PostsService.listFollowing', () => {
+  it('returns posts from accounts the user follows', async () => {
+    const { db } = createDb([
+      { rows: [{ count: 1 }] }, // count(*)
+      { rows: [joinedPostRow()] }, // select posts
+    ]);
+    const service = new PostsService(db as never);
+
+    const result = await runEffect(service.listFollowing('user-1', { page: 1, limit: 10 }));
+
+    expect(result.total).toBe(1);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ id: 'post-1', title: 'Russian Market Thrift' });
+  });
+});
+
 describe('PostsService.create', () => {
   it('inserts post into database and returns created post', async () => {
     const { db, execute } = createDb([
@@ -130,10 +146,11 @@ describe('PostsService.toggleLike', () => {
 
   it('atomically adds a like when not previously liked', async () => {
     const { db, execute } = createDb([
-      { rows: [{ id: 'post-1', likes_count: 5 }] }, // post lock
+      { rows: [{ id: 'post-1', likes_count: 5, user_id: 'user-dara' }] }, // post lock
       { rows: [] }, // like check (empty -> not liked)
       { rows: [] }, // insert like
       { rows: [] }, // update post count
+      { rows: [] }, // insert like notification
     ]);
     const service = new PostsService(db as never);
 
@@ -144,12 +161,12 @@ describe('PostsService.toggleLike', () => {
       liked: true,
       likesCount: 6,
     });
-    expect(execute).toHaveBeenCalledTimes(4);
+    expect(execute).toHaveBeenCalledTimes(5);
   });
 
   it('atomically removes a like when already liked', async () => {
     const { db, execute } = createDb([
-      { rows: [{ id: 'post-1', likes_count: 5 }] }, // post lock
+      { rows: [{ id: 'post-1', likes_count: 5, user_id: 'user-dara' }] }, // post lock
       { rows: [{ id: 'like-1' }] }, // like check (exists)
       { rows: [] }, // delete like
       { rows: [] }, // update post count

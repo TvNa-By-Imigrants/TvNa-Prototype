@@ -215,6 +215,62 @@ export const postLike = pgTable(
   ],
 );
 
+export const comment = pgTable(
+  'comment',
+  {
+    id: text('id').primaryKey(),
+    postId: text('post_id')
+      .references(() => post.id, { onDelete: 'cascade' })
+      .notNull(),
+    userId: text('user_id')
+      .references(() => user.id, { onDelete: 'cascade' })
+      .notNull(),
+    text: text('text').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (t) => [
+    index('comment_post_id_idx').on(t.postId),
+    index('comment_user_id_idx').on(t.userId),
+  ],
+);
+
+export const notification = pgTable(
+  'notification',
+  {
+    id: text('id').primaryKey(),
+    recipientUserId: text('recipient_user_id')
+      .references(() => user.id, { onDelete: 'cascade' })
+      .notNull(),
+    actorUserId: text('actor_user_id')
+      .references(() => user.id, { onDelete: 'cascade' })
+      .notNull(),
+    kind: text('kind').notNull(),
+    postId: text('post_id').references(() => post.id, { onDelete: 'cascade' }),
+    excerpt: text('excerpt'),
+    read: boolean('read').default(false).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [index('notification_recipient_idx').on(t.recipientUserId, t.read)],
+);
+
+export const follow = pgTable(
+  'follow',
+  {
+    followerId: text('follower_id')
+      .references(() => user.id, { onDelete: 'cascade' })
+      .notNull(),
+    followingId: text('following_id')
+      .references(() => user.id, { onDelete: 'cascade' })
+      .notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('follow_follower_following_idx').on(t.followerId, t.followingId),
+    index('follow_following_idx').on(t.followingId),
+  ],
+);
+
 export const schema = {
   user,
   session,
@@ -225,4 +281,7 @@ export const schema = {
   itineraryItem,
   post,
   postLike,
+  comment,
+  notification,
+  follow,
 };

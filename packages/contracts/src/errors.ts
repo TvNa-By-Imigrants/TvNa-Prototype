@@ -25,6 +25,7 @@ export const ERROR_CODES = {
   POKEMON_NOT_FOUND: 'POKEMON_NOT_FOUND',
   PLACE_NOT_FOUND: 'PLACE_NOT_FOUND',
   POST_NOT_FOUND: 'POST_NOT_FOUND',
+  COMMENT_NOT_FOUND: 'COMMENT_NOT_FOUND',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

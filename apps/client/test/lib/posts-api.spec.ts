@@ -62,7 +62,9 @@ describe('posts-api', () => {
     const result = await fetchPosts({ page: 2, limit: 10 });
 
     expect(result).toEqual(paginatedPosts);
-    expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts?page=2&limit=10');
+    expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts?page=2&limit=10', {
+      redirectOnUnauthorized: false,
+    });
   });
 
   it('creates a new post via POST request', async () => {
@@ -89,7 +91,9 @@ describe('posts-api', () => {
     const result = await fetchPostById('feed / 1');
 
     expect(result).toEqual(post);
-    expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts/feed%20%2F%201');
+    expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts/feed%20%2F%201', {
+      redirectOnUnauthorized: false,
+    });
   });
 
   it('toggles post like status with POST request', async () => {
@@ -117,6 +121,7 @@ describe('posts-api', () => {
     expect(result).toEqual(shareResponse);
     expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts/feed-1/share', {
       method: 'POST',
+      redirectOnUnauthorized: false,
     });
   });
 

@@ -6,6 +6,7 @@ import { HomeView } from '@/components/page/home'
 import { LanguageProvider } from '@/i18n'
 import { PlanProvider } from '@/lib/plan-context'
 import { fetchPlaces } from '@/lib/places-api'
+import { fetchPosts } from '@/lib/posts-api'
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
@@ -16,7 +17,12 @@ vi.mock('@/lib/places-api', () => ({
   fetchPlaces: vi.fn(),
 }))
 
+vi.mock('@/lib/posts-api', () => ({
+  fetchPosts: vi.fn(),
+}))
+
 const mockedFetchPlaces = vi.mocked(fetchPlaces)
+const mockedFetchPosts = vi.mocked(fetchPosts)
 
 function renderHomeView() {
   const queryClient = new QueryClient({
@@ -41,6 +47,14 @@ function renderHomeView() {
 describe('HomeView', () => {
   beforeEach(() => {
     mockedFetchPlaces.mockReset()
+    mockedFetchPosts.mockReset().mockResolvedValue({
+      items: [],
+      posts: [],
+      total: 0,
+      page: 1,
+      limit: 4,
+      totalPages: 0,
+    } as never)
   })
 
   it('renders skeleton placeholders while Places to Hang Out is loading', () => {

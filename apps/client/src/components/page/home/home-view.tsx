@@ -6,10 +6,12 @@ import { FlameIcon, SparklesIcon } from "lucide-react"
 import { PlaceCardSkeleton } from "@/components/atom/common"
 import { FeedCard, PlaceCard } from "@/components/cards"
 import { PlaceDetailPage } from "@/components/page/place-detail"
-import { feedPosts } from "@/data"
+import { Skeleton } from "@/components/ui/skeleton"
+import { toFeedPost } from "@/data"
 import { useLanguage } from "@/i18n"
 import { usePlan } from "@/lib/plan-context"
 import { fetchPlaces } from "@/lib/places-api"
+import { fetchPosts } from "@/lib/posts-api"
 import type { Place } from "@repo/contracts"
 
 import { HeroBanner } from "./hero-banner"
@@ -36,8 +38,13 @@ export function HomeView() {
     queryFn: () => fetchPlaces({ is_partnered: true, limit: 4 }),
   })
 
+  const { data: postsData, isLoading: isPostsLoading } = useQuery({
+    queryKey: ["home-feed"],
+    queryFn: () => fetchPosts({ page: 1, limit: 4 }),
+  })
+
   // Only show the first 4 feed posts on Home
-  const homeFeedPosts = feedPosts.slice(0, 4)
+  const homeFeedPosts = (postsData?.items ?? []).map(toFeedPost).slice(0, 4)
 
   // Live partnered places fetched from the backend API
   const homePartneredPlaces = placesData?.items ?? []
@@ -69,9 +76,21 @@ export function HomeView() {
           onViewAll={() => navigate({ to: "/feed" })}
         />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {homeFeedPosts.map((post) => (
-            <FeedCard key={post.id} post={post} />
-          ))}
+          {isPostsLoading
+            ? Array.from({ length: 4 }).map((_, index) => (
+                <div
+                  key={`feed-skeleton-${index}`}
+                  data-slot="feed-card-skeleton"
+                  className="flex flex-col gap-2 rounded-2xl border border-border p-3"
+                >
+                  <Skeleton className="aspect-[16/9] w-full rounded-xl" />
+                  <Skeleton className="h-4 w-3/4 rounded" />
+                  <Skeleton className="h-3 w-1/2 rounded" />
+                </div>
+              ))
+            : homeFeedPosts.map((post) => (
+                <FeedCard key={post.id} post={post} />
+              ))}
         </div>
       </section>
 

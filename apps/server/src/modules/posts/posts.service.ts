@@ -32,6 +32,14 @@ import {
 
 export type PostsError = DomainError | DbFailure | ValidationFailure;
 
+/** Serializes a JS string array into a Postgres `text[]` literal. */
+function toPgTextArray(items?: readonly string[] | string[] | null) {
+  if (!items || items.length === 0) {
+    return sql`ARRAY[]::text[]`;
+  }
+  return sql`ARRAY[${sql.join(items.map((item) => sql`${item}`), sql`, `)}]::text[]`;
+}
+
 @Injectable()
 export class PostsService {
   constructor(@InjectDrizzle() private readonly db: AppDatabase) {}
@@ -118,6 +126,85 @@ export class PostsService {
     });
   }
 
+  listFollowing(
+    userId: string,
+    rawQuery: unknown,
+  ): Effect.Effect<PaginatedPosts, PostsError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const query = yield* fromResult(validatePostsQuery(rawQuery));
+
+      const countResult = extractRows<{ count: string | number }>(
+        yield* tryDb(() =>
+          self.db.execute(sql`
+            select count(*)::int as count
+            from post p
+            inner join follow f on f.following_id = p.user_id
+            where f.follower_id = ${userId}
+          `),
+        ),
+      );
+      const total = Number(countResult[0]?.count ?? 0);
+      const { totalPages, validPage, offset, safeLimit } = calculatePagination(
+        total,
+        query.page,
+        query.limit,
+      );
+
+      const rows = extractRows<PostJoinRow>(
+        yield* tryDb(() =>
+          self.db.execute(sql`
+            select
+              p.id,
+              p.user_id,
+              p.title,
+              p.description,
+              p.image,
+              p.photos,
+              p.location,
+              p.location_url,
+              p.tags,
+              p.likes_count,
+              p.comments_count,
+              p.views_count,
+              p.shares_count,
+              p.created_at,
+              p.updated_at,
+              u.id as author_id,
+              u.name as author_name,
+              u.handle as author_handle,
+              u.image as author_image,
+              u.role as author_role,
+              case when pl.id is not null then true else false end as liked_by_user
+            from post p
+            inner join follow f on f.following_id = p.user_id
+            inner join "user" u on u.id = p.user_id
+            left join post_like pl on pl.post_id = p.id and pl.user_id = ${userId}
+            where f.follower_id = ${userId}
+            order by p.created_at desc
+            limit ${safeLimit}
+            offset ${offset}
+          `),
+        ),
+      );
+
+      const items: Post[] = [];
+      for (const row of rows) {
+        const post = yield* fromResult(mapPostRow(row, userId));
+        items.push(post);
+      }
+
+      return {
+        items,
+        posts: items,
+        total,
+        page: validPage,
+        limit: safeLimit,
+        totalPages,
+      };
+    });
+  }
+
   create(
     userId: string,
     rawInput: unknown,
@@ -158,10 +245,10 @@ export class PostsService {
             ${input.title ?? ''},
             ${description},
             ${image},
-            ${input.photos ?? []},
+            ${toPgTextArray(input.photos)},
             ${input.location ?? null},
             ${input.locationUrl ?? null},
-            ${input.tags ?? []},
+            ${toPgTextArray(input.tags)},
             0,
             0,
             0,
@@ -183,10 +270,10 @@ export class PostsService {
     const self = this;
     return runInTransaction(self.db, (tx) =>
       Effect.gen(function* () {
-        const postRows = extractRows<{ id: string; likes_count: number }>(
+        const postRows = extractRows<{ id: string; likes_count: number; user_id: string }>(
           yield* tryDb(() =>
             tx.execute(sql`
-              select id, likes_count from post where id = ${postId} for update
+              select id, likes_count, user_id from post where id = ${postId} for update
             `),
           ),
         );
@@ -197,6 +284,7 @@ export class PostsService {
           );
         }
 
+        const authorId = postRows[0]!.user_id;
         const currentLikesCount = Number(postRows[0]!.likes_count);
 
         const existingLikes = extractRows<{ id: string }>(
@@ -236,6 +324,17 @@ export class PostsService {
             where id = ${postId}
           `),
         );
+
+        if (nextLiked && authorId !== userId) {
+          yield* tryDb(() =>
+            tx.execute(sql`
+              insert into notification
+                (id, recipient_user_id, actor_user_id, kind, post_id, read, created_at)
+              values
+                (${randomUUID()}, ${authorId}, ${userId}, 'like', ${postId}, false, now())
+            `),
+          );
+        }
 
         return {
           id: postId,

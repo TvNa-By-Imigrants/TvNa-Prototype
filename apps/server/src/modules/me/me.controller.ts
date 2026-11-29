@@ -8,11 +8,15 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthService } from '@thallesp/nestjs-better-auth';
+import { InjectDrizzle } from '@nest-native/drizzle';
 import { fromNodeHeaders } from 'better-auth/node';
+import { eq } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { auth } from '../../auth.ts';
 import { permissionsForRoles } from '../../auth/rbac.ts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
+import type { AppDatabase } from '../../database.ts';
+import { user } from '../../db/schema.ts';
 import { UpdateAuthUserSchema } from '../users/users.schemas.ts';
 import type { UpdateAuthUserInput } from '../users/users.schemas.ts';
 import type { PublicUser } from '../users/users.service.ts';
@@ -37,7 +41,7 @@ export type SelfUser = Omit<PublicUser, 'banned' | 'bio' | 'location'> & {
   permissions: string[];
 };
 
-export function toSelfUser(user: SessionUser): SelfUser {
+export function toSelfUser(user: SessionUser, handle: string | null): SelfUser {
   return {
     id: user.id,
     name: user.name,
@@ -46,6 +50,7 @@ export function toSelfUser(user: SessionUser): SelfUser {
     firstName: user.firstName ?? null,
     lastName: user.lastName ?? null,
     image: user.image ?? null,
+    handle,
     createdAt: user.createdAt,
     permissions: permissionsForRoles(user.role),
   };
@@ -56,14 +61,20 @@ export class MeController {
   constructor(
     @Inject(AuthService)
     private readonly authService: AuthService<typeof auth>,
+    @InjectDrizzle() private readonly db: AppDatabase,
   ) {}
 
   @Get()
-  getMe(@Req() req: AuthenticatedRequest): { user: SelfUser } {
+  async getMe(@Req() req: AuthenticatedRequest): Promise<{ user: SelfUser }> {
     if (!req.user) {
       throw new UnauthorizedException();
     }
-    return { user: toSelfUser(req.user) };
+    const rows = await this.db
+      .select({ handle: user.handle })
+      .from(user)
+      .where(eq(user.id, req.user.id))
+      .limit(1);
+    return { user: toSelfUser(req.user, rows[0]?.handle ?? null) };
   }
 
   @Patch()
@@ -85,6 +96,12 @@ export class MeController {
       headers: fromNodeHeaders(req.headers),
     });
 
-    return { user: toSelfUser({ ...req.user, ...input }) };
+    const rows = await this.db
+      .select({ handle: user.handle })
+      .from(user)
+      .where(eq(user.id, req.user.id))
+      .limit(1);
+
+    return { user: toSelfUser({ ...req.user, ...input }, rows[0]?.handle ?? null) };
   }
 }

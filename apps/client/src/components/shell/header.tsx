@@ -32,7 +32,6 @@ import {
 import type { AuthMode } from "@/components/organisms/auth/auth-dialog"
 import { languages, useLanguage, type Language } from "@/i18n"
 import { usePermissions } from "@/lib/permissions"
-import { useProfileContext } from "@/lib/profile-context"
 import { cn } from "@/lib/utils"
 
 import { Logo } from "./logo"
@@ -156,9 +155,7 @@ function AuthButtons({
 }) {
   const { t } = useLanguage()
   const { user } = usePermissions()
-  const { getOwnerProfile } = useProfileContext()
   const navigate = useNavigate()
-  const ownerProfile = getOwnerProfile()
 
   if (user) {
     return (
@@ -168,9 +165,9 @@ function AuthButtons({
             <Button variant="ghost" size={size} className="max-w-40" />
           }
         >
-          {ownerProfile?.avatar ? (
+          {user.image ? (
             <img
-              src={ownerProfile.avatar}
+              src={user.image}
               alt=""
               className="size-7 shrink-0 rounded-full object-cover"
             />
@@ -188,11 +185,11 @@ function AuthButtons({
             </DropdownMenuLabel>
             <DropdownMenuItem
               onClick={() => {
-                const owner = getOwnerProfile()
-                if (owner) {
+                const target = user.handle ?? user.id
+                if (target) {
                   navigate({
                     to: "/profile/$handle",
-                    params: { handle: owner.handle },
+                    params: { handle: target },
                   })
                 }
               }}

@@ -8,6 +8,8 @@ import { ApiRequestError } from '@/lib/api'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
 import { fetchPlans } from '@/lib/plans-api'
+import { fetchFollowStatus, toggleFollow } from '@/lib/follows-api'
+import { fetchPosts } from '@/lib/posts-api'
 import { ProfileProvider } from '@/lib/profile-context'
 import { fetchUserProfile } from '@/lib/users-api'
 
@@ -17,6 +19,15 @@ const session = vi.hoisted(() => ({ user: null as unknown }))
 
 vi.mock('@/lib/plans-api', () => ({
   fetchPlans: vi.fn(),
+}))
+
+vi.mock('@/lib/follows-api', () => ({
+  fetchFollowStatus: vi.fn(),
+  toggleFollow: vi.fn(),
+}))
+
+vi.mock('@/lib/posts-api', () => ({
+  fetchPosts: vi.fn(),
 }))
 
 vi.mock('@/lib/users-api', () => ({
@@ -34,18 +45,72 @@ vi.mock('@/lib/auth-dialog', () => ({
   openAuthDialog: (...args: unknown[]) => mockOpenAuthDialog(...args),
 }))
 
-vi.mock('@/lib/permissions', () => ({
-  usePermissions: () => ({
+vi.mock('@/lib/permissions', () => {
+  const permissions = () => ({
     user: session.user,
     permissions: [],
     isLoading: false,
     has: () => false,
     refresh: vi.fn(),
-  }),
-}))
+  })
+  return {
+    usePermissions: permissions,
+    useOptionalPermissions: permissions,
+  }
+})
 
 const mockedFetchPlans = vi.mocked(fetchPlans)
 const mockedFetchUserProfile = vi.mocked(fetchUserProfile)
+const mockedFetchFollowStatus = vi.mocked(fetchFollowStatus)
+const mockedToggleFollow = vi.mocked(toggleFollow)
+const mockedFetchPosts = vi.mocked(fetchPosts)
+
+const daraPosts = [
+  {
+    id: 'post-1',
+    userId: 'u1',
+    title: 'Dara first post',
+    description: 'First post body',
+    image: 'https://example.com/1.jpg',
+    photos: [],
+    location: null,
+    locationUrl: null,
+    tags: [],
+    stats: { likes: 1, comments: 0, views: 10, shares: 0 },
+    author: {
+      id: 'u1',
+      name: 'Dara',
+      handle: '@dara',
+      avatar: 'https://example.com/dara.jpg',
+      verified: true,
+    },
+    liked: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'post-2',
+    userId: 'u1',
+    title: 'Dara second post',
+    description: 'Second post body',
+    image: 'https://example.com/2.jpg',
+    photos: [],
+    location: null,
+    locationUrl: null,
+    tags: [],
+    stats: { likes: 2, comments: 0, views: 20, shares: 0 },
+    author: {
+      id: 'u1',
+      name: 'Dara',
+      handle: '@dara',
+      avatar: 'https://example.com/dara.jpg',
+      verified: true,
+    },
+    liked: false,
+    createdAt: '2026-01-02T00:00:00.000Z',
+    updatedAt: '2026-01-02T00:00:00.000Z',
+  },
+]
 
 function renderProfile(handle: string) {
   return render(
@@ -88,6 +153,24 @@ beforeEach(() => {
     location: null,
     createdAt: '2026-01-01T00:00:00.000Z',
   })
+  mockedFetchFollowStatus.mockReset().mockResolvedValue({ following: false })
+  let followState = false
+  mockedToggleFollow.mockReset().mockImplementation(async () => {
+    followState = !followState
+    return {
+      following: followState,
+      followersCount: followState ? 1 : 0,
+      followingCount: 1,
+    }
+  })
+  mockedFetchPosts.mockReset().mockResolvedValue({
+    items: daraPosts,
+    posts: daraPosts,
+    total: daraPosts.length,
+    page: 1,
+    limit: 100,
+    totalPages: 1,
+  } as never)
 })
 
 describe('ProfilePage', () => {
@@ -98,8 +181,8 @@ describe('ProfilePage', () => {
 
     expect(await screen.findByRole('button', { name: appEn.profile.editProfile })).toBeTruthy()
     expect(screen.getByRole('tab', { name: /Saved Plans/i })).toBeTruthy()
-    expect(screen.getByText('klengofvitage - Russian Market Thrift')).toBeTruthy()
-    expect(screen.getByText('Kaixin Hotpot with the Squad')).toBeTruthy()
+    expect(screen.getByText('Dara first post')).toBeTruthy()
+    expect(screen.getByText('Dara second post')).toBeTruthy()
 
     await user.click(screen.getByRole('tab', { name: /Saved Plans/i }))
     expect(screen.getByText(appEn.profile.privateNote)).toBeTruthy()
@@ -116,16 +199,6 @@ describe('ProfilePage', () => {
 
     expect(await screen.findByRole('heading', { name: appEn.notFound.title })).toBeTruthy()
     expect(screen.getByRole('button', { name: appEn.notFound.backHome })).toBeTruthy()
-  })
-
-  it('falls back to feed creator information when visiting an unseeded author', async () => {
-    mockedFetchUserProfile.mockRejectedValueOnce(
-      new ApiRequestError('User not found', 'USER_NOT_FOUND', 404),
-    )
-    renderProfile('chayy')
-
-    expect(await screen.findByRole('heading', { name: 'Chayy' })).toBeTruthy()
-    expect(screen.getByText('1000 bags of smile')).toBeTruthy()
   })
 
   it('renders posts using the live profile avatar', async () => {

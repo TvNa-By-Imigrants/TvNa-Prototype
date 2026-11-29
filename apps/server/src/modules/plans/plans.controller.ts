@@ -13,6 +13,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
+import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import type { Plan, PlanInput, PlanShare, PlansList } from '@repo/contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
 import { runEffect } from '../../common/effect/run.ts';
@@ -54,6 +55,7 @@ export class PlansController {
     return runEffect(this.plansService.list(requireUserId(request)));
   }
 
+  @AllowAnonymous()
   @Get('shared/:token')
   async findShared(
     @Param('token') token: string,

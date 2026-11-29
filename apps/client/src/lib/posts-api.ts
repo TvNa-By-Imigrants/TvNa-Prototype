@@ -34,7 +34,28 @@ export async function fetchPosts(
   const queryString = params.toString();
   const url = `/api/v1/posts${queryString ? `?${queryString}` : ''}`;
 
-  const response = await apiRequest<unknown>(url);
+  const response = await apiRequest<unknown>(url, {
+    redirectOnUnauthorized: false,
+  });
+  const parsed = paginatedPostsSchema.safeParse(response);
+  if (!parsed.success) {
+    throw new Error('The server returned an unexpected posts payload');
+  }
+  return parsed.data;
+}
+
+export async function fetchFollowingPosts(
+  query?: PostsQuery,
+): Promise<PaginatedPosts> {
+  const params = new URLSearchParams();
+  if (query?.page) params.set('page', String(query.page));
+  if (query?.limit) params.set('limit', String(query.limit));
+  const queryString = params.toString();
+  const url = `/api/v1/posts/following${queryString ? `?${queryString}` : ''}`;
+
+  const response = await apiRequest<unknown>(url, {
+    redirectOnUnauthorized: false,
+  });
   const parsed = paginatedPostsSchema.safeParse(response);
   if (!parsed.success) {
     throw new Error('The server returned an unexpected posts payload');
@@ -55,6 +76,7 @@ export async function createPost(
 export async function fetchPostById(id: string): Promise<Post> {
   const response = await apiRequest<unknown>(
     `/api/v1/posts/${encodeURIComponent(id)}`,
+    { redirectOnUnauthorized: false },
   );
   return parsePostResponse(response);
 }
@@ -74,7 +96,7 @@ export async function togglePostLike(id: string): Promise<PostLikeResponse> {
 export async function recordPostShare(id: string): Promise<PostShareResponse> {
   const response = await apiRequest<unknown>(
     `/api/v1/posts/${encodeURIComponent(id)}/share`,
-    { method: 'POST' },
+    { method: 'POST', redirectOnUnauthorized: false },
   );
   const parsed = postShareResponseSchema.safeParse(response);
   if (!parsed.success) {

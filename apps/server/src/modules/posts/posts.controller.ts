@@ -12,6 +12,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
+import { AllowAnonymous, OptionalAuth } from '@thallesp/nestjs-better-auth';
 import type {
   CreatePostInput,
   PaginatedPosts,
@@ -42,6 +43,7 @@ export class PostsController {
     @Inject(PostsService) private readonly postsService: PostsService,
   ) {}
 
+  @OptionalAuth()
   @Get()
   async list(
     @Query('page') page?: string,
@@ -80,6 +82,22 @@ export class PostsController {
     return runEffect(this.postsService.toggleLike(id, userId));
   }
 
+  @Get('following')
+  async listFollowing(
+    @Req() request: AuthenticatedRequest,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ): Promise<PaginatedPosts> {
+    const userId = requireUserId(request);
+    return runEffect(
+      this.postsService.listFollowing(userId, {
+        page: page !== undefined ? Number(page) : undefined,
+        limit: limit !== undefined ? Number(limit) : undefined,
+      }),
+    );
+  }
+
+  @OptionalAuth()
   @Get(':id')
   async findOne(
     @Param('id') id: string,
@@ -91,6 +109,7 @@ export class PostsController {
     return { post };
   }
 
+  @AllowAnonymous()
   @Post(':id/share')
   @HttpCode(HttpStatus.OK)
   async share(@Param('id') id: string): Promise<PostShareResponse> {

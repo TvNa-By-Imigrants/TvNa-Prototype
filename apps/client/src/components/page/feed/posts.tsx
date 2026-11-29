@@ -57,12 +57,15 @@ function AuthorLine({
   const { t } = useLanguage()
 
   const handleOpenAuthor = () => {
-    if (post.author.handle && onOpenAuthor) {
-      onOpenAuthor(post.author.handle.replace(/^@/, ""))
+    const target = post.author.handle ?? post.author.id
+    if (target && onOpenAuthor) {
+      onOpenAuthor(target.replace(/^@/, ""))
     }
   }
 
-  const isClickableAuthor = Boolean(post.author.handle && onOpenAuthor)
+  const isClickableAuthor = Boolean(
+    (post.author.handle || post.author.id) && onOpenAuthor,
+  )
 
   return (
     <div className="flex min-w-0 items-center gap-3">
@@ -196,29 +199,31 @@ export function FeedPostCard({
         </button>
       </CardHeader>
 
-      <CardContent className="px-0 pt-2">
-        <button
-          type="button"
-          onClick={() => onOpenComments(post)}
-          aria-label={`${t("feed.postDetails")}: ${post.title}`}
-          className="group/media relative block w-full overflow-hidden bg-muted text-left focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          {imageLoading ? <Skeleton className="absolute inset-0 z-10 rounded-none" /> : null}
-          <AspectRatio ratio={4 / 3}>
-            <img
-              src={post.image}
-              alt={`${post.title}${post.location ? ` — ${post.location}` : ""}`}
-              loading="lazy"
-              onLoad={() => setImageLoading(false)}
-              onError={() => setImageLoading(false)}
-              className={cn(
-                "size-full object-cover transition-transform duration-300 group-hover/media:scale-[1.02]",
-                imageLoading && "opacity-0",
-              )}
-            />
-          </AspectRatio>
-        </button>
-      </CardContent>
+      {post.image ? (
+        <CardContent className="px-0 pt-2">
+          <button
+            type="button"
+            onClick={() => onOpenComments(post)}
+            aria-label={`${t("feed.postDetails")}: ${post.title}`}
+            className="group/media relative block w-full overflow-hidden bg-muted text-left focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {imageLoading ? <Skeleton className="absolute inset-0 z-10 rounded-none" /> : null}
+            <AspectRatio ratio={4 / 3}>
+              <img
+                src={post.image}
+                alt={`${post.title}${post.location ? ` — ${post.location}` : ""}`}
+                loading="lazy"
+                onLoad={() => setImageLoading(false)}
+                onError={() => setImageLoading(false)}
+                className={cn(
+                  "size-full object-cover transition-transform duration-300 group-hover/media:scale-[1.02]",
+                  imageLoading && "opacity-0",
+                )}
+              />
+            </AspectRatio>
+          </button>
+        </CardContent>
+      ) : null}
 
       <CardContent className="flex flex-col gap-2 py-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -441,11 +446,13 @@ export function PostCommentsDialog({
               <p className="text-base leading-relaxed text-foreground">{post.description}</p>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-border bg-muted">
-              <AspectRatio ratio={4 / 3}>
-                <img src={post.image} alt={post.title} className="size-full object-cover" />
-              </AspectRatio>
-            </div>
+            {post.image ? (
+              <div className="overflow-hidden rounded-xl border border-border bg-muted">
+                <AspectRatio ratio={4 / 3}>
+                  <img src={post.image} alt={post.title} className="size-full object-cover" />
+                </AspectRatio>
+              </div>
+            ) : null}
 
             <div className="flex flex-col gap-2">
               {post.tags?.[0] ? (

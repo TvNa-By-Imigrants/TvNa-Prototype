@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { SessionUser } from "@repo/contracts"
 import { ImageIcon, MapPinIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
+import { useQueryClient } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -13,6 +14,9 @@ import {
 import { Field, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useLanguage } from "@/i18n"
+import { ApiRequestError } from "@/lib/api"
+import { openAuthDialog } from "@/lib/auth-dialog"
+import { createPost } from "@/lib/posts-api"
 import { cn } from "@/lib/utils"
 import {
   BODY_MAX_LENGTH,
@@ -26,6 +30,7 @@ import {
   PHOTO_TYPES,
   addPhotos,
   releasePhotos,
+  uploadPhotos,
   type Photo,
 } from "./photos"
 
@@ -64,6 +69,7 @@ export function CreatePostDialog({
 }: CreatePostDialogProps) {
   const { language, t } = useLanguage()
   const isKm = language === "km"
+  const queryClient = useQueryClient()
 
   const [title, setTitle] = useState("")
   const [body, setBody] = useState("")
@@ -157,7 +163,7 @@ export function CreatePostDialog({
     setError(null)
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     // Defence in depth: the button is already disabled when this is false.
     if (!canSubmit) return
@@ -176,17 +182,44 @@ export function CreatePostDialog({
     }
 
     setSubmitting(true)
-    onPublished?.({
-      title: parsed.data.title || undefined,
-      body: parsed.data.body.trim(),
-      photos: parsed.data.photos,
-      location: parsed.data.location || null,
-      locationUrl: parsed.data.locationUrl || null,
-    })
-    // No upload endpoint yet: show the result and drop the draft.
-    toast.success(t("createPost.published"), { description: t("createPost.publishedBody") })
-    setSubmitting(false)
-    onOpenChange(false)
+    setError(null)
+    try {
+      // Process / upload media to data URLs before publishing.
+      const uploadedPhotoUrls = await uploadPhotos(parsed.data.photos)
+
+      await createPost({
+        title: parsed.data.title || undefined,
+        body: parsed.data.body.trim(),
+        description: parsed.data.body.trim(),
+        photos: uploadedPhotoUrls,
+        image: uploadedPhotoUrls[0] ?? "",
+        location: parsed.data.location || null,
+        locationUrl: parsed.data.locationUrl || null,
+      })
+
+      onPublished?.({
+        title: parsed.data.title || undefined,
+        body: parsed.data.body.trim(),
+        photos: parsed.data.photos,
+        location: parsed.data.location || null,
+        locationUrl: parsed.data.locationUrl || null,
+      })
+
+      await queryClient.invalidateQueries({ queryKey: ["community-posts"] })
+      toast.success(t("createPost.published"), { description: t("createPost.publishedBody") })
+      onOpenChange(false)
+    } catch (err: unknown) {
+      if (
+        err instanceof ApiRequestError &&
+        (err.statusCode === 401 || err.code === "UNAUTHORIZED")
+      ) {
+        openAuthDialog("login")
+      } else {
+        toast.error(t("createPost.errPublishFailed"))
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (

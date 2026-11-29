@@ -7,6 +7,7 @@ import type { SessionUser } from '@repo/contracts'
 import { CreatePostDialog, MAX_PHOTO_SIZE_BYTES } from '@/components/page/create-post'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
+import { createPost } from '@/lib/posts-api'
 
 const toastSuccess = vi.fn()
 const toastError = vi.fn()
@@ -17,6 +18,12 @@ vi.mock('sonner', () => ({
     error: (...args: unknown[]) => toastError(...args),
   },
 }))
+
+vi.mock('@/lib/posts-api', () => ({
+  createPost: vi.fn(),
+}))
+
+const mockedCreatePost = vi.mocked(createPost)
 
 const user = {
   id: 'u1',
@@ -65,6 +72,7 @@ beforeEach(() => {
   localStorage.setItem('tvna-language', 'en')
   toastSuccess.mockReset()
   toastError.mockReset()
+  mockedCreatePost.mockReset().mockResolvedValue({ id: 'post-new' } as never)
 })
 
 describe('CreatePostDialog', () => {

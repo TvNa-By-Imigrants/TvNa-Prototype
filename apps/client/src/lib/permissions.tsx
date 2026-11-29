@@ -105,3 +105,8 @@ export function usePermissions(): PermissionsValue {
   }
   return value;
 }
+
+/** Returns the permissions context, or null when no provider is mounted. */
+export function useOptionalPermissions(): PermissionsValue | null {
+  return useContext(PermissionsContext);
+}

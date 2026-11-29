@@ -31,12 +31,16 @@ async function main(): Promise<void> {
       await tx.insert(user).values({
         id: userId,
         name: 'Administrator',
+        handle: 'administrator',
         email: ADMIN_EMAIL,
         emailVerified: true,
         role: 'admin',
       });
     } else {
-      await tx.update(user).set({ role: 'admin' }).where(eq(user.id, userId));
+      await tx
+        .update(user)
+        .set({ role: 'admin', handle: 'administrator' })
+        .where(eq(user.id, userId));
     }
 
     const credential = await tx

@@ -76,3 +76,24 @@ export function releasePhotos(photos: readonly Photo[]): void {
     if (photo.objectUrl) URL.revokeObjectURL(photo.src)
   }
 }
+
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error ?? new Error("Failed to read file"))
+    reader.readAsDataURL(file)
+  })
+}
+
+/**
+ * Converts picked photos to data URLs for submission. Photos without a backing
+ * file (e.g. seeded paths in tests) are passed through unchanged.
+ */
+export async function uploadPhotos(photos: readonly Photo[]): Promise<string[]> {
+  const urls: string[] = []
+  for (const photo of photos) {
+    urls.push(photo.file ? await fileToDataUrl(photo.file) : photo.src)
+  }
+  return urls
+}

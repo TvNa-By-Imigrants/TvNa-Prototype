@@ -10,6 +10,9 @@ import { AuthService } from '@thallesp/nestjs-better-auth';
 import { isAPIError } from 'better-auth/api';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { IncomingHttpHeaders } from 'node:http';
+import { eq } from 'drizzle-orm';
+import { db } from '../../database.ts';
+import { user } from '../../db/schema.ts';
 import {
   ERROR_CODES,
   type AuthSessionResponse,
@@ -46,6 +49,18 @@ export class AppAuthService {
           code: ERROR_CODES.INTERNAL_SERVER_ERROR,
           message: 'Registration did not create a session',
         });
+      }
+
+      // Handle assignment is best-effort: a missing handle must not fail a
+      // registration that already succeeded. The user can also edit it later.
+      try {
+        const handle = await deriveAvailableHandle(input.name, input.email);
+        await db.update(user).set({ handle }).where(eq(user.id, result.user.id));
+      } catch (error) {
+        this.logger.warn(
+          `Could not derive a handle for new user ${result.user.id}`,
+          error instanceof Error ? error.message : String(error),
+        );
       }
 
       return {
@@ -196,4 +211,33 @@ export class AppAuthService {
         throw error;
     }
   }
+}
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '')
+    .replace(/^_+|_+$/g, '');
+}
+
+async function deriveAvailableHandle(
+  name: string,
+  email: string,
+): Promise<string> {
+  const base =
+    slugify(name || '') ||
+    slugify((email || '').split('@')[0] ?? '') ||
+    'user';
+
+  let handle = base;
+  for (let index = 0; index < 5; index += 1) {
+    const existing = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.handle, handle))
+      .limit(1);
+    if (!existing[0]) return handle;
+    handle = `${base}-${index + 2}`;
+  }
+  return `${base}-${Date.now()}`;
 }

@@ -43,6 +43,7 @@ export const sessionUserSchema = z.object({
   name: z.string(),
   email: z.string().email(),
   image: z.string().nullable().optional(),
+  handle: z.string().nullable().optional(),
   role: z.string(),
   permissions: z.array(permissionSchema),
 });

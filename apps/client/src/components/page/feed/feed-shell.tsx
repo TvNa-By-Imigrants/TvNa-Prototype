@@ -5,11 +5,13 @@ import {
   QueryClientContext,
   QueryClientProvider,
   useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
-import type { Post } from "@repo/contracts"
 
-import type { FeedPost } from "@/data"
+import { toFeedPost, type FeedPost } from "@/data"
 import {
   Tabs,
   TabsContent,
@@ -21,18 +23,22 @@ import { useLanguage } from "@/i18n"
 import { normalizeHandle } from "@/types/profile"
 import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
-import { fetchPosts, togglePostLike } from "@/lib/posts-api"
+import { fetchFollowingPosts, fetchPosts, togglePostLike } from "@/lib/posts-api"
+import { createComment, fetchComments } from "@/lib/comments-api"
+import { fetchNotifications } from "@/lib/notifications-api"
+import { useOptionalPermissions } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
-import { sampleCommentsByPost, type FeedComment } from "./comments"
 import {
   FeedPostCard,
   PostCommentsDialog,
 } from "./posts"
+import { toFeedComment, timeAgo, type FeedComment } from "./comments"
 import {
   AccountNotifications,
   LatestNews,
   SideActivity,
+  type NotificationItem,
 } from "./side-activity"
 
 export type FeedShellProps = {
@@ -44,31 +50,6 @@ export type FeedShellProps = {
 }
 
 const PAGE_SIZE = 10
-
-function toFeedPost(post: Post): FeedPost {
-  return {
-    id: post.id,
-    userId: post.userId,
-    title: post.title,
-    description: post.description,
-    image: post.image,
-    photos: post.photos,
-    location: post.location ?? undefined,
-    locationUrl: post.locationUrl ?? undefined,
-    tags: post.tags,
-    stats: post.stats,
-    author: {
-      id: post.author.id,
-      name: post.author.name,
-      handle: post.author.handle ?? undefined,
-      avatar: post.author.avatar ?? undefined,
-      verified: post.author.verified,
-    },
-    liked: post.liked,
-    createdAt: post.createdAt,
-    updatedAt: post.updatedAt,
-  }
-}
 
 const tabTriggerClass =
   "relative inline-flex h-auto flex-none items-center justify-center rounded-none border-0 border-b-2 border-b-transparent border-t-0 border-x-0 px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-active:border-0 data-active:border-b-2 data-active:border-b-primary data-active:border-t-0 data-active:border-x-0 data-active:text-primary data-active:font-semibold bg-transparent data-active:bg-transparent shadow-none after:hidden -mb-px"
@@ -87,6 +68,9 @@ function FeedShellContent({
   const [hidden, setHidden] = useState(false)
   const lastScrollY = useRef(0)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
+  const permissions = useOptionalPermissions()
+  const user = permissions?.user
+  const queryClient = useQueryClient()
 
   // Infinite query for community feed posts when posts are not controlled
   const isControlled = controlledPosts !== undefined
@@ -134,16 +118,70 @@ function FeedShellContent({
     })
   }, [data, isControlled])
 
-  const [commentsByPost, setCommentsByPost] = useState<Record<string, FeedComment[]>>(
-    () =>
-      Object.fromEntries(
-        Object.entries(sampleCommentsByPost).map(([postId, comments]) => [
-          postId,
-          [...comments],
-        ]),
-      ),
+  // Comments for the currently open post dialog.
+  const activeCommentsQuery = useQuery({
+    queryKey: ["post-comments", activePostId],
+    queryFn: () => fetchComments(activePostId as string),
+    enabled: activePostId !== null,
+  })
+
+  const addCommentMutation = useMutation({
+    mutationFn: ({ postId, text }: { postId: string; text: string }) =>
+      createComment(postId, text),
+    onSuccess: () => {
+      toast.success(t("feed.commentPosted"))
+      void queryClient.invalidateQueries({ queryKey: ["post-comments", activePostId] })
+      void queryClient.invalidateQueries({ queryKey: ["community-posts"] })
+    },
+    onError: (err: unknown) => {
+      if (
+        err instanceof ApiRequestError &&
+        (err.statusCode === 401 || err.code === "UNAUTHORIZED")
+      ) {
+        openAuthDialog("login")
+      } else {
+        toast.error(t("feed.likeFailed"))
+      }
+    },
+  })
+
+  // Notifications are personal: only fetch when signed in.
+  const notificationsQuery = useQuery({
+    queryKey: ["notifications"],
+    queryFn: fetchNotifications,
+    enabled: !!user,
+  })
+
+  // "Latest news" is posts from accounts the signed-in user follows.
+  const followingPostsQuery = useQuery({
+    queryKey: ["following-posts"],
+    queryFn: () => fetchFollowingPosts({ page: 1, limit: 20 }),
+    enabled: !!user,
+  })
+
+  const followingPosts: FeedPost[] = useMemo(
+    () => (followingPostsQuery.data?.items ?? []).map(toFeedPost),
+    [followingPostsQuery.data],
   )
-  const [newCommentCounts, setNewCommentCounts] = useState<Record<string, number>>({})
+
+  const notificationItems: NotificationItem[] = useMemo(() => {
+    return (notificationsQuery.data ?? []).map((notification) => ({
+      id: notification.id,
+      kind: notification.kind,
+      name: notification.actor.name,
+      handle: notification.actor.handle ?? undefined,
+      actorId: notification.actor.id,
+      avatar: notification.actor.avatar ?? "",
+      timestamp: timeAgo(notification.createdAt),
+      postId: notification.postId ?? undefined,
+      excerpt: notification.excerpt ?? undefined,
+    }))
+  }, [notificationsQuery.data])
+
+  const feedComments: FeedComment[] = useMemo(
+    () => (activeCommentsQuery.data ?? []).map(toFeedComment),
+    [activeCommentsQuery.data],
+  )
 
   const activePost = activePosts.find((post) => post.id === activePostId) ?? null
 
@@ -244,25 +282,12 @@ function FeedShellContent({
     }
   }
 
-  const addComment = (postId: string, text: string) => {
-    const comment: FeedComment = {
-      id: `comment-${Date.now()}`,
-      author: "Dara",
-      avatar: "https://res.cloudinary.com/daqze8ogx/image/upload/v1795371405/rca5e1q6dy4cqhwtzuhi.webp",
-      timestamp: "now",
-      text,
-      textKm: text,
+  const submitComment = (post: FeedPost, text: string) => {
+    if (!user) {
+      openAuthDialog("login")
+      return
     }
-
-    setCommentsByPost((current) => ({
-      ...current,
-      [postId]: [...(current[postId] ?? []), comment],
-    }))
-    setNewCommentCounts((current) => ({
-      ...current,
-      [postId]: (current[postId] ?? 0) + 1,
-    }))
-    toast.success(t("feed.commentPosted"))
+    addCommentMutation.mutate({ postId: post.id, text })
   }
 
   const feedList = (
@@ -279,7 +304,7 @@ function FeedShellContent({
             post={post}
             liked={likedIds.has(post.id)}
             onLikeToggle={handleLikeToggle}
-            commentCount={post.stats.comments + (newCommentCounts[post.id] ?? 0)}
+            commentCount={post.stats.comments}
             onOpenComments={() => setActivePostId(post.id)}
             onOpenAuthor={handleOpenAuthor}
             onShare={onShare}
@@ -341,6 +366,8 @@ function FeedShellContent({
               onOpenPost={(postId) => setActivePostId(postId)}
               onOpenAuthor={handleOpenAuthor}
               onSeeAll={() => setActiveTab("notifications")}
+              notifications={notificationItems}
+              posts={followingPosts.slice(0, 5)}
             />
 
             {feedList}
@@ -357,24 +384,28 @@ function FeedShellContent({
             <AccountNotifications
               onOpenPost={(postId) => setActivePostId(postId)}
               onOpenAuthor={handleOpenAuthor}
+              notifications={notificationItems}
             />
           </div>
         </TabsContent>
 
         <TabsContent value="news" className="outline-none pt-4">
           <div className="mx-auto w-full max-w-2xl">
-            <LatestNews onOpenPost={(postId) => setActivePostId(postId)} />
+            <LatestNews
+              posts={followingPosts}
+              onOpenPost={(postId) => setActivePostId(postId)}
+            />
           </div>
         </TabsContent>
       </Tabs>
 
       <PostCommentsDialog
         post={activePost}
-        comments={activePost ? commentsByPost[activePost.id] ?? [] : []}
-        commentCount={activePost ? activePost.stats.comments + (newCommentCounts[activePost.id] ?? 0) : 0}
+        comments={feedComments}
+        commentCount={activeCommentsQuery.data?.length ?? activePost?.stats.comments ?? 0}
         open={activePost !== null}
         onOpenChange={(open) => !open && setActivePostId(null)}
-        onSubmitComment={(post, text) => addComment(post.id, text)}
+        onSubmitComment={submitComment}
       />
     </div>
   )

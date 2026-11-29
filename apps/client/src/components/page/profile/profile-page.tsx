@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
 import {
   CalendarDaysIcon,
@@ -14,12 +14,14 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { NotFoundPage } from "@/components/page/not-found"
 import { ProfileSkeleton } from "./profile-skeleton"
-import { feedPosts, postsByHandle } from "@/data"
+import { toFeedPost, type FeedPost } from "@/data"
 import { normalizeHandle, type Profile, type SavedPlan } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { ApiRequestError } from "@/lib/api"
 import { fetchPlans } from "@/lib/plans-api"
+import { fetchFollowStatus, toggleFollow } from "@/lib/follows-api"
+import { fetchPosts } from "@/lib/posts-api"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
 import { fetchUserProfile } from "@/lib/users-api"
@@ -102,6 +104,9 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   const { getProfile, updateProfile } = useProfileContext()
   const [tab, setTab] = useState<Tab>("posts")
   const [following, setFollowing] = useState(false)
+  const [followingBusy, setFollowingBusy] = useState(false)
+  const [targetUserId, setTargetUserId] = useState<string | null>(null)
+  const followTouchedRef = useRef(false)
   const [editOpen, setEditOpen] = useState(false)
   const [savedPlans, setSavedPlans] = useState<SavedPlan[]>([])
   const [plansLoading, setPlansLoading] = useState(false)
@@ -117,17 +122,56 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   useEffect(() => {
     setTab("posts")
     setFollowing(false)
+    setFollowingBusy(false)
+    setTargetUserId(null)
+    followTouchedRef.current = false
     setMissingProfile(null)
     setProfileLoading(!getProfile(handle))
-  }, [handle, getProfile])
+    // Reset only when navigating to a different handle; `getProfile` changes
+    // identity when the profile loads, which must not clear the follow state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handle])
 
-  // The signed-in prototype account is the owner; every other handle is public.
-  const isOwner = !!user && (profile?.owner === true || handle === "dara")
-  const posts = profile ? postsByHandle(profile.sourceHandle) : []
+  // The signed-in user is the owner when the resolved profile is their own.
+  const isOwner = !!user && targetUserId !== null && targetUserId === user.id
+  const [apiPosts, setApiPosts] = useState<FeedPost[]>([])
+  const posts = apiPosts
+
+  // Prefer the live community feed so posts appear on the profile as soon as
+  // they are published; fall back to the mock catalog for unseeded authors.
+  useEffect(() => {
+    let active = true
+    fetchPosts({ page: 1, limit: 100 })
+      .then(({ items }) => {
+        if (!active) return
+        const targetHandle = normalizeHandle(profile?.sourceHandle ?? handle).toLowerCase()
+        const resolvedId = targetUserId
+        setApiPosts(
+          items.map(toFeedPost).filter((post) => {
+            if (
+              resolvedId &&
+              (post.userId === resolvedId || post.author.id === resolvedId)
+            ) {
+              return true
+            }
+            const pHandle = normalizeHandle(post.author.handle ?? "").toLowerCase()
+            const pId = post.author.id ?? ""
+            return pHandle === targetHandle || pId === targetHandle
+          }),
+        )
+      })
+      .catch(() => {
+        if (active) setApiPosts([])
+      })
+
+    return () => {
+      active = false
+    }
+  }, [handle, targetUserId, profile?.sourceHandle])
 
   useEffect(() => {
     let active = true
-    const queryId = isOwner && user?.id ? user.id : handle
+    const queryId = handle
 
     if (!profile) {
       setProfileLoading(true)
@@ -136,6 +180,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     fetchUserProfile(queryId)
       .then((userProfile) => {
         if (!active) return
+        setTargetUserId(userProfile.id)
         const joinedDate = userProfile.createdAt
           ? new Intl.DateTimeFormat(language === "km" ? "km-KH" : "en-US", {
               month: "long",
@@ -146,7 +191,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
         updateProfile(handle, {
           name: userProfile.name,
           handle: userProfile.handle ?? handle,
-          owner: isOwner || handle === "dara",
+          owner: !!user && userProfile.id === user.id,
           avatar: userProfile.image ?? undefined,
           bio: userProfile.bio ?? "",
           bioKm: userProfile.bio ?? "",
@@ -159,29 +204,6 @@ export function ProfilePage({ handle }: ProfilePageProps) {
       })
       .catch((error: unknown) => {
         if (!active) return
-
-        // If the backend profile is not yet available, fallback to feed author info so guests can browse creators
-        const matchingFeedPost = feedPosts.find(
-          (p) => normalizeHandle(p.author.handle ?? "") === normalizeHandle(handle),
-        )
-        if (matchingFeedPost) {
-          updateProfile(handle, {
-            name: matchingFeedPost.author.name,
-            handle: normalizeHandle(matchingFeedPost.author.handle ?? handle),
-            owner: isOwner || handle === "dara",
-            avatar: matchingFeedPost.author.avatar,
-            verified: matchingFeedPost.author.verified,
-            bio: "",
-            bioKm: "",
-            location: "Phnom Penh, Cambodia",
-            locationKm: "ភ្នំពេញ កម្ពុជា",
-            joined: "2025",
-            followers: 0,
-            following: 0,
-          })
-          return
-        }
-
         if (error instanceof ApiRequestError && error.statusCode === 404) {
           setMissingProfile(handle)
         } else {
@@ -197,7 +219,28 @@ export function ProfilePage({ handle }: ProfilePageProps) {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handle, isOwner, language, updateProfile, user?.id])
+  }, [handle, language, updateProfile, user?.id])
+
+  // Reflect whether the signed-in user already follows this profile.
+  useEffect(() => {
+    if (isOwner || !user || !targetUserId) {
+      setFollowing(false)
+      return
+    }
+
+    let active = true
+    fetchFollowStatus(targetUserId)
+      .then((status) => {
+        if (active && !followTouchedRef.current) setFollowing(status.following)
+      })
+      .catch(() => {
+        if (active && !followTouchedRef.current) setFollowing(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [isOwner, targetUserId, user])
 
   useEffect(() => {
     if (!isOwner || tab !== "saved") return
@@ -255,7 +298,21 @@ export function ProfilePage({ handle }: ProfilePageProps) {
             openAuthDialog("login")
             return
           }
-          setFollowing((prev) => !prev)
+          if (!targetUserId || followingBusy) return
+
+          followTouchedRef.current = true
+          const previous = following
+          setFollowing(!previous)
+          setFollowingBusy(true)
+          toggleFollow(targetUserId)
+            .then((result) => {
+              setFollowing(result.following)
+              updateProfile(handle, { followers: result.followersCount })
+            })
+            .catch(() => {
+              setFollowing(previous)
+            })
+            .finally(() => setFollowingBusy(false))
         }}
         onBack={() => navigate({ to: "/" })}
       />

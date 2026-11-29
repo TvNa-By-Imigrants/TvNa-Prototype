@@ -18,6 +18,9 @@ import { PokemonModule } from './modules/pokemon/pokemon.module.ts';
 import { PlacesModule } from './modules/places/places.module.ts';
 import { PlansModule } from './modules/plans/plans.module.ts';
 import { PostsModule } from './modules/posts/posts.module.ts';
+import { CommentsModule } from './modules/comments/comments.module.ts';
+import { NotificationsModule } from './modules/notifications/notifications.module.ts';
+import { FollowsModule } from './modules/follows/follows.module.ts';
 
 @Module({
   imports: [
@@ -43,6 +46,9 @@ import { PostsModule } from './modules/posts/posts.module.ts';
     PlacesModule,
     PlansModule,
     PostsModule,
+    CommentsModule,
+    NotificationsModule,
+    FollowsModule,
   ],
   providers: [
     {

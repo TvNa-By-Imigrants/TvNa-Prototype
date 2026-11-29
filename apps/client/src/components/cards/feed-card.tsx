@@ -17,10 +17,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { PostCommentsDialog } from "@/components/page/feed/posts"
+import { toFeedComment, type FeedComment } from "@/components/page/feed/comments"
 import type { FeedPost } from "@/data"
 import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
+import { openAuthDialog } from "@/lib/auth-dialog"
+import { createComment, fetchComments } from "@/lib/comments-api"
+import { useOptionalPermissions } from "@/lib/permissions"
+import { togglePostLike } from "@/lib/posts-api"
 import { sharePost } from "@/lib/share-post"
 import { cn } from "@/lib/utils"
 
@@ -65,10 +71,16 @@ export function FeedCard({
 }: FeedCardProps) {
   const { t } = useLanguage()
   const navigate = useNavigate()
+  const permissions = useOptionalPermissions()
+  const user = permissions?.user
   const full = variant === "full"
 
   const [internalLiked, setInternalLiked] = useState<boolean>(Boolean(post.liked))
   const isLiked = liked !== undefined ? liked : internalLiked
+
+  const [commentsOpen, setCommentsOpen] = useState(false)
+  const [comments, setComments] = useState<FeedComment[]>([])
+  const [commentCount, setCommentCount] = useState(post.stats.comments)
 
   const baseLikes = post.stats.likes - (post.liked ? 1 : 0)
   const currentLikes = Math.max(0, baseLikes + (isLiked ? 1 : 0))
@@ -79,7 +91,19 @@ export function FeedCard({
     if (liked === undefined) {
       setInternalLiked(nextLiked)
     }
-    onLikeToggle?.(post.id, nextLiked)
+    if (onLikeToggle) {
+      onLikeToggle(post.id, nextLiked)
+      return
+    }
+    // Self-contained fallback: call the API directly (home/profile cards).
+    if (!user) {
+      if (liked === undefined) setInternalLiked(isLiked)
+      openAuthDialog("login")
+      return
+    }
+    void togglePostLike(post.id).catch(() => {
+      if (liked === undefined) setInternalLiked(isLiked)
+    })
   }
 
   const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -91,21 +115,53 @@ export function FeedCard({
     }
   }
 
+  const openComments = () => {
+    setCommentsOpen(true)
+    fetchComments(post.id)
+      .then((items) => {
+        setComments(items.map(toFeedComment))
+        setCommentCount(items.length)
+      })
+      .catch(() => {
+        setComments([])
+        setCommentCount(post.stats.comments)
+      })
+  }
+
+  const submitComment = (_post: FeedPost, text: string) => {
+    if (!user) {
+      openAuthDialog("login")
+      return
+    }
+    createComment(post.id, text)
+      .then((comment) => {
+        setComments((current) => [...current, toFeedComment(comment)])
+        setCommentCount((current) => current + 1)
+      })
+      .catch(() => {})
+  }
+
   const handleComment = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    onComment?.(post)
+    if (onComment) {
+      onComment(post)
+    } else {
+      openComments()
+    }
   }
 
   // Browsing an author is public; visitors navigate directly to the author profile.
   const openAuthor = () => {
-    if (!post.author.handle) return
+    const target = post.author.handle ?? post.author.id
+    if (!target) return
     navigate({
       to: "/profile/$handle",
-      params: { handle: normalizeHandle(post.author.handle) },
+      params: { handle: normalizeHandle(target) },
     })
   }
 
-  const photo = (
+  const hasImage = post.image.length > 0
+  const photo = hasImage ? (
     <AspectRatio
       ratio={16 / 9}
       className={cn(
@@ -120,17 +176,18 @@ export function FeedCard({
         className="size-full object-cover"
       />
     </AspectRatio>
-  )
+  ) : null
 
   return (
-    <Card className={cn("h-full pt-0", className)}>
+    <>
+      <Card className={cn("h-full pt-3", className)}>
       {full ? null : photo}
 
       <CardHeader className={cn(full && "pt-4")}>
         <button
           type="button"
           onClick={openAuthor}
-          disabled={!post.author.handle}
+          disabled={!post.author.handle && !post.author.id}
           className="flex w-fit items-center gap-2 text-left disabled:cursor-default"
         >
           {post.author.avatar ? (
@@ -214,7 +271,7 @@ export function FeedCard({
           className="flex-1 justify-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
         >
           <MessageCircleIcon aria-hidden="true" className="size-4 shrink-0" />
-          <span>{formatCount(post.stats.comments)}</span>
+          <span>{formatCount(commentCount)}</span>
         </Button>
 
         <Button
@@ -229,6 +286,16 @@ export function FeedCard({
           <span>{t("card.share")}</span>
         </Button>
       </CardFooter>
-    </Card>
+      </Card>
+
+      <PostCommentsDialog
+        post={commentsOpen ? post : null}
+        comments={comments}
+        commentCount={commentCount}
+        open={commentsOpen}
+        onOpenChange={(open) => setCommentsOpen(open)}
+        onSubmitComment={submitComment}
+      />
+    </>
   )
 }
