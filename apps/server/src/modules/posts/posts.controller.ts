@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -6,15 +7,20 @@ import {
   Inject,
   Param,
   Post,
+  Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import type {
+  CreatePostInput,
+  PaginatedPosts,
   PostLikeResponse,
   PostResponse,
   PostShareResponse,
 } from '@repo/contracts';
+import { createPostInputSchema } from '@repo/contracts';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
 import { runEffect } from '../../common/effect/run.ts';
 import { PostsService } from './posts.service.ts';
 
@@ -35,6 +41,34 @@ export class PostsController {
   constructor(
     @Inject(PostsService) private readonly postsService: PostsService,
   ) {}
+
+  @Get()
+  async list(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Req() request?: AuthenticatedRequest,
+  ): Promise<PaginatedPosts> {
+    return runEffect(
+      this.postsService.list(
+        {
+          page: page !== undefined ? Number(page) : undefined,
+          limit: limit !== undefined ? Number(limit) : undefined,
+        },
+        request?.user?.id,
+      ),
+    );
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  async create(
+    @Body(new ZodValidationPipe(createPostInputSchema)) input: CreatePostInput,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<PostResponse> {
+    const userId = requireUserId(request);
+    const post = await runEffect(this.postsService.create(userId, input));
+    return { post };
+  }
 
   @Post(':id/like')
   @HttpCode(HttpStatus.OK)

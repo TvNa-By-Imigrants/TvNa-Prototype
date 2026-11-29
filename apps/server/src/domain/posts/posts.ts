@@ -1,4 +1,9 @@
-import { postSchema, type Post } from '@repo/contracts';
+import {
+  postSchema,
+  postsQuerySchema,
+  type Post,
+  type PostsQuery,
+} from '@repo/contracts';
 import { ERROR_CODES } from '../../common/errors/codes.ts';
 import { domainError, type DomainError } from '../shared/errors.ts';
 import { err, ok, type Result } from '../shared/result.ts';
@@ -98,3 +103,33 @@ export function mapPostRow(
 
   return ok(parsed.data);
 }
+
+export function validatePostsQuery(
+  raw: unknown,
+): Result<PostsQuery, DomainError> {
+  const parsed = postsQuerySchema.safeParse(raw);
+  if (!parsed.success) {
+    return err(
+      domainError(
+        ERROR_CODES.VALIDATION_ERROR,
+        parsed.error.issues[0]?.message ?? 'Invalid posts query parameters',
+        400,
+      ),
+    );
+  }
+  return ok(parsed.data);
+}
+
+export function calculatePagination(
+  total: number,
+  page: number,
+  limit: number,
+): { totalPages: number; validPage: number; offset: number; safeLimit: number } {
+  const safeTotal = Math.max(0, total);
+  const safeLimit = Math.max(1, limit);
+  const totalPages = Math.ceil(safeTotal / safeLimit);
+  const validPage = Math.max(1, page);
+  const offset = (validPage - 1) * safeLimit;
+  return { totalPages, validPage, offset, safeLimit };
+}
+

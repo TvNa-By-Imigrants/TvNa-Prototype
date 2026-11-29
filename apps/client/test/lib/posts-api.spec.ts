@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest } from '@/lib/api';
 import {
+  createPost,
   fetchPostById,
+  fetchPosts,
   recordPostShare,
   togglePostLike,
 } from '@/lib/posts-api';
@@ -40,9 +42,45 @@ const post = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
+const paginatedPosts = {
+  items: [post],
+  posts: [post],
+  total: 1,
+  page: 1,
+  limit: 20,
+  totalPages: 1,
+};
+
 describe('posts-api', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('fetches paginated posts list', async () => {
+    mockedApiRequest.mockResolvedValueOnce(paginatedPosts);
+
+    const result = await fetchPosts({ page: 2, limit: 10 });
+
+    expect(result).toEqual(paginatedPosts);
+    expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts?page=2&limit=10');
+  });
+
+  it('creates a new post via POST request', async () => {
+    mockedApiRequest.mockResolvedValueOnce({ post });
+
+    const input = {
+      body: 'Come volunteer this weekend!',
+      title: '1000 bags of smile',
+      photos: [],
+    };
+
+    const result = await createPost(input);
+
+    expect(result).toEqual(post);
+    expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts', {
+      method: 'POST',
+      body: input,
+    });
   });
 
   it('fetches a single post by id and parses enveloped payload', async () => {

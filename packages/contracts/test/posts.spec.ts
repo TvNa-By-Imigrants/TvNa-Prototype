@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   ERROR_CODES,
+  createPostInputSchema,
+  paginatedPostsSchema,
   postLikeResponseSchema,
   postResponseSchema,
   postSchema,
   postShareResponseSchema,
+  postsQuerySchema,
 } from '../src/index.ts';
 
 const validPost = {
@@ -82,5 +85,63 @@ describe('posts contract', () => {
       sharesCount: 5,
     });
     expect(result.success).toBe(true);
+  });
+
+  it('validates pagination query schema defaults', () => {
+    const result = postsQuerySchema.parse({});
+    expect(result).toEqual({ page: 1, limit: 20 });
+  });
+
+  it('validates paginated posts schema', () => {
+    const result = paginatedPostsSchema.safeParse({
+      items: [validPost],
+      posts: [validPost],
+      total: 1,
+      page: 1,
+      limit: 20,
+      totalPages: 1,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('validates create post input with content', () => {
+    const result = createPostInputSchema.safeParse({
+      body: 'Exploring new cafes today!',
+      title: 'Cafe hopping',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('validates create post input with only photos', () => {
+    const result = createPostInputSchema.safeParse({
+      photos: ['https://example.com/photo1.webp'],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects create post input when both text and photos are empty', () => {
+    const result = createPostInputSchema.safeParse({
+      body: '   ',
+      photos: [],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects invalid location URL in create post input', () => {
+    const result = createPostInputSchema.safeParse({
+      body: 'Post content',
+      location: 'Phnom Penh',
+      locationUrl: 'invalid-url',
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects location URL without location name in create post input', () => {
+    const result = createPostInputSchema.safeParse({
+      body: 'Post content',
+      location: '',
+      locationUrl: 'https://maps.google.com/?q=PP',
+    });
+    expect(result.success).toBe(false);
   });
 });

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calculatePagination,
   computeLikeToggle,
   mapPostRow,
+  validatePostsQuery,
   type PostJoinRow,
 } from '../../../../src/domain/posts/posts.ts';
 
@@ -106,5 +108,44 @@ describe('mapPostRow', () => {
     if (!result.ok) return;
 
     expect(result.value.liked).toBe(false);
+  });
+});
+
+describe('validatePostsQuery', () => {
+  it('normalizes valid pagination parameters', () => {
+    const result = validatePostsQuery({ page: '2', limit: '15' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value).toEqual({ page: 2, limit: 15 });
+  });
+
+  it('fails with VALIDATION_ERROR on invalid parameters', () => {
+    const result = validatePostsQuery({ page: '-1' });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe('VALIDATION_ERROR');
+    expect(result.error.statusCode).toBe(400);
+  });
+});
+
+describe('calculatePagination', () => {
+  it('computes page bounds and offsets correctly', () => {
+    const result = calculatePagination(55, 3, 20);
+    expect(result).toEqual({
+      totalPages: 3,
+      validPage: 3,
+      offset: 40,
+      safeLimit: 20,
+    });
+  });
+
+  it('handles zero total items safely', () => {
+    const result = calculatePagination(0, 1, 20);
+    expect(result).toEqual({
+      totalPages: 0,
+      validPage: 1,
+      offset: 0,
+      safeLimit: 20,
+    });
   });
 });
