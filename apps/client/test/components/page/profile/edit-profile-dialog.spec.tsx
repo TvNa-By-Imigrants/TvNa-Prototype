@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { EditProfileDialog } from '@/components/page/profile'
@@ -10,9 +10,12 @@ import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
 
 const navigate = vi.fn()
 const toastSuccess = vi.fn()
+const routerState = vi.hoisted(() => ({ pathname: '/profile' }))
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
+  useRouterState: ({ select }: { select?: (state: unknown) => unknown }) =>
+    select ? select({ location: { pathname: routerState.pathname } }) : { location: { pathname: routerState.pathname } },
 }))
 
 vi.mock('sonner', () => ({
@@ -45,6 +48,7 @@ beforeEach(() => {
   localStorage.setItem('tvna-language', 'en')
   navigate.mockReset()
   toastSuccess.mockReset()
+  routerState.pathname = '/profile'
 })
 
 describe('EditProfileDialog', () => {
@@ -57,7 +61,7 @@ describe('EditProfileDialog', () => {
     await user.type(handle, 'AB')
     const bio = screen.getByLabelText(appEn.profile.bio)
     await user.clear(bio)
-    await user.type(bio, 'x'.repeat(161))
+    fireEvent.change(bio, { target: { value: 'x'.repeat(161) } })
     await user.click(screen.getByRole('button', { name: appEn.profile.save }))
 
     expect(screen.getByText(appEn.profile.errHandleFormat)).toBeTruthy()
@@ -85,7 +89,20 @@ describe('EditProfileDialog', () => {
     expect(screen.getByRole('button', { name: appEn.profile.saving })).toBeTruthy()
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled(), { timeout: 2000 })
     expect(onOpenChange).toHaveBeenCalledWith(false)
-    expect(navigate).toHaveBeenCalledWith({ to: '/profile', search: { handle: 'dara2' } })
+    expect(navigate).toHaveBeenCalledWith({ to: '/profile/$handle', params: { handle: 'dara2' } })
+  })
+
+  it('stays put when renaming from a non-profile page', async () => {
+    routerState.pathname = '/place'
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.clear(screen.getByLabelText(appEn.profile.handle))
+    await user.type(screen.getByLabelText(appEn.profile.handle), 'dara2')
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled(), { timeout: 2000 })
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it('previews a picked photo, stages it until Save, and can remove it', async () => {

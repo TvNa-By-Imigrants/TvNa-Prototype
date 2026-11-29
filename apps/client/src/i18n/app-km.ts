@@ -210,6 +210,12 @@ export const appKm: TranslationDictionary = {
     backHome: "ត្រឡប់ទៅទំព័រដើម",
     explorePlaces: "ស្វែងរកកន្លែង",
   },
+  notFound: {
+    badge: "៤០៤ រកមិនឃើញ",
+    title: "រកមិនឃើញទំព័រនេះទេ",
+    description: "ទំព័រ ឬគណនីដែលអ្នកកំពុងស្វែងរកមិនមាន ឬត្រូវបានផ្លាស់ប្តូរទីតាំង។",
+    backHome: "ត្រឡប់ទៅទំព័រដើម",
+  },
   discovery: {
     heroHeadline: "ទៅណា?",
     heroTagline: "រកមើលកន្លែងដើរលេង ញ៉ាំ និងស្នាក់នៅក្នុងភ្នំពេញ",

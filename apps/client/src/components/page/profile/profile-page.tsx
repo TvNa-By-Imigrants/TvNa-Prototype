@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
 import {
   CalendarDaysIcon,
@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/card"
 import { postsByHandle, savedPlans } from "@/data/profiles"
 import type { Profile } from "@/data/profiles"
 import { useLanguage } from "@/i18n"
+import { openAuthDialog } from "@/lib/auth-dialog"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
 import { cn } from "@/lib/utils"
@@ -98,6 +99,13 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   const [following, setFollowing] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
 
+  // Reset per-profile local state when the handle changes so navigating between
+  // profiles never leaks the previous profile's tab or follow toggle.
+  useEffect(() => {
+    setTab("posts")
+    setFollowing(false)
+  }, [handle])
+
   const profile = getProfile(handle)
   if (!profile) return null
 
@@ -113,7 +121,13 @@ export function ProfilePage({ handle }: ProfilePageProps) {
         isOwner={isOwner}
         following={following}
         onEdit={() => setEditOpen(true)}
-        onFollow={() => setFollowing((prev) => !prev)}
+        onFollow={() => {
+          if (!user) {
+            openAuthDialog("login")
+            return
+          }
+          setFollowing((prev) => !prev)
+        }}
         onBack={() => navigate({ to: "/" })}
       />
 
@@ -153,7 +167,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
         </aside>
 
         <div role="tabpanel" className="min-w-0">
-          {tab === "posts" ? (
+          {!isOwner || tab === "posts" ? (
             posts.length > 0 ? (
               <div className="flex flex-col gap-3">
                 {posts.map((post) => (

@@ -178,12 +178,15 @@ function AuthButtons({
               {user.name || user.email}
             </DropdownMenuLabel>
             <DropdownMenuItem
-              onClick={() =>
-                navigate({
-                  to: "/profile",
-                  search: { handle: getOwnerProfile()?.handle ?? "" },
-                })
-              }
+              onClick={() => {
+                const owner = getOwnerProfile()
+                if (owner) {
+                  navigate({
+                    to: "/profile/$handle",
+                    params: { handle: owner.handle },
+                  })
+                }
+              }}
             >
               <UserRoundIcon data-icon="inline-start" />
               {t("profile.myProfile")}

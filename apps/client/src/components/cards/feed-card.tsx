@@ -19,8 +19,6 @@ import {
 import type { FeedPost } from "@/data"
 import { normalizeHandle } from "@/data/profiles"
 import { useLanguage } from "@/i18n"
-import { openAuthDialog } from "@/lib/auth-dialog"
-import { usePermissions } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
 function formatCount(count: number): string {
@@ -49,20 +47,14 @@ export function FeedCard({
 }: FeedCardProps) {
   const { t } = useLanguage()
   const navigate = useNavigate()
-  const { user } = usePermissions()
   const full = variant === "full"
 
-  // Browsing an author is a signed-in feature; an anonymous visitor gets the
-  // login prompt instead of a dead profile page.
+  // Browsing an author is public; visitors navigate directly to the author profile.
   const openAuthor = () => {
     if (!post.author.handle) return
-    if (!user) {
-      openAuthDialog("login")
-      return
-    }
     navigate({
-      to: "/profile",
-      search: { handle: normalizeHandle(post.author.handle) },
+      to: "/profile/$handle",
+      params: { handle: normalizeHandle(post.author.handle) },
     })
   }
 

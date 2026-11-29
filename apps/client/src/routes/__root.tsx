@@ -6,6 +6,7 @@ import { PermissionsProvider } from '@/lib/permissions'
 import { PlanProvider } from '@/lib/plan-context'
 import { ProfileProvider } from '@/lib/profile-context'
 import { AppShell } from '@/components/shell'
+import { NotFoundPage } from '@/components/page'
 
 function RootLayout() {
   return (
@@ -26,4 +27,7 @@ function RootLayout() {
   )
 }
 
-export const Route = createRootRoute({ component: RootLayout })
+export const Route = createRootRoute({
+  component: RootLayout,
+  notFoundComponent: NotFoundPage,
+})

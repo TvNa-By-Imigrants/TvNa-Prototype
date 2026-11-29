@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { useNavigate } from "@tanstack/react-router"
+import { useNavigate, useRouterState } from "@tanstack/react-router"
 import { ImageIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -59,6 +59,7 @@ export function EditProfileDialog({
   const { language, t } = useLanguage()
   const { updateProfile, handleTaken } = useProfileContext()
   const navigate = useNavigate()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   const [values, setValues] = useState<Values>({
     name: profile.name,
     handle: profile.handle,
@@ -135,8 +136,8 @@ export function EditProfileDialog({
     setSaving(false)
     onOpenChange(false)
     toast.success(t("profile.updatedTitle"), { description: t("profile.updatedBody") })
-    if (handle !== profile.handle) {
-      navigate({ to: "/profile", search: { handle } })
+    if (handle !== profile.handle && pathname.startsWith("/profile")) {
+      navigate({ to: "/profile/$handle", params: { handle } })
     }
   }
 
@@ -225,7 +226,7 @@ export function EditProfileDialog({
                   aria-invalid={!!errors.name}
                   onChange={(event) => setValue("name", event.target.value)}
                 />
-                <FieldError className="hidden sm:block">{errors.name}</FieldError>
+                <FieldError>{errors.name}</FieldError>
               </Field>
 
               <Field data-invalid={!!errors.handle}>
@@ -242,7 +243,7 @@ export function EditProfileDialog({
                   />
                 </InputGroup>
                 {errors.handle ? (
-                  <FieldError className="hidden sm:block">{errors.handle}</FieldError>
+                  <FieldError>{errors.handle}</FieldError>
                 ) : (
                   <p className={cn("text-xs text-muted-foreground", language === "km" && "leading-relaxed")}>
                     {t("profile.handleHint")}
@@ -270,7 +271,7 @@ export function EditProfileDialog({
                   aria-invalid={overLimit}
                   onChange={(event) => setValue("bio", event.target.value)}
                 />
-                <FieldError className="hidden sm:block">{errors.bio}</FieldError>
+                <FieldError>{errors.bio}</FieldError>
               </Field>
 
               <Field>

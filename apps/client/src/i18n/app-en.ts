@@ -208,6 +208,12 @@ export const appEn = {
     backHome: "Back to Home",
     explorePlaces: "Explore Places",
   },
+  notFound: {
+    badge: "404 Not Found",
+    title: "Page Not Found",
+    description: "The page or profile you are looking for doesn't exist or has been moved.",
+    backHome: "Back to Home",
+  },
   discovery: {
     heroHeadline: "Where to go?",
     heroTagline: "Discover places to visit, eat and stay in Phnom Penh",

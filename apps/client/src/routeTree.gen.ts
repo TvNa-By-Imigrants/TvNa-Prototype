@@ -15,10 +15,11 @@ import { Route as FeedRouteImport } from './routes/feed'
 import { Route as MapRouteImport } from './routes/map'
 import { Route as PlaceRouteImport } from './routes/place'
 import { Route as PlanRouteImport } from './routes/plan'
-import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedPokemonRouteImport } from './routes/_authenticated/pokemon'
+import { Route as ProfileIndexRouteImport } from './routes/profile.index'
+import { Route as ProfileHandleRouteImport } from './routes/profile.$handle'
 import { Route as SharedTokenRouteImport } from './routes/shared.$token'
 
 const IndexRoute = IndexRouteImport.update({
@@ -50,11 +51,6 @@ const PlanRoute = PlanRouteImport.update({
   path: '/plan',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ProfileRoute = ProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
@@ -70,6 +66,16 @@ const AuthenticatedPokemonRoute = AuthenticatedPokemonRouteImport.update({
   path: '/pokemon',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ProfileIndexRoute = ProfileIndexRouteImport.update({
+  id: '/profile/',
+  path: '/profile/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileHandleRoute = ProfileHandleRouteImport.update({
+  id: '/profile/$handle',
+  path: '/profile/$handle',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SharedTokenRoute = SharedTokenRouteImport.update({
   id: '/shared/$token',
   path: '/shared/$token',
@@ -82,11 +88,12 @@ export interface FileRoutesByFullPath {
   '/map': typeof MapRoute
   '/place': typeof PlaceRoute
   '/plan': typeof PlanRoute
-  '/profile': typeof ProfileRoute
   '/sign-in': typeof SignInRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/pokemon': typeof AuthenticatedPokemonRoute
+  '/profile/$handle': typeof ProfileHandleRoute
   '/shared/$token': typeof SharedTokenRoute
+  '/profile/': typeof ProfileIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -94,11 +101,12 @@ export interface FileRoutesByTo {
   '/map': typeof MapRoute
   '/place': typeof PlaceRoute
   '/plan': typeof PlanRoute
-  '/profile': typeof ProfileRoute
   '/sign-in': typeof SignInRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/pokemon': typeof AuthenticatedPokemonRoute
+  '/profile/$handle': typeof ProfileHandleRoute
   '/shared/$token': typeof SharedTokenRoute
+  '/profile': typeof ProfileIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -108,11 +116,12 @@ export interface FileRoutesById {
   '/map': typeof MapRoute
   '/place': typeof PlaceRoute
   '/plan': typeof PlanRoute
-  '/profile': typeof ProfileRoute
   '/sign-in': typeof SignInRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/pokemon': typeof AuthenticatedPokemonRoute
+  '/profile/$handle': typeof ProfileHandleRoute
   '/shared/$token': typeof SharedTokenRoute
+  '/profile/': typeof ProfileIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -122,11 +131,12 @@ export interface FileRouteTypes {
     | '/map'
     | '/place'
     | '/plan'
-    | '/profile'
     | '/sign-in'
     | '/dashboard'
     | '/pokemon'
+    | '/profile/$handle'
     | '/shared/$token'
+    | '/profile/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -134,11 +144,12 @@ export interface FileRouteTypes {
     | '/map'
     | '/place'
     | '/plan'
-    | '/profile'
     | '/sign-in'
     | '/dashboard'
     | '/pokemon'
+    | '/profile/$handle'
     | '/shared/$token'
+    | '/profile'
   id:
     | '__root__'
     | '/'
@@ -147,11 +158,12 @@ export interface FileRouteTypes {
     | '/map'
     | '/place'
     | '/plan'
-    | '/profile'
     | '/sign-in'
     | '/_authenticated/dashboard'
     | '/_authenticated/pokemon'
+    | '/profile/$handle'
     | '/shared/$token'
+    | '/profile/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -161,9 +173,10 @@ export interface RootRouteChildren {
   MapRoute: typeof MapRoute
   PlaceRoute: typeof PlaceRoute
   PlanRoute: typeof PlanRoute
-  ProfileRoute: typeof ProfileRoute
   SignInRoute: typeof SignInRoute
+  ProfileHandleRoute: typeof ProfileHandleRoute
   SharedTokenRoute: typeof SharedTokenRoute
+  ProfileIndexRoute: typeof ProfileIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -210,13 +223,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/profile': {
-      id: '/profile'
-      path: '/profile'
-      fullPath: '/profile'
-      preLoaderRoute: typeof ProfileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/sign-in': {
       id: '/sign-in'
       path: '/sign-in'
@@ -237,6 +243,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/pokemon'
       preLoaderRoute: typeof AuthenticatedPokemonRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/profile/': {
+      id: '/profile/'
+      path: '/profile'
+      fullPath: '/profile/'
+      preLoaderRoute: typeof ProfileIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile/$handle': {
+      id: '/profile/$handle'
+      path: '/profile/$handle'
+      fullPath: '/profile/$handle'
+      preLoaderRoute: typeof ProfileHandleRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/shared/$token': {
       id: '/shared/$token'
@@ -268,9 +288,10 @@ const rootRouteChildren: RootRouteChildren = {
   MapRoute: MapRoute,
   PlaceRoute: PlaceRoute,
   PlanRoute: PlanRoute,
-  ProfileRoute: ProfileRoute,
   SignInRoute: SignInRoute,
+  ProfileHandleRoute: ProfileHandleRoute,
   SharedTokenRoute: SharedTokenRoute,
+  ProfileIndexRoute: ProfileIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
