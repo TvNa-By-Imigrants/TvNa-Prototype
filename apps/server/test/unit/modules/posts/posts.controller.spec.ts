@@ -5,6 +5,8 @@ import { PostsController } from '../../../../src/modules/posts/posts.controller.
 
 function createController() {
   const service = {
+    list: vi.fn(),
+    create: vi.fn(),
     toggleLike: vi.fn(),
     getById: vi.fn(),
     recordShare: vi.fn(),
@@ -40,10 +42,73 @@ const post = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
+const paginatedPosts = {
+  items: [post],
+  posts: [post],
+  total: 1,
+  page: 1,
+  limit: 20,
+  totalPages: 1,
+};
+
 const authenticatedRequest = { user: { id: 'user-2' } } as never;
 const guestRequest = {} as never;
 
 describe('PostsController', () => {
+  it('returns a paginated list of posts for guests', async () => {
+    const { controller, service } = createController();
+    service.list.mockReturnValue(Effect.succeed(paginatedPosts));
+
+    const result = await controller.list('1', '20', guestRequest);
+
+    expect(result).toEqual(paginatedPosts);
+    expect(service.list).toHaveBeenCalledWith({ page: 1, limit: 20 }, undefined);
+  });
+
+  it('passes requesting user to list to resolve liked status', async () => {
+    const { controller, service } = createController();
+    service.list.mockReturnValue(Effect.succeed(paginatedPosts));
+
+    await controller.list('2', '10', authenticatedRequest);
+
+    expect(service.list).toHaveBeenCalledWith({ page: 2, limit: 10 }, 'user-2');
+  });
+
+  it('creates a post for the authenticated user and returns created post', async () => {
+    const { controller, service } = createController();
+    service.create.mockReturnValue(Effect.succeed(post));
+
+    const input = {
+      title: 'New post',
+      body: 'Fresh update from Phnom Penh',
+      image: '',
+      photos: [],
+      tags: [],
+    };
+
+    const result = await controller.create(input, authenticatedRequest);
+
+    expect(result).toEqual({ post });
+    expect(service.create).toHaveBeenCalledWith('user-2', input);
+  });
+
+  it('rejects unauthenticated post creation with UnauthorizedException', async () => {
+    const { controller, service } = createController();
+
+    const input = {
+      title: '',
+      body: 'Trying to post without logging in',
+      image: '',
+      photos: [],
+      tags: [],
+    };
+
+    await expect(controller.create(input, guestRequest)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
   it('toggles post like for authenticated user', async () => {
     const { controller, service } = createController();
     service.toggleLike.mockReturnValue(

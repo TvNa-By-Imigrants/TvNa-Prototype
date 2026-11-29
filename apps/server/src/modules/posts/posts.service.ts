@@ -3,28 +3,178 @@ import { randomUUID } from 'node:crypto';
 import { Effect } from 'effect';
 import { sql } from 'drizzle-orm';
 import { InjectDrizzle } from '@nest-native/drizzle';
-import type { Post, PostLikeResponse, PostShareResponse } from '@repo/contracts';
+import type {
+  PaginatedPosts,
+  Post,
+  PostLikeResponse,
+  PostShareResponse,
+} from '@repo/contracts';
+import { createPostInputSchema } from '@repo/contracts';
 import { extractRows } from '../../common/db.ts';
 import {
   DbFailure,
   fromResult,
+  parse,
   runInTransaction,
   tryDb,
+  type ValidationFailure,
 } from '../../common/effect/index.ts';
 import { ERROR_CODES } from '../../common/errors/codes.ts';
 import type { AppDatabase } from '../../database.ts';
 import { domainError, type DomainError } from '../../domain/shared/errors.ts';
 import {
+  calculatePagination,
   computeLikeToggle,
   mapPostRow,
+  validatePostsQuery,
   type PostJoinRow,
 } from '../../domain/posts/posts.ts';
 
-export type PostsError = DomainError | DbFailure;
+export type PostsError = DomainError | DbFailure | ValidationFailure;
 
 @Injectable()
 export class PostsService {
   constructor(@InjectDrizzle() private readonly db: AppDatabase) {}
+
+  list(
+    rawQuery: unknown,
+    requestingUserId?: string,
+  ): Effect.Effect<PaginatedPosts, PostsError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const query = yield* fromResult(validatePostsQuery(rawQuery));
+
+      const countResult = extractRows<{ count: string | number }>(
+        yield* tryDb(() =>
+          self.db.execute(sql`
+            select count(*)::int as count from post
+          `),
+        ),
+      );
+      const total = Number(countResult[0]?.count ?? 0);
+      const { totalPages, validPage, offset, safeLimit } = calculatePagination(
+        total,
+        query.page,
+        query.limit,
+      );
+
+      const rows = extractRows<PostJoinRow>(
+        yield* tryDb(() =>
+          self.db.execute(sql`
+            select
+              p.id,
+              p.user_id,
+              p.title,
+              p.description,
+              p.image,
+              p.photos,
+              p.location,
+              p.location_url,
+              p.tags,
+              p.likes_count,
+              p.comments_count,
+              p.views_count,
+              p.shares_count,
+              p.created_at,
+              p.updated_at,
+              u.id as author_id,
+              u.name as author_name,
+              u.handle as author_handle,
+              u.image as author_image,
+              u.role as author_role,
+              ${
+                requestingUserId
+                  ? sql`case when pl.id is not null then true else false end`
+                  : sql`false`
+              } as liked_by_user
+            from post p
+            inner join "user" u on u.id = p.user_id
+            ${
+              requestingUserId
+                ? sql`left join post_like pl on pl.post_id = p.id and pl.user_id = ${requestingUserId}`
+                : sql``
+            }
+            order by p.created_at desc
+            limit ${safeLimit}
+            offset ${offset}
+          `),
+        ),
+      );
+
+      const items: Post[] = [];
+      for (const row of rows) {
+        const post = yield* fromResult(mapPostRow(row, requestingUserId));
+        items.push(post);
+      }
+
+      return {
+        items,
+        posts: items,
+        total,
+        page: validPage,
+        limit: safeLimit,
+        totalPages,
+      };
+    });
+  }
+
+  create(
+    userId: string,
+    rawInput: unknown,
+  ): Effect.Effect<Post, PostsError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const input = yield* parse(createPostInputSchema, rawInput);
+      const id = randomUUID();
+      const description = (input.description ?? input.body ?? '').trim();
+      const image =
+        input.image && input.image.trim().length > 0
+          ? input.image.trim()
+          : input.photos && input.photos.length > 0
+            ? input.photos[0]!
+            : '';
+
+      yield* tryDb(() =>
+        self.db.execute(sql`
+          insert into post (
+            id,
+            user_id,
+            title,
+            description,
+            image,
+            photos,
+            location,
+            location_url,
+            tags,
+            likes_count,
+            comments_count,
+            views_count,
+            shares_count,
+            created_at,
+            updated_at
+          ) values (
+            ${id},
+            ${userId},
+            ${input.title ?? ''},
+            ${description},
+            ${image},
+            ${input.photos ?? []},
+            ${input.location ?? null},
+            ${input.locationUrl ?? null},
+            ${input.tags ?? []},
+            0,
+            0,
+            0,
+            0,
+            now(),
+            now()
+          )
+        `),
+      );
+
+      return yield* self.getById(id, userId);
+    });
+  }
 
   toggleLike(
     postId: string,
