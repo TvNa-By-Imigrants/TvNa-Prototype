@@ -1,6 +1,7 @@
 import { normalizeHandle } from "@/types/profile"
 
 export type FeedAuthor = {
+  id?: string
   name: string
   handle?: string
   avatar?: string
@@ -11,16 +12,21 @@ export type FeedStats = {
   likes: number
   comments: number
   views: number
+  shares?: number
 }
 
 export type FeedPost = {
   id: string
+  userId?: string
   image: string
+  photos?: string[]
   title: string
   description: string
   location?: string
   locationUrl?: string
   timestamp?: string
+  createdAt?: string
+  updatedAt?: string
   tags?: string[]
   author: FeedAuthor
   stats: FeedStats

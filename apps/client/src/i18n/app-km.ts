@@ -79,6 +79,7 @@ export const appKm: TranslationDictionary = {
     unlike: "ឈប់ចូលចិត្ត",
     share: "ចែករំលែក",
     linkCopied: "បានចម្លងតំណភ្ជាប់ការបង្ហោះ",
+    likeFailed: "មិនអាចធ្វើបច្ចុប្បន្នភាពការចូលចិត្តបានទេ។ សូមព្យាយាមម្តងទៀត។",
     seeAll: "មើលទាំងអស់",
   },
   category: {
@@ -256,6 +257,7 @@ export const appKm: TranslationDictionary = {
     category: "ប្រភេទ",
     share: "ចែករំលែក",
     linkCopied: "បានចម្លងតំណភ្ជាប់ការបង្ហោះ",
+    likeFailed: "មិនអាចធ្វើបច្ចុប្បន្នភាពការចូលចិត្តបានទេ។ សូមព្យាយាមម្តងទៀត។",
     seeAll: "មើលទាំងអស់",
   },
   createPost: {

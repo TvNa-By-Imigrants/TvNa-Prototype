@@ -77,6 +77,7 @@ export const appEn = {
     unlike: "Unlike",
     share: "Share",
     linkCopied: "Post link copied to clipboard",
+    likeFailed: "Could not update like status. Please try again.",
     seeAll: "See all",
   },
   category: {
@@ -254,6 +255,7 @@ export const appEn = {
     category: "Category",
     share: "Share",
     linkCopied: "Post link copied to clipboard",
+    likeFailed: "Could not update like status. Please try again.",
     seeAll: "See all",
   },
   createPost: {
