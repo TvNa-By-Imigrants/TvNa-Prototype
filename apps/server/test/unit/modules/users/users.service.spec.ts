@@ -1,4 +1,6 @@
 import { Effect } from 'effect';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
 import { AppUsersService } from '../../../../src/modules/users/users.service.ts';
@@ -167,6 +169,54 @@ describe('AppUsersService.findById', () => {
     const service = new AppUsersService(db as never, createRevocation() as never);
 
     const failure = await failureOf(service.findById('nope'));
+
+    expect(failure).toMatchObject({ code: 'USER_NOT_FOUND' });
+  });
+});
+
+describe('AppUsersService.findProfileById', () => {
+  it('selects and returns only non-credential profile fields', async () => {
+    const db = makeFakeDb();
+    db.execute.mockResolvedValueOnce({
+      rows: [
+        userRow({
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          password: 'credential-secret',
+          access_token: 'token-secret',
+        }),
+      ],
+    });
+    const service = new AppUsersService(db as never, createRevocation() as never);
+
+    const result = await runEffect(service.findProfileById('u1'));
+    const query = new PgDialect().sqlToQuery(
+      (db.execute.mock.calls as unknown as [SQL][])[0]![0],
+    );
+
+    expect(result).toEqual({
+      id: 'u1',
+      name: 'Ada',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      image: null,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+    expect(result).not.toHaveProperty('email');
+    expect(result).not.toHaveProperty('password');
+    expect(query.sql).toContain(
+      'select id, name, first_name, last_name, image, created_at',
+    );
+    expect(query.sql).not.toContain('password');
+    expect(query.sql).not.toContain('access_token');
+  });
+
+  it('fails with USER_NOT_FOUND when the profile does not exist', async () => {
+    const db = makeFakeDb();
+    db.execute.mockResolvedValueOnce({ rows: [] });
+    const service = new AppUsersService(db as never, createRevocation() as never);
+
+    const failure = await failureOf(service.findProfileById('nope'));
 
     expect(failure).toMatchObject({ code: 'USER_NOT_FOUND' });
   });

@@ -34,6 +34,15 @@ export interface PublicUser {
   createdAt: Date;
 }
 
+export interface UserProfile {
+  id: string;
+  name: string;
+  firstName: string | null;
+  lastName: string | null;
+  image: string | null;
+  createdAt: Date;
+}
+
 export interface UserListResult {
   users: PublicUser[];
   total: number;
@@ -51,6 +60,11 @@ type UserRow = {
   created_at: Date;
 };
 
+type UserProfileRow = Pick<
+  UserRow,
+  'id' | 'name' | 'first_name' | 'last_name' | 'image' | 'created_at'
+>;
+
 function toPublicUser(row: UserRow): PublicUser {
   return {
     id: row.id,
@@ -58,6 +72,17 @@ function toPublicUser(row: UserRow): PublicUser {
     email: row.email,
     role: row.role,
     banned: Boolean(row.banned),
+    firstName: row.first_name,
+    lastName: row.last_name,
+    image: row.image,
+    createdAt: row.created_at,
+  };
+}
+
+function toUserProfile(row: UserProfileRow): UserProfile {
+  return {
+    id: row.id,
+    name: row.name,
     firstName: row.first_name,
     lastName: row.last_name,
     image: row.image,
@@ -164,6 +189,32 @@ export class AppUsersService {
           );
         }
         return toPublicUser(row);
+      }),
+      { idempotent: true },
+    );
+  }
+
+  findProfileById(id: string): Effect.Effect<UserProfile, UserError> {
+    const self = this;
+    return withResilience(
+      Effect.gen(function* () {
+        const rows = extractRows<UserProfileRow>(
+          yield* tryDb(() =>
+            self.db.execute(sql`
+              select id, name, first_name, last_name, image, created_at
+              from "user"
+              where id = ${id}
+              limit 1
+            `),
+          ),
+        );
+        const row = rows[0];
+        if (!row) {
+          return yield* Effect.fail(
+            domainError(ERROR_CODES.USER_NOT_FOUND, 'User not found', 404),
+          );
+        }
+        return toUserProfile(row);
       }),
       { idempotent: true },
     );
