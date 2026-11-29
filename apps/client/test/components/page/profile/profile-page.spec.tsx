@@ -6,11 +6,16 @@ import userEvent from '@testing-library/user-event'
 import { ProfilePage } from '@/components/page/profile'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
+import { fetchPlans } from '@/lib/plans-api'
 import { ProfileProvider } from '@/lib/profile-context'
 
 const navigate = vi.fn()
 const mockOpenAuthDialog = vi.fn()
 const session = vi.hoisted(() => ({ user: null as unknown }))
+
+vi.mock('@/lib/plans-api', () => ({
+  fetchPlans: vi.fn(),
+}))
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
@@ -33,6 +38,8 @@ vi.mock('@/lib/permissions', () => ({
   }),
 }))
 
+const mockedFetchPlans = vi.mocked(fetchPlans)
+
 function renderProfile(handle: string) {
   return render(
     <LanguageProvider>
@@ -48,6 +55,22 @@ beforeEach(() => {
   session.user = null
   navigate.mockReset()
   mockOpenAuthDialog.mockReset()
+  mockedFetchPlans.mockReset().mockResolvedValue({
+    plans: [
+      {
+        id: 'plan-1',
+        title: 'Weekend in Phnom Penh',
+        items: [
+          { placeId: 'place-1' },
+          { placeId: 'place-2' },
+          { placeId: 'place-3' },
+          { placeId: 'place-4' },
+        ],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-03-24T00:00:00.000Z',
+      },
+    ],
+  } as never)
 })
 
 describe('ProfilePage', () => {
@@ -63,7 +86,8 @@ describe('ProfilePage', () => {
 
     await user.click(screen.getByRole('tab', { name: /Saved Plans/i }))
     expect(screen.getByText(appEn.profile.privateNote)).toBeTruthy()
-    expect(screen.getByText('Weekend in Phnom Penh')).toBeTruthy()
+    expect(await screen.findByText('Weekend in Phnom Penh')).toBeTruthy()
+    expect(mockedFetchPlans).toHaveBeenCalledOnce()
   })
 
   it('hides Saved Plans for a visitor and prompts login when clicking Follow', async () => {
@@ -71,15 +95,33 @@ describe('ProfilePage', () => {
     renderProfile('sophea')
 
     expect(screen.queryByRole('tab', { name: /Saved Plans/i })).toBeNull()
+    expect(mockedFetchPlans).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: appEn.profile.follow })).toBeTruthy()
     expect(screen.getByRole('button', { name: appEn.profile.back })).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: appEn.profile.follow }))
     expect(mockOpenAuthDialog).toHaveBeenCalledWith('login')
     expect(screen.queryByRole('button', { name: appEn.profile.following })).toBeNull()
+    expect(mockedFetchPlans).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: appEn.profile.back }))
     expect(navigate).toHaveBeenCalledWith({ to: '/' })
+  })
+
+  it('shows a saved-plan load error and retries the request', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    mockedFetchPlans.mockRejectedValueOnce(new Error('Network unavailable'))
+    const user = userEvent.setup()
+    renderProfile('dara')
+
+    await user.click(screen.getByRole('tab', { name: /Saved Plans/i }))
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      appEn.profile.plansLoadError,
+    )
+    await user.click(screen.getByRole('button', { name: appEn.profile.retry }))
+
+    expect(await screen.findByText('Weekend in Phnom Penh')).toBeTruthy()
+    expect(mockedFetchPlans).toHaveBeenCalledTimes(2)
   })
 
   it('allows authenticated visitor to toggle Follow', async () => {
@@ -101,7 +143,7 @@ describe('ProfilePage', () => {
     const view = renderProfile('dara')
 
     await user.click(screen.getByRole('tab', { name: /Saved Plans/i }))
-    expect(screen.getByText('Weekend in Phnom Penh')).toBeTruthy()
+    expect(await screen.findByText('Weekend in Phnom Penh')).toBeTruthy()
 
     // Same route, new handle: the component instance is preserved, so local
     // state would leak without the reset/guard.

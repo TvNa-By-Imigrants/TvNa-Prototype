@@ -1,6 +1,6 @@
 import { feedPosts } from "./feed"
 
-/** The prototype's signed-in account. There is no profile API yet. */
+/** The prototype account matched to the signed-in user's backend profile. */
 export const OWNER_HANDLE = "dara"
 
 export type Profile = {
@@ -106,11 +106,6 @@ export const profiles: Profile[] = [
     followers: 64,
     following: 102,
   },
-]
-
-export const savedPlans: SavedPlan[] = [
-  { id: "plan-1", name: "Weekend in Phnom Penh", stops: 4, updatedAt: "Mar 24" },
-  { id: "plan-2", name: "Russian Market thrift run", stops: 2, updatedAt: "Mar 18" },
 ]
 
 export function postsByHandle(handle: string) {

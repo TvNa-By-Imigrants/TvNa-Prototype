@@ -11,6 +11,10 @@ import { signOut } from "@/lib/auth"
 import { onAuthDialogRequest, takeAuthDialogRequest } from "@/lib/auth-dialog"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
+import { fetchUserProfile } from "@/lib/users-api"
+import { OWNER_HANDLE } from "@/data/profiles"
+import { useLanguage } from "@/i18n"
+import { toast } from "sonner"
 
 import { Header } from "./header"
 import { BottomNav } from "./nav"
@@ -27,8 +31,9 @@ export type AppShellProps = {
 export function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate()
   const router = useRouter()
+  const { t } = useLanguage()
   const { refresh, user } = usePermissions()
-  const { getOwnerProfile } = useProfileContext()
+  const { getOwnerProfile, updateProfile } = useProfileContext()
   const [authMode, setAuthMode] = useState<AuthMode | null>(null)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -36,6 +41,28 @@ export function AppShell({ children }: AppShellProps) {
   const shellRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLElement | null>(null)
   const ownerProfile = getOwnerProfile()
+
+  useEffect(() => {
+    if (!user?.id) return
+
+    let active = true
+    fetchUserProfile(user.id)
+      .then((profile) => {
+        if (active) {
+          updateProfile(OWNER_HANDLE, {
+            name: profile.name,
+            avatar: profile.image ?? undefined,
+          })
+        }
+      })
+      .catch(() => {
+        if (active) toast.error(t("profile.loadFailed"))
+      })
+
+    return () => {
+      active = false
+    }
+  }, [t, updateProfile, user?.id])
 
   // The mobile header is content-height and changes with Khmer wrapping, font
   // loading and zoom. Publish its measured height for the sticky tabs to use.

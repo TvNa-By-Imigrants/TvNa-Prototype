@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { useNavigate, useRouterState } from "@tanstack/react-router"
-import { ImageIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -28,7 +27,9 @@ import { Textarea } from "@/components/ui/textarea"
 import type { Profile } from "@/data/profiles"
 import { normalizeHandle } from "@/data/profiles"
 import { useLanguage } from "@/i18n"
+import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
+import { updateCurrentUserProfile } from "@/lib/users-api"
 import { cn } from "@/lib/utils"
 
 const BIO_LIMIT = 160
@@ -57,6 +58,7 @@ export function EditProfileDialog({
   profile,
 }: EditProfileDialogProps) {
   const { language, t } = useLanguage()
+  const { refresh } = usePermissions()
   const { updateProfile, handleTaken } = useProfileContext()
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
@@ -69,7 +71,6 @@ export function EditProfileDialog({
   })
   const [errors, setErrors] = useState<Errors>({})
   const [saving, setSaving] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Seed from the profile every time it opens, so Cancel leaves nothing behind.
   useEffect(() => {
@@ -94,17 +95,6 @@ export function EditProfileDialog({
     })
   }
 
-  // No upload endpoint yet: the picked file is previewed locally and its blob
-  // URL is stored with the prototype profile until a real API replaces it.
-  const pickPhoto = (file: File | undefined) => {
-    if (!file) return
-    if (file.type !== "image/jpeg" && file.type !== "image/png") {
-      toast.error(t("profile.photoInvalid"))
-      return
-    }
-    setValues((prev) => ({ ...prev, avatar: URL.createObjectURL(file) }))
-  }
-
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
@@ -118,26 +108,41 @@ export function EditProfileDialog({
       nextErrors.handle = t("profile.errHandleTaken")
     }
     if (values.bio.length > BIO_LIMIT) nextErrors.bio = t("profile.errBioLong")
+    const avatar = values.avatar?.trim() ?? ""
+    if (avatar && !/^https?:\/\/\S+$/i.test(avatar)) {
+      nextErrors.avatar = t("profile.errAvatarUrl")
+    } else if (!avatar && profile.avatar) {
+      nextErrors.avatar = t("profile.errAvatarRequired")
+    }
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
     setSaving(true)
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    try {
+      const updatedProfile = await updateCurrentUserProfile({
+        name,
+        ...(avatar && avatar !== profile.avatar ? { image: avatar } : {}),
+      })
 
-    const bioKey = language === "km" ? "bioKm" : "bio"
-    const locationKey = language === "km" ? "locationKm" : "location"
-    updateProfile(profile.handle, {
-      name,
-      handle,
-      avatar: values.avatar,
-      [bioKey]: values.bio,
-      [locationKey]: values.location.trim(),
-    })
-    setSaving(false)
-    onOpenChange(false)
-    toast.success(t("profile.updatedTitle"), { description: t("profile.updatedBody") })
-    if (handle !== profile.handle && pathname.startsWith("/profile")) {
-      navigate({ to: "/profile/$handle", params: { handle } })
+      const bioKey = language === "km" ? "bioKm" : "bio"
+      const locationKey = language === "km" ? "locationKm" : "location"
+      updateProfile(profile.handle, {
+        name: updatedProfile.name,
+        handle,
+        avatar: updatedProfile.image ?? undefined,
+        [bioKey]: values.bio,
+        [locationKey]: values.location.trim(),
+      })
+      await refresh()
+      onOpenChange(false)
+      toast.success(t("profile.updatedTitle"), { description: t("profile.updatedBody") })
+      if (handle !== profile.handle && pathname.startsWith("/profile")) {
+        navigate({ to: "/profile/$handle", params: { handle } })
+      }
+    } catch {
+      toast.error(t("profile.updateFailed"))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -178,42 +183,18 @@ export function EditProfileDialog({
                   {values.name.charAt(0)}
                 </span>
               )}
-              <div className="flex min-w-0 flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-1">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg"
-                    aria-label={t("profile.changePhoto")}
-                    className="hidden"
-                    onChange={(event) => {
-                      pickPhoto(event.target.files?.[0])
-                      event.target.value = ""
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <ImageIcon aria-hidden="true" className="size-4" />
-                    {t("profile.changePhoto")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setValues((prev) => ({ ...prev, avatar: undefined }))}
-                  >
-                    <Trash2Icon aria-hidden="true" className="size-4" />
-                    {t("profile.removePhoto")}
-                  </Button>
-                </div>
-                <p className={cn("text-xs text-muted-foreground", language === "km" && "leading-relaxed")}>
-                  {t("profile.photoHint")}
-                </p>
-              </div>
+              <Field className="min-w-0 flex-1" data-invalid={!!errors.avatar}>
+                <FieldLabel htmlFor="profile-avatar">{t("profile.avatarUrl")}</FieldLabel>
+                <Input
+                  id="profile-avatar"
+                  className={inputClass}
+                  type="url"
+                  value={values.avatar ?? ""}
+                  aria-invalid={!!errors.avatar}
+                  onChange={(event) => setValue("avatar", event.target.value)}
+                />
+                <FieldError>{errors.avatar}</FieldError>
+              </Field>
             </div>
 
             <FieldGroup className="gap-3">

@@ -6,11 +6,14 @@ import { EditProfileDialog } from '@/components/page/profile'
 import { profiles } from '@/data/profiles'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
+import { usePermissions } from '@/lib/permissions'
 import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
+import { updateCurrentUserProfile } from '@/lib/users-api'
 
 const navigate = vi.fn()
 const toastSuccess = vi.fn()
 const routerState = vi.hoisted(() => ({ pathname: '/profile' }))
+const refresh = vi.hoisted(() => vi.fn())
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
@@ -24,6 +27,20 @@ vi.mock('sonner', () => ({
     error: vi.fn(),
   },
 }))
+
+vi.mock('@/lib/permissions', () => ({
+  usePermissions: vi.fn(),
+}))
+
+vi.mock('@/lib/users-api', () => ({
+  updateCurrentUserProfile: vi.fn(),
+}))
+
+vi.mocked(usePermissions).mockReturnValue({
+  refresh,
+} as never)
+
+const mockedUpdateProfile = vi.mocked(updateCurrentUserProfile)
 
 const owner = profiles.find((profile) => profile.handle === 'dara')!
 
@@ -48,6 +65,15 @@ beforeEach(() => {
   localStorage.setItem('tvna-language', 'en')
   navigate.mockReset()
   toastSuccess.mockReset()
+  refresh.mockReset().mockResolvedValue(undefined)
+  mockedUpdateProfile.mockReset().mockImplementation(async (input) => ({
+    id: 'u1',
+    name: input.name,
+    firstName: null,
+    lastName: null,
+    image: input.image ?? owner.avatar ?? null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }))
   routerState.pathname = '/profile'
 })
 
@@ -86,7 +112,6 @@ describe('EditProfileDialog', () => {
     await user.type(screen.getByLabelText(appEn.profile.handle), 'dara2')
     await user.click(screen.getByRole('button', { name: appEn.profile.save }))
 
-    expect(screen.getByRole('button', { name: appEn.profile.saving })).toBeTruthy()
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled(), { timeout: 2000 })
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(navigate).toHaveBeenCalledWith({ to: '/profile/$handle', params: { handle: 'dara2' } })
@@ -105,33 +130,24 @@ describe('EditProfileDialog', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it('previews a picked photo, stages it until Save, and can remove it', async () => {
-    URL.createObjectURL = vi.fn(() => 'blob:avatar')
+  it('saves the avatar URL through the API and updates the shared profile', async () => {
     const user = userEvent.setup()
     renderDialog()
 
-    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
-    await user.upload(input, new File(['img'], 'avatar.png', { type: 'image/png' }))
-    expect(screen.getByAltText(appEn.profile.photoPreview).getAttribute('src')).toBe('blob:avatar')
-    // Cancel-like edits stay local until Save commits them.
-    expect(screen.getByTestId('avatar-url').textContent).not.toBe('blob:avatar')
-
+    const avatar = 'https://cdn.example.test/avatar.png'
+    const input = screen.getByLabelText(appEn.profile.avatarUrl)
+    await user.clear(input)
+    await user.type(input, avatar)
+    expect(screen.getByAltText(appEn.profile.photoPreview).getAttribute('src')).toBe(avatar)
     await user.click(screen.getByRole('button', { name: appEn.profile.save }))
-    await waitFor(() => expect(screen.getByTestId('avatar-url').textContent).toBe('blob:avatar'), {
-      timeout: 2000,
-    })
-  })
 
-  it('drops a non-image file instead of previewing it', async () => {
-    const user = userEvent.setup()
-    renderDialog()
-
-    await user.click(screen.getByRole('button', { name: appEn.profile.removePhoto }))
-    expect(screen.queryByAltText(appEn.profile.photoPreview)).toBeNull()
-
-    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
-    await user.upload(input, new File(['nope'], 'notes.txt', { type: 'text/plain' }))
-
-    expect(screen.queryByAltText(appEn.profile.photoPreview)).toBeNull()
+    await waitFor(() =>
+      expect(mockedUpdateProfile).toHaveBeenCalledWith({
+        name: owner.name,
+        image: avatar,
+      }),
+    )
+    expect((await screen.findByTestId('avatar-url')).textContent).toBe(avatar)
+    expect(refresh).toHaveBeenCalledOnce()
   })
 })

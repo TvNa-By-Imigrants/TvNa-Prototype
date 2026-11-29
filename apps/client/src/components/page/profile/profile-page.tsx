@@ -12,10 +12,11 @@ import { FeedCard, PlanCard } from "@/components/cards"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { postsByHandle, savedPlans } from "@/data/profiles"
-import type { Profile } from "@/data/profiles"
+import { postsByHandle } from "@/data/profiles"
+import type { Profile, SavedPlan } from "@/data/profiles"
 import { useLanguage } from "@/i18n"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { fetchPlans } from "@/lib/plans-api"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
 import { cn } from "@/lib/utils"
@@ -91,13 +92,17 @@ export type ProfilePageProps = {
 }
 
 export function ProfilePage({ handle }: ProfilePageProps) {
-  const { t } = useLanguage()
+  const { language, t } = useLanguage()
   const navigate = useNavigate()
   const { user } = usePermissions()
   const { getProfile } = useProfileContext()
   const [tab, setTab] = useState<Tab>("posts")
   const [following, setFollowing] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
+  const [savedPlans, setSavedPlans] = useState<SavedPlan[]>([])
+  const [plansLoading, setPlansLoading] = useState(false)
+  const [plansLoadFailed, setPlansLoadFailed] = useState(false)
+  const [plansRetry, setPlansRetry] = useState(0)
 
   // Reset per-profile local state when the handle changes so navigating between
   // profiles never leaks the previous profile's tab or follow toggle.
@@ -107,11 +112,46 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   }, [handle])
 
   const profile = getProfile(handle)
-  if (!profile) return null
-
   // The signed-in prototype account is the owner; every other handle is public.
-  const isOwner = !!user && profile.owner === true
-  const posts = postsByHandle(profile.sourceHandle)
+  const isOwner = !!user && profile?.owner === true
+  const posts = profile ? postsByHandle(profile.sourceHandle) : []
+
+  useEffect(() => {
+    if (!isOwner || tab !== "saved") return
+
+    let active = true
+    setPlansLoading(true)
+    setPlansLoadFailed(false)
+
+    fetchPlans()
+      .then(({ plans }) => {
+        if (!active) return
+        const locale = language === "km" ? "km-KH" : "en-US"
+        setSavedPlans(
+          plans.map((plan) => ({
+            id: plan.id,
+            name: plan.title,
+            stops: plan.items.length,
+            updatedAt: new Intl.DateTimeFormat(locale, {
+              month: "short",
+              day: "numeric",
+            }).format(new Date(plan.updatedAt)),
+          })),
+        )
+      })
+      .catch(() => {
+        if (active) setPlansLoadFailed(true)
+      })
+      .finally(() => {
+        if (active) setPlansLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [isOwner, language, plansRetry, tab])
+
+  if (!profile) return null
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col">
@@ -186,7 +226,24 @@ export function ProfilePage({ handle }: ProfilePageProps) {
                 <LockKeyholeIcon aria-hidden="true" className="size-4 shrink-0" />
                 {t("profile.privateNote")}
               </Card>
-              {savedPlans.length > 0 ? (
+              {plansLoading ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t("profile.loadingPlans")}
+                </p>
+              ) : plansLoadFailed ? (
+                <div role="alert" className="flex flex-col items-center gap-3 p-6 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {t("profile.plansLoadError")}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setPlansRetry((retry) => retry + 1)}
+                  >
+                    {t("profile.retry")}
+                  </Button>
+                </div>
+              ) : savedPlans.length > 0 ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {savedPlans.map((plan) => (
                     <PlanCard key={plan.id} plan={plan} />

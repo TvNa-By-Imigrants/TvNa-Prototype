@@ -7,6 +7,7 @@ import { LanguageProvider } from '@/i18n'
 import { ProfileProvider } from '@/lib/profile-context'
 import { signIn, signOut } from '@/lib/auth'
 import { openAuthDialog } from '@/lib/auth-dialog'
+import { fetchUserProfile } from '@/lib/users-api'
 import { appEn } from '@/i18n/app-en'
 
 const navigate = vi.fn()
@@ -39,6 +40,12 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 vi.mock('@/lib/auth', () => ({ signIn: vi.fn(), signOut: vi.fn() }))
+
+vi.mock('@/lib/users-api', () => ({
+  fetchUserProfile: vi.fn(),
+}))
+
+const mockedFetchUserProfile = vi.mocked(fetchUserProfile)
 
 const session = vi.hoisted(() => ({
   user: { id: 'u1', name: 'Sok', email: 'sok@b.test' } as unknown,
@@ -87,6 +94,14 @@ describe('AppShell auth dialogs', () => {
     refresh.mockReset().mockResolvedValue(undefined)
     mockedSignOut.mockReset().mockResolvedValue(undefined)
     mockedSignIn.mockReset().mockResolvedValue({ ok: true })
+    mockedFetchUserProfile.mockReset().mockResolvedValue({
+      id: 'u1',
+      name: 'Sok',
+      firstName: null,
+      lastName: null,
+      image: 'https://cdn.example.test/avatar.png',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
     historyReplace.mockReset()
     currentLocation.pathname = '/'
     currentLocation.search = {}
@@ -101,6 +116,21 @@ describe('AppShell auth dialogs', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog.textContent).toContain('Create your account')
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('hydrates the shared profile and avatar from the signed-in user API', async () => {
+    const view = renderShell()
+
+    await waitFor(() =>
+      expect(mockedFetchUserProfile).toHaveBeenCalledWith('u1'),
+    )
+    await waitFor(() =>
+      expect(
+        view.container.querySelector(
+          'img[src="https://cdn.example.test/avatar.png"]',
+        ),
+      ).not.toBeNull(),
+    )
   })
 
   it('redirects to the public landing page after signing out', async () => {
