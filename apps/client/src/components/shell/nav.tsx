@@ -52,7 +52,7 @@ export function NavLinks({ className }: NavProps) {
           inactiveProps={{
             className: "border-transparent text-muted-foreground hover:text-foreground",
           }}
-          className="border-b-2 px-3 py-2 text-sm font-medium transition-colors"
+          className="border-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors"
         >
           {t(item.labelKey)}
         </Link>
