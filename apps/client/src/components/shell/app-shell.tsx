@@ -11,6 +11,7 @@ import { signOut } from "@/lib/auth"
 import { onAuthDialogRequest, takeAuthDialogRequest } from "@/lib/auth-dialog"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
+import { OWNER_HANDLE } from "@/types/profile"
 
 import { Header } from "./header"
 import { BottomNav } from "./nav"
@@ -28,7 +29,7 @@ export function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate()
   const router = useRouter()
   const { refresh, user } = usePermissions()
-  const { getOwnerProfile } = useProfileContext()
+  const { getOwnerProfile, updateProfile } = useProfileContext()
   const [authMode, setAuthMode] = useState<AuthMode | null>(null)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -36,6 +37,17 @@ export function AppShell({ children }: AppShellProps) {
   const shellRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLElement | null>(null)
   const ownerProfile = getOwnerProfile()
+
+  useEffect(() => {
+    if (!user?.id) return
+
+    const currentOwnerHandle = ownerProfile?.handle ?? OWNER_HANDLE
+    updateProfile(currentOwnerHandle, {
+      name: user.name,
+      avatar: user.image ?? undefined,
+      owner: true,
+    })
+  }, [ownerProfile?.handle, updateProfile, user?.id, user?.image, user?.name])
 
   // The mobile header is content-height and changes with Khmer wrapping, font
   // loading and zoom. Publish its measured height for the sticky tabs to use.

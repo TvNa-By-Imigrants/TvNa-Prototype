@@ -4,9 +4,10 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppShell } from '@/components/shell/app-shell'
 import { LanguageProvider } from '@/i18n'
-import { ProfileProvider } from '@/lib/profile-context'
+import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
 import { signIn, signOut } from '@/lib/auth'
 import { openAuthDialog } from '@/lib/auth-dialog'
+import { fetchUserProfile, updateCurrentUserProfile } from '@/lib/users-api'
 import { appEn } from '@/i18n/app-en'
 
 const navigate = vi.fn()
@@ -40,8 +41,20 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('@/lib/auth', () => ({ signIn: vi.fn(), signOut: vi.fn() }))
 
+vi.mock('@/lib/users-api', () => ({
+  fetchUserProfile: vi.fn(),
+  updateCurrentUserProfile: vi.fn(),
+}))
+
+const mockedFetchUserProfile = vi.mocked(fetchUserProfile)
+
 const session = vi.hoisted(() => ({
-  user: { id: 'u1', name: 'Sok', email: 'sok@b.test' } as unknown,
+  user: {
+    id: 'u1',
+    name: 'Sok',
+    email: 'sok@b.test',
+    image: 'https://cdn.example.test/avatar.png',
+  } as unknown,
 }))
 
 vi.mock('@/lib/permissions', () => ({
@@ -57,13 +70,30 @@ vi.mock('@/lib/permissions', () => ({
 const mockedSignOut = vi.mocked(signOut)
 const mockedSignIn = vi.mocked(signIn)
 
-function renderShell() {
+function OwnerProfileProbe() {
+  const { getOwnerProfile, updateProfile } = useProfileContext()
+  const profile = getOwnerProfile()
+
+  return (
+    <>
+      <button onClick={() => updateProfile('dara', { handle: 'dara_dev' })}>
+        Rename owner
+      </button>
+      <output data-testid="owner-profile">
+        {JSON.stringify(profile)}
+      </output>
+    </>
+  )
+}
+
+function renderShell(probe = false) {
   return render(
     <LanguageProvider>
       <ProfileProvider>
         <AppShell>
           <p>page content</p>
         </AppShell>
+        {probe ? <OwnerProfileProbe /> : null}
       </ProfileProvider>
     </LanguageProvider>,
   )
@@ -87,6 +117,9 @@ describe('AppShell auth dialogs', () => {
     refresh.mockReset().mockResolvedValue(undefined)
     mockedSignOut.mockReset().mockResolvedValue(undefined)
     mockedSignIn.mockReset().mockResolvedValue({ ok: true })
+    mockedFetchUserProfile.mockReset().mockRejectedValue(
+      new Error('Profile request should not run from the app shell'),
+    )
     historyReplace.mockReset()
     currentLocation.pathname = '/'
     currentLocation.search = {}
@@ -101,6 +134,41 @@ describe('AppShell auth dialogs', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog.textContent).toContain('Create your account')
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('seeds the shared profile and avatar from session data', async () => {
+    const view = renderShell()
+
+    expect(mockedFetchUserProfile).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(
+        view.container.querySelector(
+          'img[src="https://cdn.example.test/avatar.png"]',
+        ),
+      ).not.toBeNull(),
+    )
+  })
+
+  it('hydrates the owner using their current handle after a rename', async () => {
+    renderShell(true)
+
+    await waitFor(() =>
+      expect(screen.getByTestId('owner-profile').textContent).toContain(
+        '"name":"Sok"',
+      ),
+    )
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Rename owner' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('owner-profile').textContent).toContain(
+        '"handle":"dara_dev"',
+      ),
+    )
+    expect(screen.getByTestId('owner-profile').textContent).toContain(
+      '"avatar":"https://cdn.example.test/avatar.png"',
+    )
   })
 
   it('redirects to the public landing page after signing out', async () => {

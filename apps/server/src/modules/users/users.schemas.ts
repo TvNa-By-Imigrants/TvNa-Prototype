@@ -3,7 +3,7 @@ import { z } from 'zod';
 const profileFields = {
   firstName: z.string().min(1).optional(),
   lastName: z.string().min(1).optional(),
-  image: z.string().url().optional(),
+  image: z.string().url().nullable().optional(),
 };
 
 export const CreateUserSchema = z.object({
@@ -16,12 +16,30 @@ export const CreateUserSchema = z.object({
 
 export type CreateUserInput = z.infer<typeof CreateUserSchema>;
 
+const updateUserFields = {
+  name: z.string().min(1).optional(),
+  ...profileFields,
+};
+
+const hasAtLeastOneField = (value: object) =>
+  Object.keys(value).length > 0;
+
+export const UpdateAuthUserSchema = z
+  .object(updateUserFields)
+  .refine(hasAtLeastOneField, {
+    message: 'At least one field must be provided',
+  });
+
+export type UpdateAuthUserInput = z.infer<typeof UpdateAuthUserSchema>;
+
 export const UpdateUserSchema = z
   .object({
-    name: z.string().min(1).optional(),
-    ...profileFields,
+    ...updateUserFields,
+    handle: z.string().regex(/^[a-z0-9_]{3,20}$/).optional(),
+    bio: z.string().max(160).nullable().optional(),
+    location: z.string().nullable().optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, {
+  .refine(hasAtLeastOneField, {
     message: 'At least one field must be provided',
   });
 

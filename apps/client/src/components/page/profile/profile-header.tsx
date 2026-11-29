@@ -1,7 +1,7 @@
 import { ArrowLeftIcon, BadgeCheckIcon, PencilIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import type { Profile } from "@/data/profiles"
+import type { Profile } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { cn } from "@/lib/utils"
 

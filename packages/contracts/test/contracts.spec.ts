@@ -70,6 +70,7 @@ describe('auth contract', () => {
       id: 'usr_1',
       name: 'Ada',
       email: 'ada@example.com',
+      image: 'https://example.com/avatar.png',
       role: 'admin',
       permissions: ['user:read', 'session:revoke'],
     });

@@ -25,15 +25,32 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Textarea } from "@/components/ui/textarea"
-import type { Profile } from "@/data/profiles"
-import { normalizeHandle } from "@/data/profiles"
+import type { Profile } from "@/types/profile"
+import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
+import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
+import { updateCurrentUserProfile } from "@/lib/users-api"
 import { cn } from "@/lib/utils"
 
 const BIO_LIMIT = 160
 const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/
 const inputClass = "h-11 rounded-lg px-3 text-base md:text-sm"
+
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result)
+      } else {
+        reject(new Error("Failed to read file as data URL"))
+      }
+    }
+    reader.onerror = () => reject(reader.error ?? new Error("File read error"))
+    reader.readAsDataURL(file)
+  })
+}
 
 type Values = {
   name: string
@@ -42,7 +59,7 @@ type Values = {
   location: string
   avatar?: string
 }
-type Errors = Partial<Record<keyof Values, string>>
+type Errors = Partial<Record<"name" | "handle" | "bio", string>>
 
 export type EditProfileDialogProps = {
   open: boolean
@@ -57,6 +74,7 @@ export function EditProfileDialog({
   profile,
 }: EditProfileDialogProps) {
   const { language, t } = useLanguage()
+  const { refresh } = usePermissions()
   const { updateProfile, handleTaken } = useProfileContext()
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
@@ -69,6 +87,8 @@ export function EditProfileDialog({
   })
   const [errors, setErrors] = useState<Errors>({})
   const [saving, setSaving] = useState(false)
+  const [avatarRemoved, setAvatarRemoved] = useState(false)
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Seed from the profile every time it opens, so Cancel leaves nothing behind.
@@ -81,10 +101,15 @@ export function EditProfileDialog({
       location: language === "km" ? profile.locationKm : profile.location,
       avatar: profile.avatar,
     })
+    setAvatarRemoved(false)
+    setAvatarFile(null)
     setErrors({})
   }, [open, profile, language])
 
-  const setValue = (key: keyof Values, value: string) => {
+  const setValue = (
+    key: "name" | "handle" | "bio" | "location",
+    value: string,
+  ) => {
     setValues((prev) => ({ ...prev, [key]: value }))
     setErrors((prev) => {
       if (!prev[key]) return prev
@@ -94,14 +119,14 @@ export function EditProfileDialog({
     })
   }
 
-  // No upload endpoint yet: the picked file is previewed locally and its blob
-  // URL is stored with the prototype profile until a real API replaces it.
   const pickPhoto = (file: File | undefined) => {
     if (!file) return
     if (file.type !== "image/jpeg" && file.type !== "image/png") {
       toast.error(t("profile.photoInvalid"))
       return
     }
+    setAvatarRemoved(false)
+    setAvatarFile(file)
     setValues((prev) => ({ ...prev, avatar: URL.createObjectURL(file) }))
   }
 
@@ -122,22 +147,40 @@ export function EditProfileDialog({
     if (Object.keys(nextErrors).length > 0) return
 
     setSaving(true)
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    try {
+      let imagePayload: string | null | undefined
+      if (avatarRemoved) {
+        imagePayload = null
+      } else if (avatarFile) {
+        imagePayload = await fileToDataUrl(avatarFile)
+      }
 
-    const bioKey = language === "km" ? "bioKm" : "bio"
-    const locationKey = language === "km" ? "locationKm" : "location"
-    updateProfile(profile.handle, {
-      name,
-      handle,
-      avatar: values.avatar,
-      [bioKey]: values.bio,
-      [locationKey]: values.location.trim(),
-    })
-    setSaving(false)
-    onOpenChange(false)
-    toast.success(t("profile.updatedTitle"), { description: t("profile.updatedBody") })
-    if (handle !== profile.handle && pathname.startsWith("/profile")) {
-      navigate({ to: "/profile/$handle", params: { handle } })
+      const updatedProfile = await updateCurrentUserProfile({
+        name,
+        bio: values.bio,
+        location: values.location.trim(),
+        ...(imagePayload !== undefined ? { image: imagePayload } : {}),
+      })
+
+      updateProfile(profile.handle, {
+        name: updatedProfile.name,
+        handle,
+        avatar: updatedProfile.image ?? undefined,
+        bio: values.bio,
+        bioKm: values.bio,
+        location: values.location.trim(),
+        locationKm: values.location.trim(),
+      })
+      await refresh()
+      onOpenChange(false)
+      toast.success(t("profile.updatedTitle"), { description: t("profile.updatedBody") })
+      if (handle !== profile.handle && pathname.startsWith("/profile")) {
+        navigate({ to: "/profile/$handle", params: { handle } })
+      }
+    } catch {
+      toast.error(t("profile.updateFailed"))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -183,7 +226,7 @@ export function EditProfileDialog({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/png,image/jpeg"
+                    accept="image/jpeg,image/png"
                     aria-label={t("profile.changePhoto")}
                     className="hidden"
                     onChange={(event) => {
@@ -204,7 +247,11 @@ export function EditProfileDialog({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setValues((prev) => ({ ...prev, avatar: undefined }))}
+                    onClick={() => {
+                      setAvatarRemoved(true)
+                      setAvatarFile(null)
+                      setValues((prev) => ({ ...prev, avatar: undefined }))
+                    }}
                   >
                     <Trash2Icon aria-hidden="true" className="size-4" />
                     {t("profile.removePhoto")}

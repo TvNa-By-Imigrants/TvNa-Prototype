@@ -1,3 +1,5 @@
+import { normalizeHandle } from "@/types/profile"
+
 export type FeedAuthor = {
   name: string
   handle?: string
@@ -153,3 +155,7 @@ export const feedPosts: FeedPost[] = [
     stats: { likes: 142, comments: 8, views: 1350 },
   },
 ]
+
+export function postsByHandle(handle: string) {
+  return feedPosts.filter((post) => post.author.handle === `@${normalizeHandle(handle)}`)
+}

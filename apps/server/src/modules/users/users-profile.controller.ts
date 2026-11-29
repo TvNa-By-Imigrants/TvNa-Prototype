@@ -32,9 +32,14 @@ function toUserProfile(user: PublicUser): UserProfile {
   return {
     id: user.id,
     name: user.name,
+    handle: user.handle ?? null,
     firstName: user.firstName,
     lastName: user.lastName,
     image: user.image,
+    bio: user.bio,
+    location: user.location,
+    followersCount: 0,
+    followingCount: 0,
     createdAt: user.createdAt,
   };
 }

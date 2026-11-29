@@ -17,7 +17,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import type { FeedPost } from "@/data"
-import { normalizeHandle } from "@/data/profiles"
+import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { cn } from "@/lib/utils"
 

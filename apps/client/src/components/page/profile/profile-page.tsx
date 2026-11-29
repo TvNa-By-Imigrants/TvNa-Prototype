@@ -12,12 +12,17 @@ import { FeedCard, PlanCard } from "@/components/cards"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { postsByHandle, savedPlans } from "@/data/profiles"
-import type { Profile } from "@/data/profiles"
+import { NotFoundPage } from "@/components/page/not-found"
+import { ProfileSkeleton } from "./profile-skeleton"
+import { feedPosts, postsByHandle } from "@/data"
+import { normalizeHandle, type Profile, type SavedPlan } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { ApiRequestError } from "@/lib/api"
+import { fetchPlans } from "@/lib/plans-api"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
+import { fetchUserProfile } from "@/lib/users-api"
 import { cn } from "@/lib/utils"
 
 import { EditProfileDialog } from "./edit-profile-dialog"
@@ -91,27 +96,151 @@ export type ProfilePageProps = {
 }
 
 export function ProfilePage({ handle }: ProfilePageProps) {
-  const { t } = useLanguage()
+  const { language, t } = useLanguage()
   const navigate = useNavigate()
   const { user } = usePermissions()
-  const { getProfile } = useProfileContext()
+  const { getProfile, updateProfile } = useProfileContext()
   const [tab, setTab] = useState<Tab>("posts")
   const [following, setFollowing] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
+  const [savedPlans, setSavedPlans] = useState<SavedPlan[]>([])
+  const [plansLoading, setPlansLoading] = useState(false)
+  const [plansLoadFailed, setPlansLoadFailed] = useState(false)
+  const [plansRetry, setPlansRetry] = useState(0)
+  const [missingProfile, setMissingProfile] = useState<string | null>(null)
+
+  const profile = getProfile(handle)
+  const [profileLoading, setProfileLoading] = useState(!profile)
 
   // Reset per-profile local state when the handle changes so navigating between
   // profiles never leaks the previous profile's tab or follow toggle.
   useEffect(() => {
     setTab("posts")
     setFollowing(false)
-  }, [handle])
-
-  const profile = getProfile(handle)
-  if (!profile) return null
+    setMissingProfile(null)
+    setProfileLoading(!getProfile(handle))
+  }, [handle, getProfile])
 
   // The signed-in prototype account is the owner; every other handle is public.
-  const isOwner = !!user && profile.owner === true
-  const posts = postsByHandle(profile.sourceHandle)
+  const isOwner = !!user && (profile?.owner === true || handle === "dara")
+  const posts = profile ? postsByHandle(profile.sourceHandle) : []
+
+  useEffect(() => {
+    let active = true
+    const queryId = isOwner && user?.id ? user.id : handle
+
+    if (!profile) {
+      setProfileLoading(true)
+    }
+
+    fetchUserProfile(queryId)
+      .then((userProfile) => {
+        if (!active) return
+        const joinedDate = userProfile.createdAt
+          ? new Intl.DateTimeFormat(language === "km" ? "km-KH" : "en-US", {
+              month: "long",
+              year: "numeric",
+            }).format(new Date(userProfile.createdAt))
+          : (profile?.joined ?? "")
+
+        updateProfile(handle, {
+          name: userProfile.name,
+          handle: userProfile.handle ?? handle,
+          owner: isOwner || handle === "dara",
+          avatar: userProfile.image ?? undefined,
+          bio: userProfile.bio ?? "",
+          bioKm: userProfile.bio ?? "",
+          location: userProfile.location ?? "",
+          locationKm: userProfile.location ?? "",
+          joined: joinedDate,
+          followers: userProfile.followersCount ?? (profile?.followers ?? 0),
+          following: userProfile.followingCount ?? (profile?.following ?? 0),
+        })
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+
+        // If the backend profile is not yet available, fallback to feed author info so guests can browse creators
+        const matchingFeedPost = feedPosts.find(
+          (p) => normalizeHandle(p.author.handle ?? "") === normalizeHandle(handle),
+        )
+        if (matchingFeedPost) {
+          updateProfile(handle, {
+            name: matchingFeedPost.author.name,
+            handle: normalizeHandle(matchingFeedPost.author.handle ?? handle),
+            owner: isOwner || handle === "dara",
+            avatar: matchingFeedPost.author.avatar,
+            verified: matchingFeedPost.author.verified,
+            bio: "",
+            bioKm: "",
+            location: "Phnom Penh, Cambodia",
+            locationKm: "ភ្នំពេញ កម្ពុជា",
+            joined: "2025",
+            followers: 0,
+            following: 0,
+          })
+          return
+        }
+
+        if (error instanceof ApiRequestError && error.statusCode === 404) {
+          setMissingProfile(handle)
+        } else {
+          console.error("Could not load the profile", error)
+          setMissingProfile(handle)
+        }
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handle, isOwner, language, updateProfile, user?.id])
+
+  useEffect(() => {
+    if (!isOwner || tab !== "saved") return
+
+    let active = true
+    setPlansLoading(true)
+    setPlansLoadFailed(false)
+
+    fetchPlans()
+      .then(({ plans }) => {
+        if (!active) return
+        const locale = language === "km" ? "km-KH" : "en-US"
+        setSavedPlans(
+          plans.map((plan) => ({
+            id: plan.id,
+            name: plan.title,
+            stops: plan.items.length,
+            updatedAt: new Intl.DateTimeFormat(locale, {
+              month: "short",
+              day: "numeric",
+            }).format(new Date(plan.updatedAt)),
+          })),
+        )
+      })
+      .catch(() => {
+        if (active) setPlansLoadFailed(true)
+      })
+      .finally(() => {
+        if (active) setPlansLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [isOwner, language, plansRetry, tab])
+
+  if (!profile && profileLoading) {
+    return <ProfileSkeleton />
+  }
+
+  if (missingProfile === handle || !profile) {
+    return <NotFoundPage />
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col">
@@ -171,7 +300,17 @@ export function ProfilePage({ handle }: ProfilePageProps) {
             posts.length > 0 ? (
               <div className="flex flex-col gap-3">
                 {posts.map((post) => (
-                  <FeedCard key={post.id} post={post} variant="full" />
+                  <FeedCard
+                    key={post.id}
+                    post={{
+                      ...post,
+                      author: {
+                        ...post.author,
+                        avatar: profile.avatar ?? post.author.avatar,
+                      },
+                    }}
+                    variant="full"
+                  />
                 ))}
               </div>
             ) : (
@@ -186,7 +325,24 @@ export function ProfilePage({ handle }: ProfilePageProps) {
                 <LockKeyholeIcon aria-hidden="true" className="size-4 shrink-0" />
                 {t("profile.privateNote")}
               </Card>
-              {savedPlans.length > 0 ? (
+              {plansLoading ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t("profile.loadingPlans")}
+                </p>
+              ) : plansLoadFailed ? (
+                <div role="alert" className="flex flex-col items-center gap-3 p-6 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {t("profile.plansLoadError")}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setPlansRetry((retry) => retry + 1)}
+                  >
+                    {t("profile.retry")}
+                  </Button>
+                </div>
+              ) : savedPlans.length > 0 ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {savedPlans.map((plan) => (
                     <PlanCard key={plan.id} plan={plan} />

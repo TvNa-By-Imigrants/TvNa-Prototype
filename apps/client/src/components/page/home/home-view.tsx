@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
 import { FlameIcon, SparklesIcon } from "lucide-react"
 
+import { PlaceCardSkeleton } from "@/components/atom/common"
 import { FeedCard, PlaceCard } from "@/components/cards"
 import { PlaceDetailPage } from "@/components/page/place-detail"
 import { feedPosts } from "@/data"
@@ -30,7 +31,7 @@ export function HomeView() {
     navigate({ to: "/map", search: { place: place.id } })
   }
 
-  const { data: placesData } = useQuery({
+  const { data: placesData, isLoading: isPlacesLoading } = useQuery({
     queryKey: ["places", { is_partnered: true, limit: 4 }],
     queryFn: () => fetchPlaces({ is_partnered: true, limit: 4 }),
   })
@@ -84,15 +85,19 @@ export function HomeView() {
           onViewAll={() => navigate({ to: "/place" })}
         />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {homePartneredPlaces.map((place) => (
-            <PlaceCard
-              key={place.id}
-              place={place}
-              onClick={(p) => setSelectedPlace(p)}
-              onViewOnMap={viewOnMap}
-              onAddToPlan={addStop}
-            />
-          ))}
+          {isPlacesLoading
+            ? Array.from({ length: 4 }).map((_, index) => (
+                <PlaceCardSkeleton key={`place-skeleton-${index}`} />
+              ))
+            : homePartneredPlaces.map((place) => (
+                <PlaceCard
+                  key={place.id}
+                  place={place}
+                  onClick={(p) => setSelectedPlace(p)}
+                  onViewOnMap={viewOnMap}
+                  onAddToPlan={addStop}
+                />
+              ))}
         </div>
       </section>
     </div>

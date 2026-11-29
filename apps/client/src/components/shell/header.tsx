@@ -158,6 +158,7 @@ function AuthButtons({
   const { user } = usePermissions()
   const { getOwnerProfile } = useProfileContext()
   const navigate = useNavigate()
+  const ownerProfile = getOwnerProfile()
 
   if (user) {
     return (
@@ -167,9 +168,17 @@ function AuthButtons({
             <Button variant="ghost" size={size} className="max-w-40" />
           }
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-            <UserRoundIcon className="size-4" />
-          </span>
+          {ownerProfile?.avatar ? (
+            <img
+              src={ownerProfile.avatar}
+              alt=""
+              className="size-7 shrink-0 rounded-full object-cover"
+            />
+          ) : (
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+              <UserRoundIcon className="size-4" />
+            </span>
+          )}
           <span className="truncate">{user.name || user.email}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

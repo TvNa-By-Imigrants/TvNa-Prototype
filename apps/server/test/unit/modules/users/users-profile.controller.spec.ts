@@ -25,6 +25,8 @@ describe('UsersProfileController', () => {
       firstName: 'Ada',
       lastName: 'Lovelace',
       image: null,
+      bio: 'A profile bio',
+      location: 'London',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
     };
     usersService.findProfileById.mockReturnValue(Effect.succeed(profile));
@@ -47,20 +49,37 @@ describe('UsersProfileController', () => {
         firstName: 'Ada',
         lastName: 'Lovelace',
         image: null,
+        bio: 'A profile bio',
+        location: 'London',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
       }),
     );
 
     const result = await controller.updateMe(
-      { name: 'Ada Lovelace' },
+      {
+        name: 'Ada Lovelace',
+        image: null,
+        bio: 'A profile bio',
+        location: 'London',
+      },
       request,
     );
 
     expect(usersService.update).toHaveBeenCalledWith(
       'user-1',
-      { name: 'Ada Lovelace' },
+      {
+        name: 'Ada Lovelace',
+        image: null,
+        bio: 'A profile bio',
+        location: 'London',
+      },
       'user-1',
     );
+    expect(result.user).toMatchObject({
+      image: null,
+      bio: 'A profile bio',
+      location: 'London',
+    });
     expect(result.user).not.toHaveProperty('email');
     expect(result.user).not.toHaveProperty('role');
     expect(result.user).not.toHaveProperty('banned');

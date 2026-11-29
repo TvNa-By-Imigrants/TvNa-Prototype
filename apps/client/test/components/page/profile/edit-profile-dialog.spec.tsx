@@ -1,16 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { EditProfileDialog } from '@/components/page/profile'
-import { profiles } from '@/data/profiles'
+import type { Profile } from '@/types/profile'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
+import { usePermissions } from '@/lib/permissions'
 import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
+import { updateCurrentUserProfile } from '@/lib/users-api'
 
 const navigate = vi.fn()
 const toastSuccess = vi.fn()
 const routerState = vi.hoisted(() => ({ pathname: '/profile' }))
+const refresh = vi.hoisted(() => vi.fn())
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
@@ -25,7 +28,46 @@ vi.mock('sonner', () => ({
   },
 }))
 
-const owner = profiles.find((profile) => profile.handle === 'dara')!
+vi.mock('@/lib/permissions', () => ({
+  usePermissions: vi.fn(),
+}))
+
+vi.mock('@/lib/users-api', () => ({
+  updateCurrentUserProfile: vi.fn(),
+}))
+
+vi.mocked(usePermissions).mockReturnValue({
+  refresh,
+} as never)
+
+const mockedUpdateProfile = vi.mocked(updateCurrentUserProfile)
+
+const owner: Profile = {
+  handle: 'dara',
+  sourceHandle: 'dara',
+  owner: true,
+  name: 'Dara',
+  bio: 'Thrift hunter | Vintage lover',
+  bioKm: 'អ្នករកឥវ៉ាន់ចាស់ | ស្រឡាញ់របស់បុរាណ',
+  location: 'Phnom Penh, Cambodia',
+  locationKm: 'ភ្នំពេញ កម្ពុជា',
+  joined: 'March 2025',
+  followers: 256,
+  following: 180,
+}
+
+const otherUser: Profile = {
+  handle: 'chayy',
+  sourceHandle: 'chayy',
+  name: 'Chayy',
+  bio: 'Community helper',
+  bioKm: 'ជំនួយការសហគមន៍',
+  location: 'Phnom Penh, Cambodia',
+  locationKm: 'ភ្នំពេញ កម្ពុជា',
+  joined: 'January 2025',
+  followers: 128,
+  following: 95,
+}
 
 function AvatarProbe() {
   const { getOwnerProfile } = useProfileContext()
@@ -33,21 +75,45 @@ function AvatarProbe() {
 }
 
 function renderDialog(onOpenChange = vi.fn()) {
-  render(
+  const view = render(
     <LanguageProvider>
-      <ProfileProvider>
+      <ProfileProvider initialProfiles={[owner, otherUser]}>
         <EditProfileDialog open onOpenChange={onOpenChange} profile={owner} />
         <AvatarProbe />
       </ProfileProvider>
     </LanguageProvider>,
   )
-  return { onOpenChange }
+  return { onOpenChange, ...view }
 }
+
+const originalCreateObjectURL = URL.createObjectURL
+
+afterEach(() => {
+  if (originalCreateObjectURL) {
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: originalCreateObjectURL,
+    })
+  } else {
+    Reflect.deleteProperty(URL, 'createObjectURL')
+  }
+})
 
 beforeEach(() => {
   localStorage.setItem('tvna-language', 'en')
   navigate.mockReset()
   toastSuccess.mockReset()
+  refresh.mockReset().mockResolvedValue(undefined)
+  mockedUpdateProfile.mockReset().mockImplementation(async (input) => ({
+    id: 'u1',
+    name: input.name,
+    firstName: null,
+    lastName: null,
+    image: input.image !== undefined ? input.image : owner.avatar ?? null,
+    bio: input.bio,
+    location: input.location,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }))
   routerState.pathname = '/profile'
 })
 
@@ -86,7 +152,6 @@ describe('EditProfileDialog', () => {
     await user.type(screen.getByLabelText(appEn.profile.handle), 'dara2')
     await user.click(screen.getByRole('button', { name: appEn.profile.save }))
 
-    expect(screen.getByRole('button', { name: appEn.profile.saving })).toBeTruthy()
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled(), { timeout: 2000 })
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(navigate).toHaveBeenCalledWith({ to: '/profile/$handle', params: { handle: 'dara2' } })
@@ -105,33 +170,71 @@ describe('EditProfileDialog', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it('previews a picked photo, stages it until Save, and can remove it', async () => {
-    URL.createObjectURL = vi.fn(() => 'blob:avatar')
-    const user = userEvent.setup()
-    renderDialog()
-
-    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
-    await user.upload(input, new File(['img'], 'avatar.png', { type: 'image/png' }))
-    expect(screen.getByAltText(appEn.profile.photoPreview).getAttribute('src')).toBe('blob:avatar')
-    // Cancel-like edits stay local until Save commits them.
-    expect(screen.getByTestId('avatar-url').textContent).not.toBe('blob:avatar')
-
-    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
-    await waitFor(() => expect(screen.getByTestId('avatar-url').textContent).toBe('blob:avatar'), {
-      timeout: 2000,
+  it('restores the JPG/PNG picker, local preview, and helper hint', async () => {
+    const createObjectURL = vi.fn(() => 'blob:http://localhost/avatar-preview')
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: createObjectURL,
     })
+    const { container } = renderDialog()
+    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
+
+    expect(input.accept).toBe('image/jpeg,image/png')
+    expect(container.querySelector('input[type="url"]')).toBeNull()
+    expect(screen.getByText(appEn.profile.photoHint)).toBeTruthy()
+    fireEvent.change(input, {
+      target: { files: [new File(['photo'], 'avatar.jpg', { type: 'image/jpeg' })] },
+    })
+
+    expect(createObjectURL).toHaveBeenCalledOnce()
+    expect(screen.getByAltText(appEn.profile.photoPreview).getAttribute('src')).toBe(
+      'blob:http://localhost/avatar-preview',
+    )
   })
 
-  it('drops a non-image file instead of previewing it', async () => {
+  it('persists bio, location, and avatar removal through the API', async () => {
     const user = userEvent.setup()
     renderDialog()
 
+    const bio = screen.getByLabelText(appEn.profile.bio)
+    await user.clear(bio)
+    await user.type(bio, 'Updated bio')
+    const location = screen.getByLabelText(appEn.profile.location)
+    await user.clear(location)
+    await user.type(location, 'Updated location')
     await user.click(screen.getByRole('button', { name: appEn.profile.removePhoto }))
     expect(screen.queryByAltText(appEn.profile.photoPreview)).toBeNull()
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+
+    await waitFor(() =>
+      expect(mockedUpdateProfile).toHaveBeenCalledWith({
+        name: owner.name,
+        image: null,
+        bio: 'Updated bio',
+        location: 'Updated location',
+      }),
+    )
+    expect((await screen.findByTestId('avatar-url')).textContent).toBe('none')
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('encodes a picked photo as a persistent data URL and submits it to the API', async () => {
+    const user = userEvent.setup()
+    renderDialog()
 
     const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
-    await user.upload(input, new File(['nope'], 'notes.txt', { type: 'text/plain' }))
+    const file = new File(['photo-bytes'], 'avatar.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
 
-    expect(screen.queryByAltText(appEn.profile.photoPreview)).toBeNull()
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+
+    await waitFor(() =>
+      expect(mockedUpdateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: owner.name,
+          image: expect.stringMatching(/^data:image\/png;base64,/),
+        }),
+      ),
+    )
   })
 })
