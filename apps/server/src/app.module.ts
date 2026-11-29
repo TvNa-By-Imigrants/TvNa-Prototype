@@ -17,6 +17,7 @@ import { MeModule } from './modules/me/me.module.ts';
 import { PokemonModule } from './modules/pokemon/pokemon.module.ts';
 import { PlacesModule } from './modules/places/places.module.ts';
 import { PlansModule } from './modules/plans/plans.module.ts';
+import { PostsModule } from './modules/posts/posts.module.ts';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { PlansModule } from './modules/plans/plans.module.ts';
     PokemonModule,
     PlacesModule,
     PlansModule,
+    PostsModule,
   ],
   providers: [
     {
