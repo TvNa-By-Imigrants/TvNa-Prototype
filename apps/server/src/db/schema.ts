@@ -169,6 +169,52 @@ export const itineraryItem = pgTable(
   ],
 );
 
+export const post = pgTable(
+  'post',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .references(() => user.id, { onDelete: 'cascade' })
+      .notNull(),
+    title: text('title').default('').notNull(),
+    description: text('description').notNull(),
+    image: text('image').default('').notNull(),
+    photos: text('photos').array().default([]).notNull(),
+    location: text('location'),
+    locationUrl: text('location_url'),
+    tags: text('tags').array().default([]).notNull(),
+    likesCount: integer('likes_count').default(0).notNull(),
+    commentsCount: integer('comments_count').default(0).notNull(),
+    viewsCount: integer('views_count').default(0).notNull(),
+    sharesCount: integer('shares_count').default(0).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (t) => [
+    index('post_user_id_idx').on(t.userId),
+    index('post_created_at_idx').on(t.createdAt),
+  ],
+);
+
+export const postLike = pgTable(
+  'post_like',
+  {
+    id: text('id').primaryKey(),
+    postId: text('post_id')
+      .references(() => post.id, { onDelete: 'cascade' })
+      .notNull(),
+    userId: text('user_id')
+      .references(() => user.id, { onDelete: 'cascade' })
+      .notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('post_like_post_user_idx').on(t.postId, t.userId),
+    index('post_like_user_id_idx').on(t.userId),
+    index('post_like_post_id_idx').on(t.postId),
+  ],
+);
+
 export const schema = {
   user,
   session,
@@ -177,4 +223,6 @@ export const schema = {
   place,
   dayPlan,
   itineraryItem,
+  post,
+  postLike,
 };
