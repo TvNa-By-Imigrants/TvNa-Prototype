@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ProfilePage } from '@/components/page/profile'
@@ -118,6 +118,27 @@ describe('ProfilePage', () => {
     expect(screen.getByRole('button', { name: appEn.notFound.backHome })).toBeTruthy()
   })
 
+  it('renders posts using the live profile avatar', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    mockedFetchUserProfile.mockResolvedValueOnce({
+      id: 'u1',
+      name: 'Dara',
+      firstName: null,
+      lastName: null,
+      image: 'https://cdn.test/dara-live.png',
+      bio: null,
+      location: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    const view = renderProfile('dara')
+
+    await waitFor(() =>
+      expect(
+        view.container.querySelector('img[src="https://cdn.test/dara-live.png"]'),
+      ).not.toBeNull(),
+    )
+  })
+
   it('hydrates the owner bio and location from the backend profile', async () => {
     session.user = { id: 'u1', name: 'Dara' }
     mockedFetchUserProfile.mockResolvedValueOnce({
@@ -204,5 +225,28 @@ describe('ProfilePage', () => {
     expect(screen.queryByText(appEn.profile.privateNote)).toBeNull()
     expect(screen.queryByText('Weekend in Phnom Penh')).toBeNull()
     expect(screen.queryByRole('tab', { name: /Saved Plans/i })).toBeNull()
+  })
+
+  it('renders a skeleton while fetching an unseeded profile', async () => {
+    let resolveProfile!: (value: any) => void
+    mockedFetchUserProfile.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveProfile = resolve }),
+    )
+    const view = renderProfile('unknown_user')
+
+    expect(screen.getByTestId('profile-skeleton')).toBeTruthy()
+    resolveProfile({
+      id: 'u-unknown',
+      name: 'Unknown User',
+      handle: 'unknown_user',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: 'New bio',
+      location: 'New location',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    expect(await screen.findByRole('heading', { name: 'Unknown User' })).toBeTruthy()
+    expect(view.container.querySelector('[data-testid="profile-skeleton"]')).toBeNull()
   })
 })

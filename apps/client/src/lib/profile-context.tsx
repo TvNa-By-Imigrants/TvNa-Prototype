@@ -38,11 +38,28 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback((handle: string, patch: Partial<Profile>) => {
     const normalized = normalizeHandle(handle)
-    setProfiles((prev) =>
-      prev.map((profile) =>
-        profile.handle === normalized ? { ...profile, ...patch } : profile,
-      ),
-    )
+    setProfiles((prev) => {
+      const exists = prev.some((p) => p.handle === normalized)
+      if (exists) {
+        return prev.map((profile) =>
+          profile.handle === normalized ? { ...profile, ...patch } : profile,
+        )
+      }
+      const newProfile: Profile = {
+        handle: normalized,
+        sourceHandle: normalized,
+        name: patch.name ?? normalized,
+        bio: patch.bio ?? "",
+        bioKm: patch.bioKm ?? patch.bio ?? "",
+        location: patch.location ?? "",
+        locationKm: patch.locationKm ?? patch.location ?? "",
+        joined: patch.joined ?? "",
+        followers: patch.followers ?? 0,
+        following: patch.following ?? 0,
+        ...patch,
+      }
+      return [...prev, newProfile]
+    })
   }, [])
 
   const handleTaken = useCallback(

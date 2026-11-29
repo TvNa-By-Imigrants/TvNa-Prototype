@@ -25,6 +25,7 @@ type UserError = DomainError | DbFailure;
 export interface PublicUser {
   id: string;
   name: string;
+  handle?: string | null;
   email: string;
   role: string;
   banned: boolean;
@@ -39,11 +40,14 @@ export interface PublicUser {
 export interface UserProfile {
   id: string;
   name: string;
+  handle: string | null;
   firstName: string | null;
   lastName: string | null;
   image: string | null;
   bio: string | null;
   location: string | null;
+  followersCount: number;
+  followingCount: number;
   createdAt: Date;
 }
 
@@ -55,6 +59,7 @@ export interface UserListResult {
 type UserRow = {
   id: string;
   name: string;
+  handle: string | null;
   email: string;
   role: string;
   banned: boolean | null;
@@ -63,6 +68,8 @@ type UserRow = {
   image: string | null;
   bio: string | null;
   location: string | null;
+  followers_count: number;
+  following_count: number;
   created_at: Date;
 };
 
@@ -70,11 +77,14 @@ type UserProfileRow = Pick<
   UserRow,
   | 'id'
   | 'name'
+  | 'handle'
   | 'first_name'
   | 'last_name'
   | 'image'
   | 'bio'
   | 'location'
+  | 'followers_count'
+  | 'following_count'
   | 'created_at'
 >;
 
@@ -82,6 +92,7 @@ function toPublicUser(row: UserRow): PublicUser {
   return {
     id: row.id,
     name: row.name,
+    handle: row.handle ?? null,
     email: row.email,
     role: row.role,
     banned: Boolean(row.banned),
@@ -98,11 +109,14 @@ function toUserProfile(row: UserProfileRow): UserProfile {
   return {
     id: row.id,
     name: row.name,
+    handle: row.handle ?? null,
     firstName: row.first_name,
     lastName: row.last_name,
     image: row.image,
     bio: row.bio,
     location: row.location,
+    followersCount: Number(row.followers_count ?? 0),
+    followingCount: Number(row.following_count ?? 0),
     createdAt: row.created_at,
   };
 }
@@ -218,9 +232,9 @@ export class AppUsersService {
         const rows = extractRows<UserProfileRow>(
           yield* tryDb(() =>
             self.db.execute(sql`
-              select id, name, first_name, last_name, image, bio, location, created_at
+              select id, name, handle, first_name, last_name, image, bio, location, followers_count, following_count, created_at
               from "user"
-              where id = ${id}
+              where id = ${id} or handle = ${id}
               limit 1
             `),
           ),
@@ -274,6 +288,7 @@ export class AppUsersService {
     return Effect.gen(function* () {
       const sets: SQL[] = [];
       if (input.name !== undefined) sets.push(sql`name = ${input.name}`);
+      if (input.handle !== undefined) sets.push(sql`handle = ${input.handle}`);
       if (input.firstName !== undefined)
         sets.push(sql`first_name = ${input.firstName}`);
       if (input.lastName !== undefined)

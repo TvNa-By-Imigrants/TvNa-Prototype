@@ -201,17 +201,20 @@ describe('AppUsersService.findProfileById', () => {
     expect(result).toEqual({
       id: 'u1',
       name: 'Ada',
+      handle: null,
       firstName: 'Ada',
       lastName: 'Lovelace',
       image: null,
       bio: 'Analytical engine enthusiast',
       location: 'London',
+      followersCount: 0,
+      followingCount: 0,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
     });
     expect(result).not.toHaveProperty('email');
     expect(result).not.toHaveProperty('password');
     expect(query.sql).toContain(
-      'select id, name, first_name, last_name, image, bio, location, created_at',
+      'select id, name, handle, first_name, last_name, image, bio, location, followers_count, following_count, created_at',
     );
     expect(query.sql).not.toContain('password');
     expect(query.sql).not.toContain('access_token');

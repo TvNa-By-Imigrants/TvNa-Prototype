@@ -37,6 +37,21 @@ const BIO_LIMIT = 160
 const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/
 const inputClass = "h-11 rounded-lg px-3 text-base md:text-sm"
 
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result)
+      } else {
+        reject(new Error("Failed to read file as data URL"))
+      }
+    }
+    reader.onerror = () => reject(reader.error ?? new Error("File read error"))
+    reader.readAsDataURL(file)
+  })
+}
+
 type Values = {
   name: string
   handle: string
@@ -73,6 +88,7 @@ export function EditProfileDialog({
   const [errors, setErrors] = useState<Errors>({})
   const [saving, setSaving] = useState(false)
   const [avatarRemoved, setAvatarRemoved] = useState(false)
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Seed from the profile every time it opens, so Cancel leaves nothing behind.
@@ -86,6 +102,7 @@ export function EditProfileDialog({
       avatar: profile.avatar,
     })
     setAvatarRemoved(false)
+    setAvatarFile(null)
     setErrors({})
   }, [open, profile, language])
 
@@ -109,6 +126,7 @@ export function EditProfileDialog({
       return
     }
     setAvatarRemoved(false)
+    setAvatarFile(file)
     setValues((prev) => ({ ...prev, avatar: URL.createObjectURL(file) }))
   }
 
@@ -130,19 +148,24 @@ export function EditProfileDialog({
 
     setSaving(true)
     try {
+      let imagePayload: string | null | undefined
+      if (avatarRemoved) {
+        imagePayload = null
+      } else if (avatarFile) {
+        imagePayload = await fileToDataUrl(avatarFile)
+      }
+
       const updatedProfile = await updateCurrentUserProfile({
         name,
         bio: values.bio,
         location: values.location.trim(),
-        ...(avatarRemoved ? { image: null } : {}),
+        ...(imagePayload !== undefined ? { image: imagePayload } : {}),
       })
 
       updateProfile(profile.handle, {
         name: updatedProfile.name,
         handle,
-        avatar: avatarRemoved
-          ? updatedProfile.image ?? undefined
-          : values.avatar ?? updatedProfile.image ?? undefined,
+        avatar: updatedProfile.image ?? undefined,
         bio: values.bio,
         bioKm: values.bio,
         location: values.location.trim(),
@@ -226,6 +249,7 @@ export function EditProfileDialog({
                     size="sm"
                     onClick={() => {
                       setAvatarRemoved(true)
+                      setAvatarFile(null)
                       setValues((prev) => ({ ...prev, avatar: undefined }))
                     }}
                   >

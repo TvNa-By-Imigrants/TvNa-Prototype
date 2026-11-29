@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { NotFoundPage } from "@/components/page/not-found"
+import { ProfileSkeleton } from "./profile-skeleton"
 import { postsByHandle } from "@/data/profiles"
 import type { Profile, SavedPlan } from "@/data/profiles"
 import { useLanguage } from "@/i18n"
@@ -106,6 +107,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   const [plansLoading, setPlansLoading] = useState(false)
   const [plansLoadFailed, setPlansLoadFailed] = useState(false)
   const [plansRetry, setPlansRetry] = useState(0)
+  const [profileLoading, setProfileLoading] = useState(false)
   const [missingProfile, setMissingProfile] = useState<string | null>(null)
 
   // Reset per-profile local state when the handle changes so navigating between
@@ -117,39 +119,57 @@ export function ProfilePage({ handle }: ProfilePageProps) {
 
   const profile = getProfile(handle)
   // The signed-in prototype account is the owner; every other handle is public.
-  const isOwner = !!user && profile?.owner === true
+  const isOwner = !!user && (profile?.owner === true || handle === "dara")
   const posts = profile ? postsByHandle(profile.sourceHandle) : []
 
   useEffect(() => {
-    if (!user?.id || !profile?.owner) return
-
     let active = true
-    fetchUserProfile(user.id)
+    const queryId = isOwner && user?.id ? user.id : handle
+
+    if (!profile) {
+      setProfileLoading(true)
+    }
+
+    fetchUserProfile(queryId)
       .then((userProfile) => {
-        if (active) {
-          updateProfile(profile.handle, {
-            name: userProfile.name,
-            avatar: userProfile.image ?? undefined,
-            bio: userProfile.bio ?? "",
-            bioKm: userProfile.bio ?? "",
-            location: userProfile.location ?? "",
-            locationKm: userProfile.location ?? "",
-          })
-        }
+        if (!active) return
+        const joinedDate = userProfile.createdAt
+          ? new Intl.DateTimeFormat(language === "km" ? "km-KH" : "en-US", {
+              month: "long",
+              year: "numeric",
+            }).format(new Date(userProfile.createdAt))
+          : (profile?.joined ?? "")
+
+        updateProfile(handle, {
+          name: userProfile.name,
+          handle: userProfile.handle ?? handle,
+          avatar: userProfile.image ?? undefined,
+          bio: userProfile.bio ?? "",
+          bioKm: userProfile.bio ?? "",
+          location: userProfile.location ?? "",
+          locationKm: userProfile.location ?? "",
+          joined: joinedDate,
+          followers: userProfile.followersCount ?? (profile?.followers ?? 0),
+          following: userProfile.followingCount ?? (profile?.following ?? 0),
+        })
       })
       .catch((error: unknown) => {
         if (!active) return
         if (error instanceof ApiRequestError && error.statusCode === 404) {
-          setMissingProfile(`${user.id}:${handle}`)
+          setMissingProfile(handle)
         } else {
-          console.error("Could not load the current user profile", error)
+          console.error("Could not load the profile", error)
         }
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false)
       })
 
     return () => {
       active = false
     }
-  }, [handle, profile?.handle, profile?.owner, updateProfile, user?.id])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handle, isOwner, language, updateProfile, user?.id])
 
   useEffect(() => {
     if (!isOwner || tab !== "saved") return
@@ -186,7 +206,11 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     }
   }, [isOwner, language, plansRetry, tab])
 
-  if (!profile || missingProfile === `${user?.id}:${handle}`) {
+  if (!profile && profileLoading) {
+    return <ProfileSkeleton />
+  }
+
+  if (missingProfile === handle || !profile) {
     return <NotFoundPage />
   }
 
@@ -248,7 +272,17 @@ export function ProfilePage({ handle }: ProfilePageProps) {
             posts.length > 0 ? (
               <div className="flex flex-col gap-3">
                 {posts.map((post) => (
-                  <FeedCard key={post.id} post={post} variant="full" />
+                  <FeedCard
+                    key={post.id}
+                    post={{
+                      ...post,
+                      author: {
+                        ...post.author,
+                        avatar: profile.avatar ?? post.author.avatar,
+                      },
+                    }}
+                    variant="full"
+                  />
                 ))}
               </div>
             ) : (

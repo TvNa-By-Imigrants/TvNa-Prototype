@@ -192,4 +192,24 @@ describe('EditProfileDialog', () => {
     expect((await screen.findByTestId('avatar-url')).textContent).toBe('none')
     expect(refresh).toHaveBeenCalledOnce()
   })
+
+  it('encodes a picked photo as a persistent data URL and submits it to the API', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
+    const file = new File(['photo-bytes'], 'avatar.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+
+    await waitFor(() =>
+      expect(mockedUpdateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: owner.name,
+          image: expect.stringMatching(/^data:image\/png;base64,/),
+        }),
+      ),
+    )
+  })
 })

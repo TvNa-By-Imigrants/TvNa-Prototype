@@ -4,11 +4,14 @@ import { apiRequest } from './api';
 const userProfileSchema = z.object({
   id: z.string(),
   name: z.string(),
-  firstName: z.string().nullable(),
-  lastName: z.string().nullable(),
-  image: z.string().nullable(),
-  bio: z.string().nullable(),
-  location: z.string().nullable(),
+  handle: z.string().nullable().optional(),
+  firstName: z.string().nullable().optional(),
+  lastName: z.string().nullable().optional(),
+  image: z.string().nullable().optional(),
+  bio: z.string().nullable().optional(),
+  location: z.string().nullable().optional(),
+  followersCount: z.number().nullable().optional(),
+  followingCount: z.number().nullable().optional(),
   createdAt: z.string(),
 });
 
@@ -32,6 +35,7 @@ export async function fetchUserProfile(id: string): Promise<UserProfile> {
 export async function updateCurrentUserProfile(
   input: {
     name: string;
+    handle?: string;
     image?: string | null;
     bio: string;
     location: string;

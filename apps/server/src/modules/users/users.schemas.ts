@@ -35,6 +35,7 @@ export type UpdateAuthUserInput = z.infer<typeof UpdateAuthUserSchema>;
 export const UpdateUserSchema = z
   .object({
     ...updateUserFields,
+    handle: z.string().regex(/^[a-z0-9_]{3,20}$/).optional(),
     bio: z.string().max(160).nullable().optional(),
     location: z.string().nullable().optional(),
   })
