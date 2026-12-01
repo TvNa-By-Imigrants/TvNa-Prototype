@@ -1,18 +1,78 @@
-# Production overrides. Use with:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Standalone production Docker Compose file.
+# In Dokploy, set Compose Path to: ./docker-compose.prod.yml
+# Or run directly:
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 #
-# Provide BETTER_AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD, and a real
-# DATABASE_URL via the environment or a .env file. Do not use the defaults.
+# Provide POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, BETTER_AUTH_SECRET,
+# BETTER_AUTH_URL, TRUSTED_ORIGINS, ADMIN_EMAIL, and ADMIN_PASSWORD via
+# Dokploy Environment Variables or your env file.
+
+name: tvna
 
 services:
   db:
-    ports: []
-
-  server:
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tvna}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-tvna_prod}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build:
+      context: .
+      dockerfile: docker/server.Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_NAME: ${APP_NAME:-TvNa}
       NODE_ENV: production
+      PORT: '3001'
       LOG_LEVEL: ${LOG_LEVEL:-warn}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-tvna}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:-tvna_prod}}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL is required}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:?TRUSTED_ORIGINS is required}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL is required}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
+      POKEAPI_BASE_URL: ${POKEAPI_BASE_URL:-https://pokeapi.co/api/v2}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - '3001'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
 
   client:
+    build:
+      context: .
+      dockerfile: docker/client.Dockerfile
     restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    expose:
+      - '80'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q --spider http://localhost/ || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  db-data:
