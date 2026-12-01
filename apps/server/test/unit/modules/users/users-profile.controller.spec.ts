@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import { Effect } from 'effect';
 import { UnauthorizedException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
@@ -35,6 +36,9 @@ describe('UsersProfileController', () => {
       user: profile,
     });
     expect(usersService.findProfileById).toHaveBeenCalledWith('user-2');
+    expect(
+      Reflect.getMetadata('PUBLIC', UsersProfileController.prototype.getProfile),
+    ).toBe(true);
   });
 
   it('updates only the authenticated user and returns no credentials', async () => {

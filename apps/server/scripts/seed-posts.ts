@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '../src/database.ts';
 import {
   comment,
@@ -205,10 +205,48 @@ async function main(): Promise<void> {
       { followerId: adminId, followingId: 'user-dara' },
       { followerId: adminId, followingId: 'user-chayy' },
       { followerId: adminId, followingId: 'user-sophea' },
+      { followerId: 'user-dara', followingId: adminId },
+      { followerId: 'user-chayy', followingId: adminId },
     );
   }
   for (const item of follows) {
-    await db.insert(follow).values({ ...item }).onConflictDoNothing();
+    const inserted = await db
+      .insert(follow)
+      .values({ ...item })
+      .onConflictDoNothing()
+      .returning({ followerId: follow.followerId });
+
+    if (inserted.length > 0) {
+      await db
+        .update(user)
+        .set({ followingCount: sql`${user.followingCount} + 1` })
+        .where(eq(user.id, item.followerId));
+      await db
+        .update(user)
+        .set({ followersCount: sql`${user.followersCount} + 1` })
+        .where(eq(user.id, item.followingId));
+    }
+  }
+
+  // Reconcile admin's cached counters with the follow table so re-seeding
+  // repairs any previously seeded rows that skipped counter updates.
+  if (adminId) {
+    const [followingRow] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(follow)
+      .where(eq(follow.followerId, adminId));
+    const [followersRow] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(follow)
+      .where(eq(follow.followingId, adminId));
+
+    await db
+      .update(user)
+      .set({
+        followingCount: followingRow?.count ?? 0,
+        followersCount: followersRow?.count ?? 0,
+      })
+      .where(eq(user.id, adminId));
   }
 
   // 5. Notifications

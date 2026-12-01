@@ -9,6 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
+import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { runEffect } from '../../common/effect/run.ts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.ts';
 import { AppUsersService } from './users.service.ts';
@@ -50,6 +51,7 @@ export class UsersProfileController {
     @Inject(AppUsersService) private readonly usersService: AppUsersService,
   ) {}
 
+  @AllowAnonymous()
   @Get(':id/profile')
   async getProfile(
     @Param('id') id: string,

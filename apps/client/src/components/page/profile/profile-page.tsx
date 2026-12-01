@@ -314,7 +314,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
             })
             .finally(() => setFollowingBusy(false))
         }}
-        onBack={() => navigate({ to: "/" })}
+        onBack={() => navigate({ to: "/feed" })}
       />
 
       <div className="sticky top-[var(--header-h,4rem)] z-30 mt-4 border-b border-border bg-background/95 backdrop-blur">

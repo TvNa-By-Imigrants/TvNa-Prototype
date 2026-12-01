@@ -74,16 +74,35 @@ const mockedSignOut = vi.mocked(signOut)
 const mockedSignIn = vi.mocked(signIn)
 
 function OwnerProfileProbe() {
-  const { getOwnerProfile, updateProfile } = useProfileContext()
+  const { getOwnerProfile, getProfile, updateProfile } = useProfileContext()
   const profile = getOwnerProfile()
+  const daraProfile = getProfile('dara')
 
   return (
     <>
-      <button onClick={() => updateProfile('dara', { handle: 'dara_dev' })}>
+      <button
+        onClick={() =>
+          updateProfile(profile?.handle ?? 'u1', { handle: 'sok_dev' })
+        }
+      >
         Rename owner
+      </button>
+      <button
+        onClick={() =>
+          updateProfile('dara', {
+            name: 'Dara',
+            avatar: 'https://cdn.example.test/dara.png',
+            owner: false,
+          })
+        }
+      >
+        Load dara
       </button>
       <output data-testid="owner-profile">
         {JSON.stringify(profile)}
+      </output>
+      <output data-testid="dara-profile">
+        {JSON.stringify(daraProfile ?? null)}
       </output>
     </>
   )
@@ -182,11 +201,36 @@ describe('AppShell auth dialogs', () => {
 
     await waitFor(() =>
       expect(screen.getByTestId('owner-profile').textContent).toContain(
-        '"handle":"dara_dev"',
+        '"handle":"sok_dev"',
       ),
     )
     expect(screen.getByTestId('owner-profile').textContent).toContain(
       '"avatar":"https://cdn.example.test/avatar.png"',
+    )
+  })
+
+  it('does not overwrite dara profile with the signed-in user avatar', async () => {
+    renderShell(true)
+
+    await waitFor(() =>
+      expect(screen.getByTestId('owner-profile').textContent).toContain(
+        '"name":"Sok"',
+      ),
+    )
+    expect(screen.getByTestId('dara-profile').textContent).toBe('null')
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Load dara' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('dara-profile').textContent).toContain(
+        '"name":"Dara"',
+      ),
+    )
+    expect(screen.getByTestId('dara-profile').textContent).toContain(
+      '"avatar":"https://cdn.example.test/dara.png"',
+    )
+    expect(screen.getByTestId('dara-profile').textContent).not.toContain(
+      'https://cdn.example.test/avatar.png',
     )
   })
 

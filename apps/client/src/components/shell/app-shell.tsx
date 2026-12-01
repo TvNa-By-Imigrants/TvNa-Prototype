@@ -12,7 +12,6 @@ import { signOut } from "@/lib/auth"
 import { onAuthDialogRequest, takeAuthDialogRequest } from "@/lib/auth-dialog"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
-import { OWNER_HANDLE } from "@/types/profile"
 
 import { Header } from "./header"
 import { BottomNav } from "./nav"
@@ -38,18 +37,60 @@ export function AppShell({ children }: AppShellProps) {
   const [editProfileOpen, setEditProfileOpen] = useState(false)
   const shellRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLElement | null>(null)
+  const lastOwnerUserIdRef = useRef<string | null>(null)
   const ownerProfile = getOwnerProfile()
+  const ownerHandle = ownerProfile?.handle
 
   useEffect(() => {
-    if (!user?.id) return
+    if (!user?.id) {
+      if (ownerHandle) {
+        updateProfile(ownerHandle, { owner: false })
+      }
+      lastOwnerUserIdRef.current = null
+      return
+    }
 
-    const currentOwnerHandle = ownerProfile?.handle ?? OWNER_HANDLE
+    if (
+      lastOwnerUserIdRef.current !== null &&
+      lastOwnerUserIdRef.current !== user.id &&
+      ownerHandle
+    ) {
+      updateProfile(ownerHandle, { owner: false })
+    }
+
+    const currentOwnerHandle =
+      lastOwnerUserIdRef.current === user.id && ownerHandle
+        ? ownerHandle
+        : (user.handle ?? user.id)
+    lastOwnerUserIdRef.current = user.id
+
+    const nextAvatar = user.image ?? undefined
+    if (
+      ownerProfile?.handle === currentOwnerHandle &&
+      ownerProfile.name === user.name &&
+      ownerProfile.avatar === nextAvatar &&
+      ownerProfile.owner === true
+    ) {
+      return
+    }
+
     updateProfile(currentOwnerHandle, {
       name: user.name,
-      avatar: user.image ?? undefined,
+      avatar: nextAvatar,
       owner: true,
     })
-  }, [ownerProfile?.handle, updateProfile, user?.id, user?.image, user?.name])
+  }, [
+    ownerHandle,
+    ownerProfile?.avatar,
+    ownerProfile?.handle,
+    ownerProfile?.name,
+    ownerProfile?.owner,
+    updateProfile,
+    user?.handle,
+    user?.id,
+    user?.image,
+    user?.name,
+  ])
 
   // The mobile header is content-height and changes with Khmer wrapping, font
   // loading and zoom. Publish its measured height for the sticky tabs to use.

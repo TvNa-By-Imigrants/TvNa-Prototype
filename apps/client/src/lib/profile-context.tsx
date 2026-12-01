@@ -8,7 +8,6 @@ import {
 } from "react"
 
 import {
-  OWNER_HANDLE,
   normalizeHandle,
   type Profile,
 } from "@/types/profile"
@@ -60,7 +59,7 @@ export function ProfileProvider({
       const newProfile: Profile = {
         handle: normalized,
         sourceHandle: normalized,
-        owner: patch.owner ?? (normalized === OWNER_HANDLE),
+        owner: patch.owner ?? false,
         name: patch.name ?? normalized,
         bio: patch.bio ?? "",
         bioKm: patch.bioKm ?? patch.bio ?? "",

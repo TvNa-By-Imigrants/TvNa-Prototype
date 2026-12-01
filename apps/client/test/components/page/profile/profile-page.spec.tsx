@@ -265,7 +265,7 @@ describe('ProfilePage', () => {
     expect(mockedFetchPlans).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: appEn.profile.back }))
-    expect(navigate).toHaveBeenCalledWith({ to: '/' })
+    expect(navigate).toHaveBeenCalledWith({ to: '/feed' })
   })
 
   it('shows a saved-plan load error and retries the request', async () => {
