@@ -22,6 +22,13 @@ describe("feed query keys", () => {
     ])
   })
 
+  it("scopes the home feed by viewer id, using the guest sentinel for anonymous", () => {
+    expect(feedKeys.homeFeed("user-1")).toEqual(["home-feed", "user-1"])
+    expect(feedKeys.homeFeed("user-2")).toEqual(["home-feed", "user-2"])
+    expect(feedKeys.homeFeed("user-1")).not.toEqual(feedKeys.homeFeed("user-2"))
+    expect(feedKeys.homeFeed(null)).toEqual(["home-feed", GUEST_FEED_VIEWER_ID])
+  })
+
   it("keeps the post-comments key shape, including the null form", () => {
     expect(feedKeys.postComments("post-1")).toEqual(["post-comments", "post-1"])
     expect(feedKeys.postComments(null)).toEqual(["post-comments", null])

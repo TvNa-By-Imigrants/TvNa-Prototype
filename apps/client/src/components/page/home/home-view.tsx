@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { useQuery } from "@tanstack/react-query"
 import { FlameIcon, SparklesIcon } from "lucide-react"
 
 import { PlaceCardSkeleton } from "@/components/atom/common"
@@ -8,10 +7,11 @@ import { FeedCard, PlaceCard } from "@/components/cards"
 import { PlaceDetailPage } from "@/components/page/place-detail"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toFeedPost } from "@/data"
+import { useHomeFeed } from "@/features/feed"
+import { usePartneredPlaces } from "@/features/places"
 import { useLanguage } from "@/i18n"
+import { useOptionalPermissions } from "@/lib/permissions"
 import { usePlan } from "@/lib/plan-context"
-import { fetchPlaces } from "@/lib/places-api"
-import { fetchPosts } from "@/lib/posts-api"
 import type { Place } from "@repo/contracts"
 
 import { HeroBanner } from "./hero-banner"
@@ -27,21 +27,23 @@ export function HomeView() {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const { addStop } = usePlan()
+  const permissions = useOptionalPermissions()
+  const user = permissions?.user
+  // When a provider is mounted but still resolving the session, hold the feed
+  // so we don't fetch for the guest key and then refetch once signed in.
+  const isSessionLoading = permissions?.isLoading ?? false
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
 
   const viewOnMap = (place: Place) => {
     navigate({ to: "/map", search: { place: place.id } })
   }
 
-  const { data: placesData, isLoading: isPlacesLoading } = useQuery({
-    queryKey: ["places", { is_partnered: true, limit: 4 }],
-    queryFn: () => fetchPlaces({ is_partnered: true, limit: 4 }),
-  })
+  const { data: placesData, isLoading: isPlacesLoading } = usePartneredPlaces(4)
 
-  const { data: postsData, isLoading: isPostsLoading } = useQuery({
-    queryKey: ["home-feed"],
-    queryFn: () => fetchPosts({ page: 1, limit: 4 }),
-  })
+  const { data: postsData, isLoading: isPostsLoading } = useHomeFeed(
+    user?.id ?? null,
+    { enabled: permissions === null || !permissions.isLoading },
+  )
 
   // Only show the first 4 feed posts on Home
   const homeFeedPosts = (postsData?.items ?? []).map(toFeedPost).slice(0, 4)
@@ -76,7 +78,7 @@ export function HomeView() {
           onViewAll={() => navigate({ to: "/feed" })}
         />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {isPostsLoading
+          {isSessionLoading || isPostsLoading
             ? Array.from({ length: 4 }).map((_, index) => (
                 <div
                   key={`feed-skeleton-${index}`}

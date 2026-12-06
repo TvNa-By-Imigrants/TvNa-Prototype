@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlacePage } from '@/components/page/place';
 import { LanguageProvider } from '@/i18n';
 import { PlanProvider } from '@/lib/plan-context';
@@ -81,6 +81,10 @@ describe('PlacePage Integration', () => {
     localStorage.removeItem('tvna.plan.stops');
   });
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('renders places fetched from the backend API', async () => {
     mockedFetchPlaces.mockResolvedValueOnce({
       items: [mockPlace1, mockPlace2],
@@ -153,6 +157,43 @@ describe('PlacePage Integration', () => {
     );
   });
 
+  it('combines the selected category with the debounced search query', async () => {
+    mockedFetchPlaces.mockResolvedValue({
+      items: [mockPlace1],
+      total: 1,
+      page: 1,
+      limit: 8,
+      totalPages: 1,
+    });
+
+    const user = userEvent.setup();
+    renderPlacePage();
+
+    await screen.findByText('Tatsuya Bookstore Cafe');
+    await user.click(screen.getByRole('button', { name: /cafe/i }));
+    await waitFor(() => {
+      expect(mockedFetchPlaces).toHaveBeenCalledWith(
+        expect.objectContaining({ category_id: 'cafe' }),
+      );
+    });
+
+    await user.type(
+      screen.getByRole('textbox', {
+        name: /search by name, area or district…/i,
+      }),
+      'Tatsuya',
+    );
+
+    await waitFor(
+      () => {
+        expect(mockedFetchPlaces).toHaveBeenCalledWith(
+          expect.objectContaining({ q: 'Tatsuya', category_id: 'cafe' }),
+        );
+      },
+      { timeout: 1500 },
+    );
+  });
+
   it('handles network error smoothly and allows retry', async () => {
     mockedFetchPlaces.mockRejectedValueOnce(new Error('Network error'));
 
@@ -211,24 +252,47 @@ describe('PlacePage Integration', () => {
   });
 
   it('loads more items when next page is available', async () => {
+    let onIntersect: ((entries: IntersectionObserverEntry[]) => void) | undefined;
+    class MockIntersectionObserver {
+      constructor(callback: (entries: IntersectionObserverEntry[]) => void) {
+        onIntersect = callback;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+      takeRecords() { return []; }
+    }
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+
     mockedFetchPlaces
       .mockResolvedValueOnce({
         items: [mockPlace1],
         total: 2,
         page: 1,
-        limit: 1,
+        limit: 8,
         totalPages: 2,
       })
       .mockResolvedValueOnce({
         items: [mockPlace2],
         total: 2,
         page: 2,
-        limit: 1,
+        limit: 8,
         totalPages: 2,
       });
 
     renderPlacePage();
 
     expect(await screen.findByText('Tatsuya Bookstore Cafe')).toBeDefined();
+    await waitFor(() => expect(onIntersect).toBeDefined());
+
+    await act(async () => {
+      onIntersect?.([{ isIntersecting: true } as IntersectionObserverEntry]);
+    });
+
+    expect(await screen.findByText('Kaixin Hotpot')).toBeDefined();
+    expect(mockedFetchPlaces).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ page: 2, limit: 8 }),
+    );
   });
 });
