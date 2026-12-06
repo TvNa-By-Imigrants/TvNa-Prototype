@@ -70,4 +70,12 @@ describe('MapPage', () => {
     expect(screen.getByText(/pick a place from the list/i)).toBeDefined();
     expect(mockedFetchPlaceById).not.toHaveBeenCalled();
   });
+
+  it('shows the existing error state when loading the selected place fails', async () => {
+    mockedFetchPlaceById.mockRejectedValueOnce(new Error('network down'));
+    renderMapPage('missing-place');
+
+    expect(await screen.findByText('Could not load this place.')).toBeTruthy();
+    expect(mockedFetchPlaceById).toHaveBeenCalledWith('missing-place');
+  });
 });
