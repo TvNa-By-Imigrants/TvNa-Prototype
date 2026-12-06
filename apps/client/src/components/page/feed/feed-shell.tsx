@@ -4,14 +4,17 @@ import {
   QueryClient,
   QueryClientContext,
   QueryClientProvider,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { toFeedPost, type FeedPost } from "@/data"
+import {
+  useCommunityPosts,
+  useCreateComment,
+  useFollowingPosts,
+  useNotifications,
+  usePostComments,
+} from "@/features/feed"
 import {
   Tabs,
   TabsContent,
@@ -23,9 +26,7 @@ import { useLanguage } from "@/i18n"
 import { normalizeHandle } from "@/types/profile"
 import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
-import { fetchFollowingPosts, fetchPosts, togglePostLike } from "@/lib/posts-api"
-import { createComment, fetchComments } from "@/lib/comments-api"
-import { fetchNotifications } from "@/lib/notifications-api"
+import { togglePostLike } from "@/lib/posts-api"
 import { useOptionalPermissions } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
@@ -49,8 +50,6 @@ export type FeedShellProps = {
   onOpenAuthor?: (handle: string) => void
 }
 
-const PAGE_SIZE = 10
-
 const tabTriggerClass =
   "relative inline-flex h-auto flex-none items-center justify-center rounded-none border-0 border-b-2 border-b-transparent border-t-0 border-x-0 px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-active:border-0 data-active:border-b-2 data-active:border-b-primary data-active:border-t-0 data-active:border-x-0 data-active:text-primary data-active:font-semibold bg-transparent data-active:bg-transparent shadow-none after:hidden -mb-px"
 
@@ -70,7 +69,6 @@ function FeedShellContent({
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const permissions = useOptionalPermissions()
   const user = permissions?.user
-  const queryClient = useQueryClient()
 
   // Infinite query for community feed posts when posts are not controlled
   const isControlled = controlledPosts !== undefined
@@ -80,15 +78,7 @@ function FeedShellContent({
     hasNextPage,
     isFetchingNextPage,
     isLoading,
-  } = useInfiniteQuery({
-    queryKey: ["community-posts"],
-    queryFn: ({ pageParam = 1 }) =>
-      fetchPosts({ page: pageParam, limit: PAGE_SIZE }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage) =>
-      lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined,
-    enabled: !isControlled,
-  })
+  } = useCommunityPosts({ enabled: !isControlled, userId: user?.id ?? null })
 
   // Flatten posts across pages
   const activePosts: FeedPost[] = useMemo(() => {
@@ -119,19 +109,11 @@ function FeedShellContent({
   }, [data, isControlled])
 
   // Comments for the currently open post dialog.
-  const activeCommentsQuery = useQuery({
-    queryKey: ["post-comments", activePostId],
-    queryFn: () => fetchComments(activePostId as string),
-    enabled: activePostId !== null,
-  })
+  const activeCommentsQuery = usePostComments(activePostId)
 
-  const addCommentMutation = useMutation({
-    mutationFn: ({ postId, text }: { postId: string; text: string }) =>
-      createComment(postId, text),
+  const addCommentMutation = useCreateComment({
     onSuccess: () => {
       toast.success(t("feed.commentPosted"))
-      void queryClient.invalidateQueries({ queryKey: ["post-comments", activePostId] })
-      void queryClient.invalidateQueries({ queryKey: ["community-posts"] })
     },
     onError: (err: unknown) => {
       if (
@@ -146,18 +128,10 @@ function FeedShellContent({
   })
 
   // Notifications are personal: only fetch when signed in.
-  const notificationsQuery = useQuery({
-    queryKey: ["notifications"],
-    queryFn: fetchNotifications,
-    enabled: !!user,
-  })
+  const notificationsQuery = useNotifications(user?.id ?? null)
 
   // "Latest news" is posts from accounts the signed-in user follows.
-  const followingPostsQuery = useQuery({
-    queryKey: ["following-posts"],
-    queryFn: () => fetchFollowingPosts({ page: 1, limit: 20 }),
-    enabled: !!user,
-  })
+  const followingPostsQuery = useFollowingPosts(user?.id ?? null)
 
   const followingPosts: FeedPost[] = useMemo(
     () => (followingPostsQuery.data?.items ?? []).map(toFeedPost),

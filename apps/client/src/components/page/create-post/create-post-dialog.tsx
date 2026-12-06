@@ -18,6 +18,7 @@ import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { createPost } from "@/lib/posts-api"
 import { cn } from "@/lib/utils"
+import { feedKeys } from "@/features/feed"
 import {
   BODY_MAX_LENGTH,
   createPostFormSchema,
@@ -205,7 +206,7 @@ export function CreatePostDialog({
         locationUrl: parsed.data.locationUrl || null,
       })
 
-      await queryClient.invalidateQueries({ queryKey: ["community-posts"] })
+      await queryClient.invalidateQueries({ queryKey: feedKeys.communityPostsAll })
       toast.success(t("createPost.published"), { description: t("createPost.publishedBody") })
       onOpenChange(false)
     } catch (err: unknown) {

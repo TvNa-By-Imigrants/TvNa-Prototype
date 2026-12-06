@@ -1,0 +1,348 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+import { FeedShell } from '@/components/page/feed/feed-shell'
+import type { FeedPost } from '@/data'
+import { LanguageProvider } from '@/i18n'
+import { appEn } from '@/i18n/app-en'
+import { ApiRequestError } from '@/lib/api'
+import { openAuthDialog } from '@/lib/auth-dialog'
+import { createComment, fetchComments } from '@/lib/comments-api'
+import { fetchNotifications } from '@/lib/notifications-api'
+import { fetchFollowingPosts, fetchPosts } from '@/lib/posts-api'
+
+/**
+ * T2 Task 0 — characterization tests.
+ *
+ * These tests capture how the feed data layer behaves *before* the T2
+ * extraction into `features/feed/`. They must pass against the current
+ * implementation unchanged, and pin the behavior the refactor must preserve.
+ */
+
+const permissionsState = vi.hoisted(() => ({ user: null as { id: string } | null }))
+
+vi.mock('@/lib/permissions', () => ({
+  useOptionalPermissions: () =>
+    permissionsState.user ? { user: permissionsState.user } : null,
+}))
+
+vi.mock('@/lib/posts-api', () => ({
+  fetchPosts: vi.fn(),
+  fetchFollowingPosts: vi.fn(),
+  togglePostLike: vi.fn(),
+}))
+
+vi.mock('@/lib/comments-api', () => ({
+  fetchComments: vi.fn(),
+  createComment: vi.fn(),
+}))
+
+vi.mock('@/lib/notifications-api', () => ({
+  fetchNotifications: vi.fn(),
+}))
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}))
+
+vi.mock('@/lib/auth-dialog', () => ({
+  openAuthDialog: vi.fn(),
+}))
+
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => vi.fn(),
+  Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
+}))
+
+import { toast } from 'sonner'
+
+const mockedFetchPosts = vi.mocked(fetchPosts)
+const mockedFetchFollowingPosts = vi.mocked(fetchFollowingPosts)
+const mockedFetchComments = vi.mocked(fetchComments)
+const mockedCreateComment = vi.mocked(createComment)
+const mockedFetchNotifications = vi.mocked(fetchNotifications)
+const mockedToastSuccess = vi.mocked(toast.success)
+const mockedToastError = vi.mocked(toast.error)
+const mockedOpenAuthDialog = vi.mocked(openAuthDialog)
+
+const postA = {
+  id: 'post-a',
+  userId: 'user-a',
+  title: 'Post A title',
+  description: 'Morning walk along the river',
+  image: '',
+  photos: [],
+  location: null,
+  locationUrl: null,
+  tags: [],
+  stats: { likes: 1, comments: 0, views: 2, shares: 0 },
+  author: {
+    id: 'user-a',
+    name: 'Dara',
+    handle: '@dara',
+    avatar: 'https://example.com/dara.webp',
+    verified: true,
+  },
+  liked: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+const postB = {
+  ...postA,
+  id: 'post-b',
+  userId: 'user-b',
+  title: 'Post B title',
+  description: 'Evening hotpot in Toul Kork',
+  stats: { likes: 3, comments: 1, views: 5, shares: 0 },
+}
+
+function pageOf(posts: typeof postA[], overrides: Partial<{ page: number; totalPages: number }> = {}) {
+  return {
+    items: posts,
+    posts,
+    total: posts.length,
+    page: overrides.page ?? 1,
+    limit: 10,
+    totalPages: overrides.totalPages ?? 1,
+  }
+}
+
+const commentFixture = {
+  id: 'comment-1',
+  postId: 'post-a',
+  text: 'First comment text',
+  author: { id: 'user-b', name: 'Sophea', avatar: null },
+  createdAt: '2026-01-01T01:00:00.000Z',
+}
+
+const notificationFixture = {
+  id: 'notif-1',
+  kind: 'like' as const,
+  actor: {
+    id: 'user-b',
+    name: 'Sophea',
+    handle: '@sophea',
+    avatar: 'https://example.com/sophea.webp',
+  },
+  postId: 'post-a',
+  excerpt: null,
+  read: false,
+  createdAt: '2026-01-01T01:00:00.000Z',
+}
+
+const followingPost = {
+  ...postA,
+  id: 'following-post-1',
+  title: 'Following Post',
+  description: 'News from a followed account',
+}
+
+const controlledPost: FeedPost = {
+  id: 'controlled-1',
+  title: 'Controlled post title',
+  description: 'Rendered from props, no API call',
+  image: '',
+  stats: { likes: 0, comments: 0, views: 0 },
+  author: { id: 'user-a', name: 'Dara', handle: '@dara', verified: true },
+  liked: false,
+}
+
+function renderFeed(props?: { posts?: FeedPost[] }) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  })
+
+  const utils = render(
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider>
+        <FeedShell posts={props?.posts} />
+      </LanguageProvider>
+    </QueryClientProvider>,
+  )
+  return { queryClient, ...utils }
+}
+
+beforeEach(() => {
+  localStorage.setItem('tvna-language', 'en')
+  vi.clearAllMocks()
+  permissionsState.user = null
+  mockedFetchPosts.mockResolvedValue(pageOf([postA]))
+  mockedFetchComments.mockResolvedValue([commentFixture])
+  mockedCreateComment.mockResolvedValue(commentFixture)
+  mockedFetchNotifications.mockResolvedValue([])
+  mockedFetchFollowingPosts.mockResolvedValue(pageOf([]))
+})
+
+beforeAll(() => {
+  // jsdom does not implement scrollIntoView, used by the comments dialog.
+  Element.prototype.scrollIntoView = vi.fn()
+})
+
+describe('Feed characterization (T2 Task 0)', () => {
+  it('stops fetching when the last page is reached and does not render the scroll sentinel', async () => {
+    mockedFetchPosts.mockResolvedValueOnce(pageOf([postA], { totalPages: 1 }))
+
+    renderFeed()
+
+    expect(await screen.findByText('Post A title')).toBeTruthy()
+    expect(mockedFetchPosts).toHaveBeenCalledTimes(1)
+    expect(mockedFetchPosts).toHaveBeenCalledWith({ page: 1, limit: 10 })
+    expect(screen.queryByTestId('feed-sentinel')).toBeNull()
+  })
+
+  it('controlled posts make no community post request', async () => {
+    renderFeed({ posts: [controlledPost] })
+
+    expect(await screen.findByText('Controlled post title')).toBeTruthy()
+    expect(mockedFetchPosts).not.toHaveBeenCalled()
+  })
+
+  it('opens a post and fetches its comments', async () => {
+    const user = userEvent.setup()
+
+    renderFeed()
+    await screen.findByText('Post A title')
+
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+
+    await waitFor(() => expect(mockedFetchComments).toHaveBeenCalledWith('post-a'))
+    expect(await screen.findByText('First comment text')).toBeTruthy()
+  })
+
+  it('submitting a comment shows feedback and invalidates the comments and community keys', async () => {
+    permissionsState.user = { id: 'user-1' }
+    const user = userEvent.setup()
+
+    const { queryClient } = renderFeed()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+
+    await screen.findByText('Post A title')
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+    await screen.findByText('First comment text')
+
+    await user.type(screen.getByLabelText(appEn.feed.commentPlaceholder), 'Nice!')
+    await user.click(screen.getByRole('button', { name: appEn.feed.submitComment }))
+
+    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalledWith('post-a', 'Nice!'))
+    await waitFor(() => expect(mockedToastSuccess).toHaveBeenCalledWith(appEn.feed.commentPosted))
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['post-comments', 'post-a'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['community-posts'] })
+  })
+
+  it('failed comment submission shows error feedback without invalidating', async () => {
+    permissionsState.user = { id: 'user-1' }
+    const user = userEvent.setup()
+    mockedCreateComment.mockRejectedValueOnce(new Error('Network Error'))
+
+    const { queryClient } = renderFeed()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+
+    await screen.findByText('Post A title')
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+    await screen.findByText('First comment text')
+
+    await user.type(screen.getByLabelText(appEn.feed.commentPlaceholder), 'Nice!')
+    await user.click(screen.getByRole('button', { name: appEn.feed.submitComment }))
+
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledWith(appEn.feed.likeFailed))
+    expect(invalidateSpy).not.toHaveBeenCalled()
+  })
+
+  it('401 comment submission opens the auth dialog', async () => {
+    permissionsState.user = { id: 'user-1' }
+    const user = userEvent.setup()
+    mockedCreateComment.mockRejectedValueOnce(
+      new ApiRequestError('Unauthorized', 'UNAUTHORIZED', 401),
+    )
+
+    renderFeed()
+
+    await screen.findByText('Post A title')
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+    await screen.findByText('First comment text')
+
+    await user.type(screen.getByLabelText(appEn.feed.commentPlaceholder), 'Nice!')
+    await user.click(screen.getByRole('button', { name: appEn.feed.submitComment }))
+
+    await waitFor(() => expect(mockedOpenAuthDialog).toHaveBeenCalledWith('login'))
+  })
+
+  it('signed-in feed fetches notifications and following posts and renders them', async () => {
+    permissionsState.user = { id: 'user-1' }
+    mockedFetchNotifications.mockResolvedValue([notificationFixture])
+    mockedFetchFollowingPosts.mockResolvedValue(pageOf([followingPost]))
+
+    renderFeed()
+
+    await waitFor(() => expect(mockedFetchNotifications).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(mockedFetchFollowingPosts).toHaveBeenCalledWith({ page: 1, limit: 20 }),
+    )
+
+    expect(await screen.findByText('Sophea liked your post.')).toBeTruthy()
+    expect(await screen.findByText('Shared: Following Post')).toBeTruthy()
+  })
+
+  it('signed-out feed makes no personal requests', async () => {
+    renderFeed()
+
+    expect(await screen.findByText('Post A title')).toBeTruthy()
+    expect(mockedFetchNotifications).not.toHaveBeenCalled()
+    expect(mockedFetchFollowingPosts).not.toHaveBeenCalled()
+  })
+
+  it('D13 characterization: records which comments key is invalidated when the active post changes mid-flight', async () => {
+    permissionsState.user = { id: 'user-1' }
+    const user = userEvent.setup()
+    mockedFetchPosts.mockResolvedValue(pageOf([postA, postB], { totalPages: 1 }))
+
+    const { queryClient } = renderFeed()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+
+    let resolveComment!: (value: typeof commentFixture) => void
+    mockedCreateComment.mockImplementation(
+      () => new Promise((resolve) => { resolveComment = resolve }),
+    )
+
+    await screen.findByText('Post A title')
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+    await screen.findByText('First comment text')
+
+    await user.type(screen.getByLabelText(appEn.feed.commentPlaceholder), 'Nice!')
+    await user.click(screen.getByRole('button', { name: appEn.feed.submitComment }))
+    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalledWith('post-a', 'Nice!'))
+
+    // Switch the active post while the comment request is still in flight.
+    // The open dialog hides background content from the a11y tree, so query
+    // with hidden: true.
+    await user.click(
+      screen.getByRole('button', {
+        name: `${appEn.feed.postDetails}: Post B title`,
+        hidden: true,
+      }),
+    )
+    await waitFor(() => expect(mockedFetchComments).toHaveBeenCalledWith('post-b'))
+
+    await act(async () => {
+      resolveComment(commentFixture)
+    })
+    await waitFor(() => expect(mockedToastSuccess).toHaveBeenCalledWith(appEn.feed.commentPosted))
+
+    const commentKeys = invalidateSpy.mock.calls
+      .map((call) => call[0]?.queryKey)
+      .filter((key) => Array.isArray(key) && key[0] === 'post-comments')
+
+    // After extraction, the mutation invalidates the submitted post's key
+    // (post-a), not the active post at completion time (post-b).
+    expect(commentKeys).toEqual([['post-comments', 'post-a']])
+  })
+})
