@@ -4,12 +4,17 @@ import {
   QueryClient,
   QueryClientContext,
   QueryClientProvider,
-  useQuery,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { toFeedPost, type FeedPost } from "@/data"
-import { useCommunityPosts, useCreateComment, usePostComments } from "@/features/feed"
+import {
+  useCommunityPosts,
+  useCreateComment,
+  useFollowingPosts,
+  useNotifications,
+  usePostComments,
+} from "@/features/feed"
 import {
   Tabs,
   TabsContent,
@@ -21,8 +26,7 @@ import { useLanguage } from "@/i18n"
 import { normalizeHandle } from "@/types/profile"
 import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
-import { fetchFollowingPosts, togglePostLike } from "@/lib/posts-api"
-import { fetchNotifications } from "@/lib/notifications-api"
+import { togglePostLike } from "@/lib/posts-api"
 import { useOptionalPermissions } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
@@ -124,18 +128,10 @@ function FeedShellContent({
   })
 
   // Notifications are personal: only fetch when signed in.
-  const notificationsQuery = useQuery({
-    queryKey: ["notifications"],
-    queryFn: fetchNotifications,
-    enabled: !!user,
-  })
+  const notificationsQuery = useNotifications(user?.id ?? null)
 
   // "Latest news" is posts from accounts the signed-in user follows.
-  const followingPostsQuery = useQuery({
-    queryKey: ["following-posts"],
-    queryFn: () => fetchFollowingPosts({ page: 1, limit: 20 }),
-    enabled: !!user,
-  })
+  const followingPostsQuery = useFollowingPosts(user?.id ?? null)
 
   const followingPosts: FeedPost[] = useMemo(
     () => (followingPostsQuery.data?.items ?? []).map(toFeedPost),
