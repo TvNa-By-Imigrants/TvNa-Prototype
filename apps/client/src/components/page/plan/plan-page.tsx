@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   DndContext,
   KeyboardSensor,
@@ -44,12 +43,11 @@ import { useLanguage } from "@/i18n"
 import { usePlan, type PlanStopItem } from "@/lib/plan-context"
 import { ApiRequestError } from "@/lib/api"
 import {
-  createPlan,
-  deletePlan,
-  fetchPlanById,
-  fetchPlans,
-  updatePlan,
-} from "@/lib/plans-api"
+  useDeletePlan,
+  useOpenPlan,
+  usePlans,
+  useSavePlan,
+} from "@/features/plans"
 import { usePermissions } from "@/lib/permissions"
 import type { Plan, PlanInput } from "@repo/contracts"
 import {
@@ -304,32 +302,24 @@ export function PlanPage() {
   const navigate = useNavigate()
   const { stops, reorderStops, replaceStops } = usePlan()
   const { user, isLoading: isAuthLoading } = usePermissions()
-  const queryClient = useQueryClient()
   const [title, setTitle] = useState("")
   const [savedPlanId, setSavedPlanId] = useState("")
   const [selectedPlanId, setSelectedPlanId] = useState("")
   const [saveError, setSaveError] = useState("")
   const [saveSuccess, setSaveSuccess] = useState(false)
 
-  const plansQuery = useQuery({
-    queryKey: ["plans"],
-    queryFn: fetchPlans,
-    enabled: Boolean(user) && !isAuthLoading,
-  })
+  const plansQuery = usePlans(Boolean(user) && !isAuthLoading)
 
-  const saveMutation = useMutation({
-    mutationFn: ({ id, input }: { id: string | null; input: PlanInput }) =>
-      id ? updatePlan(id, input) : createPlan(input),
-    onSuccess: async (plan) => {
+  const saveMutation = useSavePlan({
+    onSuccess: (plan) => {
       setSavedPlanId(plan.id)
       setSelectedPlanId(plan.id)
       setTitle(plan.title)
       replaceStops(stopsFromPlan(plan))
       setSaveError("")
       setSaveSuccess(true)
-      await queryClient.invalidateQueries({ queryKey: ["plans"] })
     },
-    onError: (error: unknown) => {
+    onError: (error) => {
       const fieldErrors =
         error instanceof ApiRequestError
           ? error.errors?.map((issue) => issue.message)
@@ -345,8 +335,7 @@ export function PlanPage() {
     },
   })
 
-  const openMutation = useMutation({
-    mutationFn: fetchPlanById,
+  const openMutation = useOpenPlan({
     onSuccess: (plan) => {
       setSavedPlanId(plan.id)
       setSelectedPlanId(plan.id)
@@ -355,7 +344,7 @@ export function PlanPage() {
       setSaveError("")
       setSaveSuccess(false)
     },
-    onError: (error: unknown) => {
+    onError: (error) => {
       setSaveError(
         error instanceof Error ? error.message : t("planPage.loadError"),
       )
@@ -363,9 +352,8 @@ export function PlanPage() {
     },
   })
 
-  const deleteMutation = useMutation({
-    mutationFn: deletePlan,
-    onSuccess: async (_result, deletedId) => {
+  const deleteMutation = useDeletePlan({
+    onSuccess: (deletedId) => {
       if (savedPlanId === deletedId) {
         setSavedPlanId("")
         setTitle("")
@@ -374,9 +362,8 @@ export function PlanPage() {
       setSelectedPlanId("")
       setSaveError("")
       setSaveSuccess(false)
-      await queryClient.invalidateQueries({ queryKey: ["plans"] })
     },
-    onError: (error: unknown) => {
+    onError: (error) => {
       setSaveError(
         error instanceof Error ? error.message : t("planPage.deleteError"),
       )

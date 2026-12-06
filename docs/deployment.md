@@ -29,10 +29,10 @@ docker compose exec server sh -c "cd /app && npm run seed:admin -w @repo/server"
 - API health: http://localhost:3001/api/health
 - Postgres: localhost:5432
 
-For production, layer the override:
+For production, use the standalone production Compose file:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 
 ## Environment
