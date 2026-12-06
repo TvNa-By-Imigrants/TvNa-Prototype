@@ -8,14 +8,17 @@
  * their keys include the signed-in user id.
  */
 
-/** Cache-only sentinel for anonymous community-feed viewers. Never an API id. */
-const GUEST = "e6280a0b-069a-4d0a-b25f-473507ed182d"
+/**
+ * Cache-only sentinel for anonymous community-feed viewers. Never an API id;
+ * never send it to an API or treat it as an authenticated user.
+ */
+export const GUEST_FEED_VIEWER_ID = "e6280a0b-069a-4d0a-b25f-473507ed182d"
 
 export const feedKeys = {
   /** Base prefix for invalidating every viewer-scoped community feed query. */
   communityPostsAll: ["community-posts"] as const,
   communityPosts: (userId: string | null) =>
-    ["community-posts", userId ?? GUEST] as const,
+    ["community-posts", userId ?? GUEST_FEED_VIEWER_ID] as const,
   postComments: (postId: string | null) => ["post-comments", postId] as const,
   notifications: (userId: string | null) => ["notifications", userId] as const,
   followingPosts: (userId: string | null) =>

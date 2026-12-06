@@ -15,10 +15,11 @@ export type CreateCommentVariables = {
 }
 
 /**
- * Adds a comment to a post. On success it invalidates the *submitted* post's
- * comments key and the community prefix (comment counts derive from posts),
- * then invokes the caller's success callback. The invalidations keep the
- * existing fire-and-forget timing.
+ * Adds a comment to a post. On success it invokes the caller's success
+ * callback first, then fire-and-forget invalidates the *submitted* post's
+ * comments key and the community prefix (comment counts derive from posts).
+ * The invalidations are not awaited, preserving the existing success-feedback
+ * timing.
  */
 export function useCreateComment(callbacks: UseCreateCommentCallbacks = {}) {
   const queryClient = useQueryClient()
