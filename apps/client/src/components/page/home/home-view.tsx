@@ -8,9 +8,9 @@ import { FeedCard, PlaceCard } from "@/components/cards"
 import { PlaceDetailPage } from "@/components/page/place-detail"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toFeedPost } from "@/data"
+import { usePartneredPlaces } from "@/features/places"
 import { useLanguage } from "@/i18n"
 import { usePlan } from "@/lib/plan-context"
-import { fetchPlaces } from "@/lib/places-api"
 import { fetchPosts } from "@/lib/posts-api"
 import type { Place } from "@repo/contracts"
 
@@ -33,10 +33,7 @@ export function HomeView() {
     navigate({ to: "/map", search: { place: place.id } })
   }
 
-  const { data: placesData, isLoading: isPlacesLoading } = useQuery({
-    queryKey: ["places", { is_partnered: true, limit: 4 }],
-    queryFn: () => fetchPlaces({ is_partnered: true, limit: 4 }),
-  })
+  const { data: placesData, isLoading: isPlacesLoading } = usePartneredPlaces(4)
 
   const { data: postsData, isLoading: isPostsLoading } = useQuery({
     queryKey: ["home-feed"],
