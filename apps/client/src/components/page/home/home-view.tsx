@@ -29,6 +29,9 @@ export function HomeView() {
   const { addStop } = usePlan()
   const permissions = useOptionalPermissions()
   const user = permissions?.user
+  // When a provider is mounted but still resolving the session, hold the feed
+  // so we don't fetch for the guest key and then refetch once signed in.
+  const isSessionLoading = permissions?.isLoading ?? false
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
 
   const viewOnMap = (place: Place) => {
@@ -39,6 +42,7 @@ export function HomeView() {
 
   const { data: postsData, isLoading: isPostsLoading } = useHomeFeed(
     user?.id ?? null,
+    { enabled: permissions === null || !permissions.isLoading },
   )
 
   // Only show the first 4 feed posts on Home
@@ -74,7 +78,7 @@ export function HomeView() {
           onViewAll={() => navigate({ to: "/feed" })}
         />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {isPostsLoading
+          {isSessionLoading || isPostsLoading
             ? Array.from({ length: 4 }).map((_, index) => (
                 <div
                   key={`feed-skeleton-${index}`}

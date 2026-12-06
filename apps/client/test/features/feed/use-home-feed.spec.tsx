@@ -48,6 +48,18 @@ describe("useHomeFeed", () => {
     expect(queryClient.getQueryData(feedKeys.homeFeed(null))).toBeDefined()
   })
 
+  it("stays disabled and makes no request while enabled is false", () => {
+    mockedFetchPosts.mockResolvedValue(page())
+    const { wrapper } = setup()
+    const { result } = renderHook(
+      () => useHomeFeed("user-1", { enabled: false }),
+      { wrapper },
+    )
+
+    expect(result.current.fetchStatus).toBe("idle")
+    expect(mockedFetchPosts).not.toHaveBeenCalled()
+  })
+
   it("stores each viewer's feed under its own cache entry", async () => {
     mockedFetchPosts.mockResolvedValue(page())
     const { queryClient, wrapper } = setup()
