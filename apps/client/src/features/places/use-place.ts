@@ -10,7 +10,14 @@ import { placeKeys } from "./keys"
 export function usePlace(placeId: string | undefined) {
   return useQuery({
     queryKey: placeKeys.detail(placeId),
-    queryFn: () => fetchPlaceById(placeId as string),
+    queryFn: () => {
+      // Guard narrows `string | undefined` to `string`; unreachable in practice
+      // because the query is disabled when the id is absent.
+      if (!placeId) {
+        throw new Error("usePlace query ran without a place id")
+      }
+      return fetchPlaceById(placeId)
+    },
     enabled: Boolean(placeId),
   })
 }

@@ -9,8 +9,9 @@
  */
 
 /**
- * Cache-only sentinel for anonymous community-feed viewers. Never an API id;
- * never send it to an API or treat it as an authenticated user.
+ * Cache-only sentinel for anonymous feed viewers (community posts and the
+ * home feed). Never an API id; never send it to an API or treat it as an
+ * authenticated user.
  */
 export const GUEST_FEED_VIEWER_ID = "e6280a0b-069a-4d0a-b25f-473507ed182d"
 

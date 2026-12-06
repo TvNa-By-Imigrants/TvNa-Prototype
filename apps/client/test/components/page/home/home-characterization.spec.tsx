@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { PaginatedPlaces, PaginatedPosts, Place, Post } from "@repo/contracts"
@@ -12,18 +12,29 @@ import { apiRequest } from "@/lib/api"
 import { fetchPlaces } from "@/lib/places-api"
 import { fetchPosts } from "@/lib/posts-api"
 
+type MockSessionUser = {
+  id: string
+  name: string
+  email: string
+  role: string
+  permissions: string[]
+}
+
 const sessionState = vi.hoisted(() => ({
-  me: null as {
-    id: string
-    name: string
-    email: string
-    role: string
-    permissions: string[]
-  } | null,
+  me: null as MockSessionUser | null,
+  holdSession: false,
+  releaseSession: null as ((user: MockSessionUser | null) => void) | null,
 }))
 
 vi.mock("@/lib/api", () => ({
-  apiRequest: vi.fn(async () => ({ user: sessionState.me })),
+  apiRequest: vi.fn(() => {
+    if (sessionState.holdSession) {
+      return new Promise<{ user: MockSessionUser | null }>((resolve) => {
+        sessionState.releaseSession = (user) => resolve({ user })
+      })
+    }
+    return Promise.resolve({ user: sessionState.me })
+  }),
   AUTH_UNAUTHORIZED_EVENT: "auth:unauthorized",
 }))
 
@@ -135,6 +146,8 @@ describe("HomeView characterization (T3 Task 0)", () => {
   beforeEach(() => {
     localStorage.setItem("tvna-language", "en")
     sessionState.me = null
+    sessionState.holdSession = false
+    sessionState.releaseSession = null
     mockedApiRequest.mockClear()
     mockedFetchPlaces.mockReset().mockResolvedValue(placesPage([]))
     mockedFetchPosts.mockReset().mockResolvedValue(postsPage([]))
@@ -207,5 +220,29 @@ describe("HomeView characterization (T3 Task 0)", () => {
     expect(await screen.findByText("Post 2")).toBeTruthy()
     expect(screen.queryByText("Post 1")).toBeNull()
     expect(mockedFetchPosts.mock.calls.length).toBeGreaterThan(callsBeforeSwitch)
+  })
+
+  it("holds the feed while the session resolves and never fetches as guest", async () => {
+    sessionState.me = {
+      id: "user-1",
+      name: "User One",
+      email: "one@example.com",
+      role: "user",
+      permissions: [],
+    }
+    sessionState.holdSession = true
+
+    renderHome()
+
+    // Session still pending: no home-feed request fires at all.
+    expect(mockedFetchPosts).not.toHaveBeenCalled()
+
+    await act(async () => {
+      sessionState.releaseSession?.(sessionState.me)
+    })
+
+    expect(await screen.findByText("user-1")).toBeTruthy()
+    await waitFor(() => expect(mockedFetchPosts).toHaveBeenCalledTimes(1))
+    expect(mockedFetchPosts).toHaveBeenCalledWith({ page: 1, limit: 4 })
   })
 })
