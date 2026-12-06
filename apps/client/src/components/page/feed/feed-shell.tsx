@@ -4,14 +4,12 @@ import {
   QueryClient,
   QueryClientContext,
   QueryClientProvider,
-  useMutation,
   useQuery,
-  useQueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { toFeedPost, type FeedPost } from "@/data"
-import { useCommunityPosts } from "@/features/feed"
+import { useCommunityPosts, useCreateComment, usePostComments } from "@/features/feed"
 import {
   Tabs,
   TabsContent,
@@ -24,7 +22,6 @@ import { normalizeHandle } from "@/types/profile"
 import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { fetchFollowingPosts, togglePostLike } from "@/lib/posts-api"
-import { createComment, fetchComments } from "@/lib/comments-api"
 import { fetchNotifications } from "@/lib/notifications-api"
 import { useOptionalPermissions } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
@@ -68,7 +65,6 @@ function FeedShellContent({
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const permissions = useOptionalPermissions()
   const user = permissions?.user
-  const queryClient = useQueryClient()
 
   // Infinite query for community feed posts when posts are not controlled
   const isControlled = controlledPosts !== undefined
@@ -109,19 +105,11 @@ function FeedShellContent({
   }, [data, isControlled])
 
   // Comments for the currently open post dialog.
-  const activeCommentsQuery = useQuery({
-    queryKey: ["post-comments", activePostId],
-    queryFn: () => fetchComments(activePostId as string),
-    enabled: activePostId !== null,
-  })
+  const activeCommentsQuery = usePostComments(activePostId)
 
-  const addCommentMutation = useMutation({
-    mutationFn: ({ postId, text }: { postId: string; text: string }) =>
-      createComment(postId, text),
+  const addCommentMutation = useCreateComment({
     onSuccess: () => {
       toast.success(t("feed.commentPosted"))
-      void queryClient.invalidateQueries({ queryKey: ["post-comments", activePostId] })
-      void queryClient.invalidateQueries({ queryKey: ["community-posts"] })
     },
     onError: (err: unknown) => {
       if (

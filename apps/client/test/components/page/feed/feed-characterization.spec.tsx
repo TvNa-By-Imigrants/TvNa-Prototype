@@ -341,8 +341,8 @@ describe('Feed characterization (T2 Task 0)', () => {
       .map((call) => call[0]?.queryKey)
       .filter((key) => Array.isArray(key) && key[0] === 'post-comments')
 
-    // Characterization outcome: the current implementation invalidates the
-    // comments key using the component's active post at completion time.
-    expect(commentKeys).toEqual([['post-comments', 'post-b']])
+    // After extraction, the mutation invalidates the submitted post's key
+    // (post-a), not the active post at completion time (post-b).
+    expect(commentKeys).toEqual([['post-comments', 'post-a']])
   })
 })
