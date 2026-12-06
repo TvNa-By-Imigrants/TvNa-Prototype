@@ -2,10 +2,10 @@
  * Query keys for the feed feature. Always reference these instead of writing
  * raw arrays so cache invalidation can't drift out of sync.
  *
- * Community posts are scoped by viewer because the response includes a
- * viewer-specific `liked` flag; anonymous visitors share the fixed guest
- * sentinel below. Notifications and following posts are personal data, so
- * their keys include the signed-in user id.
+ * Community posts and the home feed are scoped by viewer because the response
+ * includes a viewer-specific `liked` flag; anonymous visitors share the fixed
+ * guest sentinel below. Notifications and following posts are personal data,
+ * so their keys include the signed-in user id.
  */
 
 /**
@@ -19,6 +19,9 @@ export const feedKeys = {
   communityPostsAll: ["community-posts"] as const,
   communityPosts: (userId: string | null) =>
     ["community-posts", userId ?? GUEST_FEED_VIEWER_ID] as const,
+  /** Home "fresh picks" feed, viewer-scoped for the same liked-flag reason. */
+  homeFeed: (userId: string | null) =>
+    ["home-feed", userId ?? GUEST_FEED_VIEWER_ID] as const,
   postComments: (postId: string | null) => ["post-comments", postId] as const,
   notifications: (userId: string | null) => ["notifications", userId] as const,
   followingPosts: (userId: string | null) =>

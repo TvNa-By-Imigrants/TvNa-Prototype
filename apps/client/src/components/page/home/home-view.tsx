@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { useQuery } from "@tanstack/react-query"
 import { FlameIcon, SparklesIcon } from "lucide-react"
 
 import { PlaceCardSkeleton } from "@/components/atom/common"
@@ -8,10 +7,11 @@ import { FeedCard, PlaceCard } from "@/components/cards"
 import { PlaceDetailPage } from "@/components/page/place-detail"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toFeedPost } from "@/data"
+import { useHomeFeed } from "@/features/feed"
 import { usePartneredPlaces } from "@/features/places"
 import { useLanguage } from "@/i18n"
+import { useOptionalPermissions } from "@/lib/permissions"
 import { usePlan } from "@/lib/plan-context"
-import { fetchPosts } from "@/lib/posts-api"
 import type { Place } from "@repo/contracts"
 
 import { HeroBanner } from "./hero-banner"
@@ -27,6 +27,8 @@ export function HomeView() {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const { addStop } = usePlan()
+  const permissions = useOptionalPermissions()
+  const user = permissions?.user
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
 
   const viewOnMap = (place: Place) => {
@@ -35,10 +37,9 @@ export function HomeView() {
 
   const { data: placesData, isLoading: isPlacesLoading } = usePartneredPlaces(4)
 
-  const { data: postsData, isLoading: isPostsLoading } = useQuery({
-    queryKey: ["home-feed"],
-    queryFn: () => fetchPosts({ page: 1, limit: 4 }),
-  })
+  const { data: postsData, isLoading: isPostsLoading } = useHomeFeed(
+    user?.id ?? null,
+  )
 
   // Only show the first 4 feed posts on Home
   const homeFeedPosts = (postsData?.items ?? []).map(toFeedPost).slice(0, 4)

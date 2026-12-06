@@ -177,7 +177,7 @@ describe("HomeView characterization (T3 Task 0)", () => {
     expect(screen.queryByText("Post 6")).toBeNull()
   })
 
-  it("keeps the existing home-feed response on an in-place session switch", async () => {
+  it("refetches the home feed for the new viewer on an in-place session switch", async () => {
     sessionState.me = {
       id: "user-1",
       name: "User One",
@@ -189,11 +189,9 @@ describe("HomeView characterization (T3 Task 0)", () => {
     const user = userEvent.setup()
     renderHome()
 
-    await waitFor(() => expect(mockedFetchPosts).toHaveBeenCalledTimes(1))
     expect(await screen.findByText("Post 1")).toBeTruthy()
     expect(await screen.findByText("user-1")).toBeTruthy()
-    const likeButton = screen.getByRole("button", { name: /unlike/i })
-    expect(likeButton.getAttribute("aria-pressed")).toBe("true")
+    const callsBeforeSwitch = mockedFetchPosts.mock.calls.length
 
     sessionState.me = {
       id: "user-2",
@@ -202,11 +200,12 @@ describe("HomeView characterization (T3 Task 0)", () => {
       role: "user",
       permissions: [],
     }
+    mockedFetchPosts.mockResolvedValue(postsPage([makePost(2, false)]))
     await user.click(screen.getByRole("button", { name: "Refresh session" }))
 
     expect(await screen.findByText("user-2")).toBeTruthy()
-    await waitFor(() => expect(mockedApiRequest).toHaveBeenCalledTimes(2))
-    expect(mockedFetchPosts).toHaveBeenCalledTimes(1)
-    expect(likeButton.getAttribute("aria-pressed")).toBe("true")
+    expect(await screen.findByText("Post 2")).toBeTruthy()
+    expect(screen.queryByText("Post 1")).toBeNull()
+    expect(mockedFetchPosts.mock.calls.length).toBeGreaterThan(callsBeforeSwitch)
   })
 })
