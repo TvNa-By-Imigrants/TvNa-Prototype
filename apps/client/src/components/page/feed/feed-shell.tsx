@@ -4,7 +4,6 @@ import {
   QueryClient,
   QueryClientContext,
   QueryClientProvider,
-  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -12,6 +11,7 @@ import {
 import { toast } from "sonner"
 
 import { toFeedPost, type FeedPost } from "@/data"
+import { useCommunityPosts } from "@/features/feed"
 import {
   Tabs,
   TabsContent,
@@ -23,7 +23,7 @@ import { useLanguage } from "@/i18n"
 import { normalizeHandle } from "@/types/profile"
 import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
-import { fetchFollowingPosts, fetchPosts, togglePostLike } from "@/lib/posts-api"
+import { fetchFollowingPosts, togglePostLike } from "@/lib/posts-api"
 import { createComment, fetchComments } from "@/lib/comments-api"
 import { fetchNotifications } from "@/lib/notifications-api"
 import { useOptionalPermissions } from "@/lib/permissions"
@@ -48,8 +48,6 @@ export type FeedShellProps = {
   onShare?: (post: FeedPost) => void
   onOpenAuthor?: (handle: string) => void
 }
-
-const PAGE_SIZE = 10
 
 const tabTriggerClass =
   "relative inline-flex h-auto flex-none items-center justify-center rounded-none border-0 border-b-2 border-b-transparent border-t-0 border-x-0 px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-active:border-0 data-active:border-b-2 data-active:border-b-primary data-active:border-t-0 data-active:border-x-0 data-active:text-primary data-active:font-semibold bg-transparent data-active:bg-transparent shadow-none after:hidden -mb-px"
@@ -80,15 +78,7 @@ function FeedShellContent({
     hasNextPage,
     isFetchingNextPage,
     isLoading,
-  } = useInfiniteQuery({
-    queryKey: ["community-posts"],
-    queryFn: ({ pageParam = 1 }) =>
-      fetchPosts({ page: pageParam, limit: PAGE_SIZE }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage) =>
-      lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined,
-    enabled: !isControlled,
-  })
+  } = useCommunityPosts({ enabled: !isControlled, userId: user?.id ?? null })
 
   // Flatten posts across pages
   const activePosts: FeedPost[] = useMemo(() => {
