@@ -35,7 +35,7 @@ const user = {
 
 const noop = () => {}
 
-function renderDialog(onPublished = vi.fn()) {
+function renderDialog(onPublished = vi.fn(), onOpenChange: (open: boolean) => void = noop) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -45,7 +45,7 @@ function renderDialog(onPublished = vi.fn()) {
       <LanguageProvider>
         <CreatePostDialog
           open
-          onOpenChange={noop}
+          onOpenChange={onOpenChange}
           user={user}
           onPublished={onPublished}
         />
@@ -53,6 +53,15 @@ function renderDialog(onPublished = vi.fn()) {
     </QueryClientProvider>,
   )
   return { onPublished }
+}
+
+/** A promise whose resolution the test controls, for ordering assertions. */
+function deferred<T = void>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
 }
 
 /** jsdom has no createObjectURL. */
@@ -230,6 +239,38 @@ describe('CreatePostDialog', () => {
       locationUrl: null,
     })
     expect(toastSuccess).toHaveBeenCalledTimes(1)
+  })
+
+  it('publishing awaits community invalidation before closing the dialog', async () => {
+    const userEvent_ = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const invalidation = deferred()
+    const invalidateSpy = vi
+      .spyOn(QueryClient.prototype, 'invalidateQueries')
+      .mockReturnValue(invalidation.promise)
+
+    try {
+      const { onPublished } = renderDialog(vi.fn(), onOpenChange)
+
+      await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Hello feed')
+      await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+      await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['community-posts'] })
+      // Dialog stays open and no success feedback until invalidation resolves.
+      expect(onOpenChange).not.toHaveBeenCalled()
+      expect(toastSuccess).not.toHaveBeenCalled()
+
+      await act(async () => {
+        invalidation.resolve()
+      })
+
+      await waitFor(() => expect(toastSuccess).toHaveBeenCalledTimes(1))
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    } finally {
+      invalidateSpy.mockRestore()
+    }
   })
 
   it('allows filling location name and custom URL and submits both', async () => {
