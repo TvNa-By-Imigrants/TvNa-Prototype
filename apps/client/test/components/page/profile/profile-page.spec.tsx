@@ -13,6 +13,7 @@ import { fetchPosts } from '@/lib/posts-api'
 import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
 import { fetchUserProfile } from '@/lib/users-api'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useLanguage } from '@/i18n'
 
 const navigate = vi.fn()
 const mockOpenAuthDialog = vi.fn()
@@ -114,20 +115,33 @@ const daraPosts = [
 ]
 
 function StoreProbe({ handle }: { handle: string }) {
-  const { getProfile } = useProfileContext()
+  const { getProfile, updateProfile } = useProfileContext()
+  const { toggleLanguage } = useLanguage()
   return (
-    <output data-testid="store-profile">
-      {JSON.stringify(getProfile(handle) ?? null)}
-    </output>
+    <>
+      <output data-testid="store-profile">
+        {JSON.stringify(getProfile(handle) ?? null)}
+      </output>
+      <button type="button" onClick={() => updateProfile(handle, { bio: 'Edited bio' })}>
+        edit-bio
+      </button>
+      <button type="button" onClick={toggleLanguage}>
+        toggle-language
+      </button>
+    </>
   )
 }
 
-function profileTree(handle: string, queryClient: QueryClient) {
+function profileTree(
+  handle: string,
+  queryClient: QueryClient,
+  showPage = true,
+) {
   return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
         <ProfileProvider>
-          <ProfilePage handle={handle} />
+          {showPage ? <ProfilePage handle={handle} /> : null}
           <StoreProbe handle={handle} />
         </ProfileProvider>
       </LanguageProvider>
@@ -135,14 +149,19 @@ function profileTree(handle: string, queryClient: QueryClient) {
   )
 }
 
-function renderProfile(handle: string) {
+function renderProfile(handle: string, options?: { staleTime?: number }) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false, staleTime: options?.staleTime ?? 0 },
+    },
   })
   const view = render(profileTree(handle, queryClient))
   return {
     ...view,
-    rerenderHandle: (next: string) => view.rerender(profileTree(next, queryClient)),
+    rerenderHandle: (next: string) =>
+      view.rerender(profileTree(next, queryClient)),
+    rerenderPage: (showPage: boolean) =>
+      view.rerender(profileTree(handle, queryClient, showPage)),
   }
 }
 
@@ -522,5 +541,68 @@ describe('ProfilePage profile-by-handle characterization', () => {
 
     await screen.findByText('Dara first post')
     expect(mockedFetchPosts).toHaveBeenCalledWith({ page: 1, limit: 100 })
+  })
+})
+
+describe('ProfilePage adapter regression (T4 review C1)', () => {
+  it('keeps an edited bio after toggling language', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    mockedFetchUserProfile.mockResolvedValue({
+      id: 'u1',
+      name: 'Dara',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: 'Old bio',
+      location: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    const user = userEvent.setup()
+    renderProfile('dara', { staleTime: 30_000 })
+
+    await waitFor(() => expect(storedProfile()?.bio).toBe('Old bio'))
+
+    // Same store write EditProfileDialog performs after a save.
+    await user.click(screen.getByRole('button', { name: 'edit-bio' }))
+    await waitFor(() => expect(storedProfile()?.bio).toBe('Edited bio'))
+
+    // The adapter must reformat `joined`, not reapply the stale cached bio.
+    await user.click(screen.getByRole('button', { name: 'toggle-language' }))
+    expect(storedProfile().bio).toBe('Edited bio')
+  })
+
+  it('keeps a new follower count after a follow and a remount', async () => {
+    session.user = { id: 'u2', name: 'Other' }
+    let serverFollowers = 10
+    mockedFetchUserProfile.mockImplementation(async () => ({
+      id: 'u3',
+      name: 'Sophea',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: null,
+      location: null,
+      followersCount: serverFollowers,
+      followingCount: 3,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }))
+    mockedToggleFollow.mockImplementation(async () => {
+      serverFollowers = 11
+      return { following: true, followersCount: 11, followingCount: 1 }
+    })
+
+    const user = userEvent.setup()
+    const view = renderProfile('sophea', { staleTime: 30_000 })
+
+    await user.click(await screen.findByRole('button', { name: appEn.profile.follow }))
+    await waitFor(() => expect(storedProfile()?.followers).toBe(11))
+
+    // Simulate leaving the profile and returning, keeping the provider tree
+    // and query cache alive so a stale entry would otherwise be reapplied.
+    view.rerenderPage(false)
+    view.rerenderPage(true)
+
+    await waitFor(() => expect(storedProfile()?.name).toBe('Sophea'))
+    expect(storedProfile().followers).toBe(11)
   })
 })

@@ -175,6 +175,12 @@ async function confirmSignOut(user: ReturnType<typeof userEvent.setup>) {
 describe('AppShell auth dialogs', () => {
   beforeEach(() => {
     localStorage.setItem('tvna-language', 'en')
+    session.user = {
+      id: 'u1',
+      name: 'Sok',
+      email: 'sok@b.test',
+      image: 'https://cdn.example.test/avatar.png',
+    }
     navigate.mockReset()
     refresh.mockReset().mockResolvedValue(undefined)
     mockedSignOut.mockReset().mockResolvedValue(undefined)
@@ -272,7 +278,6 @@ describe('AppShell auth dialogs', () => {
   })
 
   it('moves owner to the new user on an in-place account switch', async () => {
-    const previousUser = session.user
     const view = renderShell(false, ['u1', 'u2'])
 
     await waitFor(() => expect(entry('u1')?.owner).toBe(true))
@@ -284,7 +289,6 @@ describe('AppShell auth dialogs', () => {
     await waitFor(() => expect(entry('u2')?.owner).toBe(true))
     expect(entry('u2').name).toBe('Mey')
     expect(entry('u1').owner).toBe(false)
-    session.user = previousUser
   })
 
   it('redirects to the public landing page after signing out', async () => {

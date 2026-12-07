@@ -13,5 +13,8 @@ export function useUserProfile(handle: string) {
     queryKey: profileKeys.byHandle(handle),
     queryFn: () => fetchUserProfile(handle),
     retry: false,
+    // Always fetch on mount so a profile edited elsewhere is not served stale;
+    // the page skips data cached before this mount via isFetchedAfterMount.
+    refetchOnMount: "always",
   })
 }

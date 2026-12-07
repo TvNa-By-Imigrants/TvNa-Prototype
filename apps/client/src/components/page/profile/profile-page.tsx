@@ -17,6 +17,7 @@ import { ProfileSkeleton } from "./profile-skeleton"
 import { toFeedPost, type FeedPost } from "@/data"
 import { normalizeHandle, type Profile, type SavedPlan } from "@/types/profile"
 import { useLanguage } from "@/i18n"
+import { useUserProfile } from "@/features/profile"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { ApiRequestError } from "@/lib/api"
 import { fetchPlans } from "@/lib/plans-api"
@@ -24,7 +25,6 @@ import { fetchFollowStatus, toggleFollow } from "@/lib/follows-api"
 import { fetchPosts } from "@/lib/posts-api"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
-import { useUserProfile } from "@/features/profile"
 import { cn } from "@/lib/utils"
 
 import { EditProfileDialog } from "./edit-profile-dialog"
@@ -116,7 +116,16 @@ export function ProfilePage({ handle }: ProfilePageProps) {
 
   const profile = getProfile(handle)
   const [profileLoading, setProfileLoading] = useState(!profile)
-  const { data: userProfile, isError, error } = useUserProfile(handle)
+  const {
+    data: userProfile,
+    dataUpdatedAt,
+    isFetchedAfterMount,
+    isError,
+    error,
+  } = useUserProfile(handle)
+  // Tracks the last dataUpdatedAt applied per handle so cached data is not
+  // reapplied on a language/user change or when revisiting a handle.
+  const appliedAtByHandleRef = useRef(new Map<string, number>())
 
   // Reset per-profile local state when the handle changes so navigating between
   // profiles never leaks the previous profile's tab or follow toggle.
@@ -171,6 +180,13 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   }, [handle, targetUserId, profile?.sourceHandle])
 
   useEffect(() => {
+    // Only react to results fetched after this mount, so a cached error (W1)
+    // or a stale response (C1) cannot render a stale or missing state.
+    if (!isFetchedAfterMount) {
+      if (!profile) setProfileLoading(true)
+      return
+    }
+
     if (isError) {
       if (error instanceof ApiRequestError && error.statusCode === 404) {
         setMissingProfile(handle)
@@ -187,7 +203,35 @@ export function ProfilePage({ handle }: ProfilePageProps) {
       return
     }
 
+    // Apply the full server mapping only once per fresh response; do not
+    // reapply a response already written to the store.
+    if (appliedAtByHandleRef.current.get(handle) === dataUpdatedAt) {
+      setProfileLoading(false)
+      return
+    }
+    appliedAtByHandleRef.current.set(handle, dataUpdatedAt)
+
     setTargetUserId(userProfile.id)
+    updateProfile(handle, {
+      name: userProfile.name,
+      handle: userProfile.handle ?? handle,
+      avatar: userProfile.image ?? undefined,
+      bio: userProfile.bio ?? "",
+      bioKm: userProfile.bio ?? "",
+      location: userProfile.location ?? "",
+      locationKm: userProfile.location ?? "",
+      followers: userProfile.followersCount ?? (profile?.followers ?? 0),
+      following: userProfile.followingCount ?? (profile?.following ?? 0),
+    })
+    setProfileLoading(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handle, updateProfile, userProfile, dataUpdatedAt, isFetchedAfterMount, isError, error])
+
+  // Derive the viewer- and locale-dependent fields separately, so a language
+  // or user change reformats `joined` and recomputes `owner` without
+  // reapplying cached server fields (which could overwrite later edits).
+  useEffect(() => {
+    if (!userProfile) return
     const joinedDate = userProfile.createdAt
       ? new Intl.DateTimeFormat(language === "km" ? "km-KH" : "en-US", {
           month: "long",
@@ -196,21 +240,11 @@ export function ProfilePage({ handle }: ProfilePageProps) {
       : (profile?.joined ?? "")
 
     updateProfile(handle, {
-      name: userProfile.name,
-      handle: userProfile.handle ?? handle,
       owner: !!user && userProfile.id === user.id,
-      avatar: userProfile.image ?? undefined,
-      bio: userProfile.bio ?? "",
-      bioKm: userProfile.bio ?? "",
-      location: userProfile.location ?? "",
-      locationKm: userProfile.location ?? "",
       joined: joinedDate,
-      followers: userProfile.followersCount ?? (profile?.followers ?? 0),
-      following: userProfile.followingCount ?? (profile?.following ?? 0),
     })
-    setProfileLoading(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handle, language, updateProfile, user?.id, userProfile, isError, error])
+  }, [handle, language, updateProfile, user?.id, userProfile])
 
   // Reflect whether the signed-in user already follows this profile.
   useEffect(() => {
