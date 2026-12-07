@@ -4,4 +4,9 @@
  */
 export const planKeys = {
   all: ["plans"] as const,
+  /**
+   * A tokenized public plan. Kept outside the `["plans"]` prefix: the response
+   * is viewer-independent and must not be touched by saved-plan invalidation.
+   */
+  shared: (token: string) => ["shared-plan", token] as const,
 }
