@@ -136,12 +136,17 @@ function profileTree(
   handle: string,
   queryClient: QueryClient,
   showPage = true,
+  keyed = false,
 ) {
   return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
         <ProfileProvider>
-          {showPage ? <ProfilePage handle={handle} /> : null}
+          {showPage
+            ? keyed
+              ? <ProfilePage key={handle} handle={handle} />
+              : <ProfilePage handle={handle} />
+            : null}
           <StoreProbe handle={handle} />
         </ProfileProvider>
       </LanguageProvider>
@@ -149,19 +154,22 @@ function profileTree(
   )
 }
 
-function renderProfile(handle: string, options?: { staleTime?: number }) {
+function renderProfile(
+  handle: string,
+  options?: { staleTime?: number; keyed?: boolean },
+) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: options?.staleTime ?? 0 },
     },
   })
-  const view = render(profileTree(handle, queryClient))
+  const view = render(profileTree(handle, queryClient, true, options?.keyed))
   return {
     ...view,
     rerenderHandle: (next: string) =>
-      view.rerender(profileTree(next, queryClient)),
+      view.rerender(profileTree(next, queryClient, true, options?.keyed)),
     rerenderPage: (showPage: boolean) =>
-      view.rerender(profileTree(handle, queryClient, showPage)),
+      view.rerender(profileTree(handle, queryClient, showPage, options?.keyed)),
   }
 }
 
@@ -604,5 +612,53 @@ describe('ProfilePage adapter regression (T4 review C1)', () => {
 
     await waitFor(() => expect(storedProfile()?.name).toBe('Sophea'))
     expect(storedProfile().followers).toBe(11)
+  })
+
+  it('re-requests follow status when returning to a cached profile on handle change', async () => {
+    // A signed-in viewer who is not the owner of either profile.
+    session.user = { id: 'u9', name: 'Other' }
+    mockedFetchUserProfile.mockImplementation(async (handle: string) =>
+      handle === 'sophea'
+        ? {
+            id: 'u2',
+            name: 'Sophea',
+            firstName: null,
+            lastName: null,
+            image: null,
+            bio: null,
+            location: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          }
+        : {
+            id: 'u1',
+            name: 'Dara',
+            firstName: null,
+            lastName: null,
+            image: null,
+            bio: null,
+            location: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+    )
+
+    // Mount through a keyed wrapper the same way routes/profile.$handle.tsx
+    // renders, so a handle change remounts the page (otherwise the bug is
+    // invisible to the test).
+    const view = renderProfile('sophea', { staleTime: 30_000, keyed: true })
+    await waitFor(() =>
+      expect(mockedFetchFollowStatus).toHaveBeenLastCalledWith('u2'),
+    )
+
+    view.rerenderHandle('dara')
+    await waitFor(() =>
+      expect(mockedFetchFollowStatus).toHaveBeenLastCalledWith('u1'),
+    )
+
+    // Returning to the cached `sophea` must restore targetUserId and re-request
+    // follow status via a fresh mount.
+    view.rerenderHandle('sophea')
+    await waitFor(() =>
+      expect(mockedFetchFollowStatus).toHaveBeenLastCalledWith('u2'),
+    )
   })
 })
