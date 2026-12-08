@@ -618,23 +618,27 @@ describe('PlanPage', () => {
       ).toBe('');
     });
 
-    it('clears title, selection, stops, and status when starting a new plan', async () => {
+    it('clears title, selection, stops, and success feedback when starting a new plan', async () => {
       localStorage.setItem('tvna.plan.stops', JSON.stringify([stopOne]));
-      mockedFetchPlans.mockResolvedValue({ plans: [savedPlan] });
-      mockedFetchPlanById.mockResolvedValue(savedPlan);
+      mockedCreatePlan.mockResolvedValue(savedPlan);
       const user = userEvent.setup();
       renderPlanPage();
 
-      await screen.findByRole('option', { name: 'Weekend food tour' });
-      await user.selectOptions(
-        screen.getByLabelText(/select a saved plan/i),
-        'plan-1',
-      );
-      await user.click(screen.getByRole('button', { name: /open plan/i }));
-      await screen.findByText('Coconut Park Cafe');
+      await user.type(screen.getByLabelText(/plan name/i), 'Weekend food tour');
+      await user.click(screen.getByRole('button', { name: /save plan/i }));
+
+      // A successful save surfaces the success feedback and loads the plan.
+      expect(
+        await screen.findByText(/plan saved to your account/i),
+      ).toBeDefined();
+      expect(screen.getByText('Coconut Park Cafe')).toBeDefined();
 
       await user.click(screen.getByRole('button', { name: /new plan/i }));
 
+      // Starting a new plan clears the feedback along with the loaded state.
+      expect(
+        screen.queryByText(/plan saved to your account/i),
+      ).toBeNull();
       expect(
         (screen.getByLabelText(/plan name/i) as HTMLInputElement).value,
       ).toBe('');
@@ -659,6 +663,18 @@ describe('PlanPage', () => {
       expect(await screen.findByText('Save failed')).toBeDefined();
       expect(
         screen.queryByText(/plan saved to your account/i),
+      ).toBeNull();
+    });
+
+    it('shows the localized error and not the empty state when loading plans fails with an empty message', async () => {
+      mockedFetchPlans.mockRejectedValue(new Error(''));
+      renderPlanPage();
+
+      expect(
+        await screen.findByText(/unable to open this plan/i),
+      ).toBeDefined();
+      expect(
+        screen.queryByText(/saved any plans yet/i),
       ).toBeNull();
     });
 

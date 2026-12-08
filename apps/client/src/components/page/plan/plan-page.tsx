@@ -59,6 +59,13 @@ export function PlanPage() {
   const [saveSuccess, setSaveSuccess] = useState(false)
 
   const plansQuery = usePlans(Boolean(user) && !isAuthLoading)
+  // A query error with an empty message would otherwise read as an empty
+  // saved-plan list; normalize it to the localized fallback.
+  const plansError = plansQuery.isError
+    ? plansQuery.error instanceof Error && plansQuery.error.message
+      ? plansQuery.error.message
+      : t("planPage.loadError")
+    : null
 
   const saveMutation = useSavePlan({
     onSuccess: (plan) => {
@@ -262,13 +269,7 @@ export function PlanPage() {
                 plans={plansQuery.data?.plans ?? []}
                 selectedId={selectedPlanId}
                 loading={plansQuery.isLoading}
-                errorMessage={
-                  plansQuery.isError
-                    ? plansQuery.error instanceof Error
-                      ? plansQuery.error.message
-                      : t("planPage.loadError")
-                    : null
-                }
+                errorMessage={plansError}
                 openPending={openMutation.isPending}
                 deletePending={deleteMutation.isPending}
                 onSelect={setSelectedPlanId}
