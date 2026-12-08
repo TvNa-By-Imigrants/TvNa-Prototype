@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -61,6 +61,13 @@ const stopTwo: PlanStopItem = {
   lng: 104.9282,
 };
 
+const stopWithoutCoordinates: PlanStopItem = {
+  placeId: 'no-coordinates-place',
+  name: 'No Coordinates Place',
+  area: 'Toul Kork',
+  image: 'https://example.com/place.webp',
+};
+
 const savedPlan = {
   id: 'plan-1',
   title: 'Weekend food tour',
@@ -94,6 +101,30 @@ const savedPlan = {
       endTime: '10:00',
       notes: null,
       tags: ['eat'],
+    },
+  ],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+const secondPlan = {
+  id: 'plan-2',
+  title: 'Second plan',
+  items: [
+    {
+      id: 'item-3',
+      placeId: stopTwo.placeId,
+      order: 0,
+      placeName: stopTwo.name,
+      nameKm: null,
+      area: stopTwo.area,
+      image: stopTwo.image,
+      lat: stopTwo.lat!,
+      lng: stopTwo.lng!,
+      startTime: null,
+      endTime: null,
+      notes: null,
+      tags: ['cafe'],
     },
   ],
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -451,5 +482,258 @@ describe('PlanPage', () => {
     } finally {
       session.user = { id: 'user-1' };
     }
+  });
+
+  describe('T5 characterization', () => {
+    describe('directions link', () => {
+      it('renders no directions link when no stop has coordinates', () => {
+        localStorage.setItem(
+          'tvna.plan.stops',
+          JSON.stringify([stopWithoutCoordinates]),
+        );
+        renderPlanPage();
+
+        expect(
+          screen.queryByRole('link', { name: /go now/i }),
+        ).toBeNull();
+        expect(
+          screen.getByText(/no coordinates and cannot be included/i),
+        ).toBeDefined();
+      });
+
+      it('uses the only located stop as destination without waypoints', () => {
+        localStorage.setItem('tvna.plan.stops', JSON.stringify([stopOne]));
+        renderPlanPage();
+
+        const link = screen.getByRole('link', { name: /go now/i });
+        expect(link.getAttribute('href')).toContain(
+          'destination=11.553%2C104.92',
+        );
+        expect(link.getAttribute('href')).not.toContain('waypoints=');
+      });
+
+      it('preserves destination/waypoint order and omits unlocated stops', () => {
+        localStorage.setItem(
+          'tvna.plan.stops',
+          JSON.stringify([stopOne, stopWithoutCoordinates, stopTwo]),
+        );
+        renderPlanPage();
+
+        const link = screen.getByRole('link', { name: /go now/i });
+        const href = link.getAttribute('href')!;
+        // First located stop is the destination, the remaining located stop is
+        // the only waypoint; the unlocated middle stop is omitted entirely.
+        expect(href).toContain('destination=11.553%2C104.92');
+        expect(href).toContain('waypoints=11.5564%2C104.9282');
+        expect(href).not.toContain('waypoints=11.553%2C104.92%7C');
+      });
+    });
+
+    it('sets the title input and select value when opening a saved plan', async () => {
+      mockedFetchPlans.mockResolvedValue({ plans: [savedPlan] });
+      mockedFetchPlanById.mockResolvedValue(savedPlan);
+      const user = userEvent.setup();
+      renderPlanPage();
+
+      await screen.findByRole('option', { name: 'Weekend food tour' });
+      await user.selectOptions(
+        screen.getByLabelText(/select a saved plan/i),
+        'plan-1',
+      );
+      await user.click(screen.getByRole('button', { name: /open plan/i }));
+
+      await screen.findByText('Coconut Park Cafe');
+      expect(
+        (screen.getByLabelText(/plan name/i) as HTMLInputElement).value,
+      ).toBe('Weekend food tour');
+      expect(
+        (screen.getByLabelText(/select a saved plan/i) as HTMLSelectElement)
+          .value,
+      ).toBe('plan-1');
+    });
+
+    it('clears the title and timeline when deleting the currently loaded plan', async () => {
+      mockedFetchPlans
+        .mockResolvedValueOnce({ plans: [savedPlan] })
+        .mockResolvedValueOnce({ plans: [] });
+      mockedFetchPlanById.mockResolvedValue(savedPlan);
+      mockedDeletePlan.mockResolvedValue(undefined);
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPlanPage();
+
+      await screen.findByRole('option', { name: 'Weekend food tour' });
+      await user.selectOptions(
+        screen.getByLabelText(/select a saved plan/i),
+        'plan-1',
+      );
+      await user.click(screen.getByRole('button', { name: /open plan/i }));
+      await screen.findByText('Coconut Park Cafe');
+
+      await user.click(screen.getByRole('button', { name: /delete plan/i }));
+
+      expect(await screen.findByText(/no places in your plan yet/i)).toBeDefined();
+      expect(
+        (screen.getByLabelText(/plan name/i) as HTMLInputElement).value,
+      ).toBe('');
+    });
+
+    it('keeps the loaded plan intact when deleting a different selected plan', async () => {
+      mockedFetchPlans
+        .mockResolvedValueOnce({ plans: [savedPlan, secondPlan] })
+        .mockResolvedValueOnce({ plans: [savedPlan] });
+      mockedFetchPlanById.mockResolvedValue(savedPlan);
+      mockedDeletePlan.mockResolvedValue(undefined);
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPlanPage();
+
+      await screen.findByRole('option', { name: 'Weekend food tour' });
+      // Load the first plan into the timeline.
+      await user.selectOptions(
+        screen.getByLabelText(/select a saved plan/i),
+        'plan-1',
+      );
+      await user.click(screen.getByRole('button', { name: /open plan/i }));
+      await screen.findByText('Coconut Park Cafe');
+
+      // Select the other plan without opening it, then delete it.
+      await user.selectOptions(
+        screen.getByLabelText(/select a saved plan/i),
+        'plan-2',
+      );
+      await user.click(screen.getByRole('button', { name: /delete plan/i }));
+
+      await waitFor(() =>
+        expect(mockedDeletePlan.mock.calls[0]?.[0]).toBe('plan-2'),
+      );
+      // The loaded timeline and title survive; the selection is cleared.
+      expect(screen.getByText('Coconut Park Cafe')).toBeDefined();
+      expect(
+        (screen.getByLabelText(/plan name/i) as HTMLInputElement).value,
+      ).toBe('Weekend food tour');
+      expect(
+        (screen.getByLabelText(/select a saved plan/i) as HTMLSelectElement)
+          .value,
+      ).toBe('');
+    });
+
+    it('clears title, selection, stops, and status when starting a new plan', async () => {
+      localStorage.setItem('tvna.plan.stops', JSON.stringify([stopOne]));
+      mockedFetchPlans.mockResolvedValue({ plans: [savedPlan] });
+      mockedFetchPlanById.mockResolvedValue(savedPlan);
+      const user = userEvent.setup();
+      renderPlanPage();
+
+      await screen.findByRole('option', { name: 'Weekend food tour' });
+      await user.selectOptions(
+        screen.getByLabelText(/select a saved plan/i),
+        'plan-1',
+      );
+      await user.click(screen.getByRole('button', { name: /open plan/i }));
+      await screen.findByText('Coconut Park Cafe');
+
+      await user.click(screen.getByRole('button', { name: /new plan/i }));
+
+      expect(
+        (screen.getByLabelText(/plan name/i) as HTMLInputElement).value,
+      ).toBe('');
+      expect(
+        (screen.getByLabelText(/select a saved plan/i) as HTMLSelectElement)
+          .value,
+      ).toBe('');
+      expect(screen.getByText(/no places in your plan yet/i)).toBeDefined();
+    });
+
+    it('shows the error message and not the success message on save failure', async () => {
+      localStorage.setItem('tvna.plan.stops', JSON.stringify([stopOne]));
+      mockedCreatePlan.mockRejectedValue(
+        new ApiRequestError('Save failed', 'SAVE_ERROR', 400),
+      );
+      const user = userEvent.setup();
+      renderPlanPage();
+
+      await user.type(screen.getByLabelText(/plan name/i), 'Doomed plan');
+      await user.click(screen.getByRole('button', { name: /save plan/i }));
+
+      expect(await screen.findByText('Save failed')).toBeDefined();
+      expect(
+        screen.queryByText(/plan saved to your account/i),
+      ).toBeNull();
+    });
+
+    it('reorders stops with an actual keyboard drag', async () => {
+      localStorage.setItem(
+        'tvna.plan.stops',
+        JSON.stringify([stopOne, stopTwo]),
+      );
+
+      // jsdom reports zero geometry, which defeats dnd-kit's keyboard
+      // coordinate getter (it finds droppables below the collision rect).
+      // Give each sortable <li> a distinct vertical slot instead.
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+        function (this: Element) {
+          if (this.tagName === 'LI') {
+            let index = 0;
+            let sibling = this.previousElementSibling;
+            while (sibling) {
+              if (sibling.tagName === 'LI') index += 1;
+              sibling = sibling.previousElementSibling;
+            }
+            const top = index * 120;
+            const height = 100;
+            return {
+              top,
+              bottom: top + height,
+              left: 0,
+              right: 200,
+              width: 200,
+              height,
+              x: 0,
+              y: top,
+              toJSON: () => ({}),
+            } as DOMRect;
+          }
+          return {
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 0,
+            width: 0,
+            height: 0,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          } as DOMRect;
+        },
+      );
+      // scrollIntoView is only reached when a scrollable ancestor exists;
+      // jsdom reports none, so it is not called here.
+
+      renderPlanPage();
+
+      const handles = screen.getAllByRole('button', {
+        name: /drag to reorder/i,
+      });
+      handles[0]!.focus();
+
+      // `fireEvent` (not userEvent.keyboard) is deliberate: userEvent simulates
+      // the browser's default key behavior, which preventDefaults the Space
+      // keydown and trips dnd-kit's `nativeEvent.defaultPrevented` guard, so the
+      // drag never activates.
+      fireEvent.keyDown(handles[0]!, { code: 'Space', key: ' ' }); // lift
+      // The keyboard sensor attaches its document keydown listener in a
+      // setTimeout, so yield a macrotask before the movement key.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fireEvent.keyDown(document, { code: 'ArrowDown', key: 'ArrowDown' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fireEvent.keyDown(document, { code: 'Space', key: ' ' }); // drop
+
+      const timelineStops = screen.getAllByRole('listitem');
+      expect(timelineStops[0]?.textContent).toContain(
+        'Tatsuya Bookstore Cafe',
+      );
+      expect(timelineStops[1]?.textContent).toContain('Coconut Park Cafe');
+    });
   });
 });
