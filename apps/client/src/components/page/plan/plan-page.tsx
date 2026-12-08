@@ -49,7 +49,7 @@ import {
   useSavePlan,
 } from "@/features/plans"
 import { usePermissions } from "@/lib/permissions"
-import type { Plan, PlanInput } from "@repo/contracts"
+import type { PlanInput } from "@repo/contracts"
 import {
   DEFAULT_PLAN_TAGS,
   validatePlanStops,
@@ -57,6 +57,8 @@ import {
   type ValidationMessages,
 } from "@/lib/plan-validation"
 import { cn } from "cn"
+
+import { directionsUrl, stopsFromPlan } from "./plan-utils"
 
 const TAG_I18N_MAP = {
   visit: "category.visit",
@@ -66,21 +68,6 @@ const TAG_I18N_MAP = {
   culture: "category.culture",
   nature: "category.nature",
 } as const
-
-function directionsUrl(stops: PlanStopItem[]): string | null {
-  const located = stops.filter(
-    (stop) => stop.lat != null && stop.lng != null,
-  )
-  if (located.length === 0) return null
-
-  const destination = `${located[0]!.lat},${located[0]!.lng}`
-  const waypoints = located
-    .slice(1)
-    .map((stop) => `${stop.lat},${stop.lng}`)
-    .join("|")
-
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=driving`
-}
 
 function SortableStop({
   stop,
@@ -718,21 +705,4 @@ export function PlanPage() {
       )}
     </div>
   )
-}
-
-function stopsFromPlan(plan: Plan): PlanStopItem[] {
-  return [...plan.items]
-    .sort((left, right) => left.order - right.order)
-    .map((item) => ({
-      placeId: item.placeId,
-      name: item.placeName,
-      nameKm: item.nameKm,
-      area: item.area,
-      image: item.image,
-      lat: item.lat,
-      lng: item.lng,
-      startTime: item.startTime ?? undefined,
-      endTime: item.endTime ?? undefined,
-      tags: item.tags,
-    }))
 }
