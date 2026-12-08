@@ -20,16 +20,11 @@ import {
   CompassIcon,
   NavigationIcon,
   SparklesIcon,
-  Trash2Icon,
-  FolderOpenIcon,
-  SaveIcon,
-  FilePlus2Icon,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import { SharePlanModal } from "@/components/molecules"
 import { useLanguage } from "@/i18n"
 import { usePlan } from "@/lib/plan-context"
@@ -47,6 +42,8 @@ import {
   type ValidationMessages,
 } from "@/lib/plan-validation"
 
+import { PlanSavePanel } from "./plan-save-panel"
+import { PlanSavedList } from "./plan-saved-list"
 import { directionsUrl, stopsFromPlan } from "./plan-utils"
 import { SortableStop } from "./sortable-stop"
 
@@ -248,109 +245,41 @@ export function PlanPage() {
             </p>
           ) : (
             <>
-              <label className="flex flex-col gap-1.5 text-sm font-medium">
-                {t("planPage.planName")}
-                <Input
-                  aria-label={t("planPage.planName")}
-                  value={title}
-                  maxLength={200}
-                  placeholder={t("planPage.planNamePlaceholder")}
-                  onChange={(event) => {
-                    setTitle(event.target.value)
-                    setSaveSuccess(false)
-                    setSaveError("")
-                  }}
-                />
-              </label>
+              <PlanSavePanel
+                title={title}
+                onTitleChange={(value) => {
+                  setTitle(value)
+                  setSaveSuccess(false)
+                  setSaveError("")
+                }}
+                onSave={saveCurrentPlan}
+                onNewPlan={startNewPlan}
+                saving={saveMutation.isPending}
+                saveDisabled={!title.trim() || saveMutation.isPending}
+              />
 
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Button
-                  type="button"
-                  className="gap-2"
-                  disabled={!title.trim() || saveMutation.isPending}
-                  onClick={saveCurrentPlan}
-                >
-                  <SaveIcon className="size-4" aria-hidden="true" />
-                  {saveMutation.isPending
-                    ? t("planPage.savingPlan")
-                    : t("planPage.savePlan")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-2"
-                  onClick={startNewPlan}
-                >
-                  <FilePlus2Icon className="size-4" aria-hidden="true" />
-                  {t("planPage.newPlan")}
-                </Button>
-              </div>
+              <PlanSavedList
+                plans={plansQuery.data?.plans ?? []}
+                selectedId={selectedPlanId}
+                loading={plansQuery.isLoading}
+                errorMessage={
+                  plansQuery.isError
+                    ? plansQuery.error instanceof Error
+                      ? plansQuery.error.message
+                      : t("planPage.loadError")
+                    : null
+                }
+                openPending={openMutation.isPending}
+                deletePending={deleteMutation.isPending}
+                onSelect={setSelectedPlanId}
+                onOpen={() => openMutation.mutate(selectedPlanId)}
+                onDeleteRequest={() => {
+                  if (window.confirm(t("planPage.confirmDeletePlan"))) {
+                    deleteMutation.mutate(selectedPlanId)
+                  }
+                }}
+              />
 
-              <div className="flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row">
-                <label className="sr-only" htmlFor="saved-plan-select">
-                  {t("planPage.selectSavedPlan")}
-                </label>
-                <select
-                  id="saved-plan-select"
-                  className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm"
-                  value={selectedPlanId}
-                  onChange={(event) => setSelectedPlanId(event.target.value)}
-                  disabled={plansQuery.isLoading || !plansQuery.data?.plans.length}
-                >
-                  <option value="">{t("planPage.selectSavedPlan")}</option>
-                  {plansQuery.data?.plans.map((plan) => (
-                    <option key={plan.id} value={plan.id}>
-                      {plan.title}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-2"
-                  disabled={!selectedPlanId || openMutation.isPending}
-                  onClick={() => openMutation.mutate(selectedPlanId)}
-                >
-                  <FolderOpenIcon className="size-4" aria-hidden="true" />
-                  {openMutation.isPending
-                    ? t("planPage.loadingPlan")
-                    : t("planPage.openPlan")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  className="gap-2"
-                  disabled={!selectedPlanId || deleteMutation.isPending}
-                  onClick={() => {
-                    if (window.confirm(t("planPage.confirmDeletePlan"))) {
-                      deleteMutation.mutate(selectedPlanId)
-                    }
-                  }}
-                >
-                  <Trash2Icon className="size-4" aria-hidden="true" />
-                  {t("planPage.deletePlan")}
-                </Button>
-              </div>
-
-              {plansQuery.isLoading ? (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {t("planPage.loadingPlans")}
-                </p>
-              ) : null}
-              {plansQuery.isError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {plansQuery.error instanceof Error
-                    ? plansQuery.error.message
-                    : t("planPage.loadError")}
-                </p>
-              ) : null}
-              {!plansQuery.isLoading &&
-              !plansQuery.isError &&
-              plansQuery.data?.plans.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {t("planPage.noSavedPlans")}
-                </p>
-              ) : null}
               {saveError ? (
                 <p role="alert" className="text-sm text-destructive">
                   {saveError}
