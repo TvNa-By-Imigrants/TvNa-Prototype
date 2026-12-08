@@ -13,5 +13,5 @@ function ProfileRoute() {
     return <NotFoundPage />
   }
 
-  return <ProfilePage handle={handle} />
+  return <ProfilePage key={handle} handle={handle} />
 }

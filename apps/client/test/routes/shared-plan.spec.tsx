@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SharedPlanRoute } from '@/routes/shared.$token';
 import { LanguageProvider } from '@/i18n';
+import { appEn } from '@/i18n/app-en';
 import { fetchSharedPlan } from '@/lib/plans-api';
 import { usePermissions } from '@/lib/permissions';
 
@@ -59,21 +60,40 @@ describe('SharedPlanRoute', () => {
     });
   });
 
-  it('fetches a tokenized public plan and renders its read-only guest view', async () => {
+  function renderRoute(token: string) {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
     render(
       <QueryClientProvider client={queryClient}>
         <LanguageProvider>
-          <SharedPlanRoute token="share-token" />
+          <SharedPlanRoute token={token} />
         </LanguageProvider>
       </QueryClientProvider>,
     );
+    return queryClient;
+  }
+
+  it('fetches a tokenized public plan and renders its read-only guest view', async () => {
+    const queryClient = renderRoute('share-token');
 
     expect(await screen.findByText('Coconut Park Cafe')).toBeDefined();
     expect(mockedFetchSharedPlan).toHaveBeenCalledWith('share-token');
     expect(document.querySelector('input')).toBeNull();
     expect(screen.getByText('cafe')).toBeDefined();
+    expect(
+      queryClient.getQueryData(['shared-plan', 'share-token']),
+    ).toMatchObject({ id: 'plan-1', title: 'Weekend food tour' });
+  });
+
+  it('renders the invalid-link view when the request fails', async () => {
+    mockedFetchSharedPlan.mockRejectedValueOnce(new Error('Not found'));
+    renderRoute('bad-token');
+
+    expect(
+      await screen.findByRole('heading', { name: appEn.guest.invalidTitle }),
+    ).toBeDefined();
+    expect(screen.getByText(appEn.guest.invalidHint)).toBeDefined();
+    expect(mockedFetchSharedPlan).toHaveBeenCalledWith('bad-token');
   });
 });

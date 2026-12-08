@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
 
 import { SharedPlanView } from "@/components/page"
+import { planKeys } from "@/features/plans"
 import type { PlanStopItem } from "@/lib/plan-context"
 import { fetchSharedPlan } from "@/lib/plans-api"
 
@@ -16,7 +17,7 @@ function SharedRoute() {
 
 export function SharedPlanRoute({ token }: { token: string }) {
   const query = useQuery({
-    queryKey: ["shared-plan", token],
+    queryKey: planKeys.shared(token),
     queryFn: () => fetchSharedPlan(token),
   })
 

@@ -10,8 +10,10 @@ import { appEn } from '@/i18n/app-en'
 import { fetchPlans } from '@/lib/plans-api'
 import { fetchFollowStatus, toggleFollow } from '@/lib/follows-api'
 import { fetchPosts } from '@/lib/posts-api'
-import { ProfileProvider } from '@/lib/profile-context'
+import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
 import { fetchUserProfile } from '@/lib/users-api'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useLanguage } from '@/i18n'
 
 const navigate = vi.fn()
 const mockOpenAuthDialog = vi.fn()
@@ -112,14 +114,67 @@ const daraPosts = [
   },
 ]
 
-function renderProfile(handle: string) {
-  return render(
-    <LanguageProvider>
-      <ProfileProvider>
-        <ProfilePage handle={handle} />
-      </ProfileProvider>
-    </LanguageProvider>,
+function StoreProbe({ handle }: { handle: string }) {
+  const { getProfile, updateProfile } = useProfileContext()
+  const { toggleLanguage } = useLanguage()
+  return (
+    <>
+      <output data-testid="store-profile">
+        {JSON.stringify(getProfile(handle) ?? null)}
+      </output>
+      <button type="button" onClick={() => updateProfile(handle, { bio: 'Edited bio' })}>
+        edit-bio
+      </button>
+      <button type="button" onClick={toggleLanguage}>
+        toggle-language
+      </button>
+    </>
   )
+}
+
+function profileTree(
+  handle: string,
+  queryClient: QueryClient,
+  showPage = true,
+  keyed = false,
+) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider>
+        <ProfileProvider>
+          {showPage
+            ? keyed
+              ? <ProfilePage key={handle} handle={handle} />
+              : <ProfilePage handle={handle} />
+            : null}
+          <StoreProbe handle={handle} />
+        </ProfileProvider>
+      </LanguageProvider>
+    </QueryClientProvider>
+  )
+}
+
+function renderProfile(
+  handle: string,
+  options?: { staleTime?: number; keyed?: boolean },
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, staleTime: options?.staleTime ?? 0 },
+    },
+  })
+  const view = render(profileTree(handle, queryClient, true, options?.keyed))
+  return {
+    ...view,
+    rerenderHandle: (next: string) =>
+      view.rerender(profileTree(next, queryClient, true, options?.keyed)),
+    rerenderPage: (showPage: boolean) =>
+      view.rerender(profileTree(handle, queryClient, showPage, options?.keyed)),
+  }
+}
+
+function storedProfile() {
+  return JSON.parse(screen.getByTestId('store-profile').textContent ?? 'null')
 }
 
 beforeEach(() => {
@@ -330,13 +385,7 @@ describe('ProfilePage', () => {
       location: null,
       createdAt: '2026-01-01T00:00:00.000Z',
     })
-    view.rerender(
-      <LanguageProvider>
-        <ProfileProvider>
-          <ProfilePage handle="sophea" />
-        </ProfileProvider>
-      </LanguageProvider>,
-    )
+    view.rerenderHandle('sophea')
 
     await screen.findByRole('heading', { name: 'Sophea' })
     expect(screen.queryByText(appEn.profile.privateNote)).toBeNull()
@@ -365,5 +414,251 @@ describe('ProfilePage', () => {
     })
     expect(await screen.findByRole('heading', { name: 'Unknown User' })).toBeTruthy()
     expect(view.container.querySelector('[data-testid="profile-skeleton"]')).toBeNull()
+  })
+})
+
+describe('ProfilePage profile-by-handle characterization', () => {
+  const sophea = {
+    id: 'u2',
+    name: 'Sophea',
+    handle: 'sophea',
+    firstName: null,
+    lastName: null,
+    image: 'https://cdn.test/sophea.png',
+    bio: 'Sophea bio',
+    location: 'Siem Reap',
+    followersCount: 12,
+    followingCount: 3,
+    createdAt: '2026-03-15T12:00:00.000Z',
+  }
+
+  it('requests the route handle and maps the response into the profile store', async () => {
+    mockedFetchUserProfile.mockResolvedValue(sophea)
+    renderProfile('sophea')
+
+    await screen.findByRole('heading', { name: 'Sophea' })
+    expect(mockedFetchUserProfile).toHaveBeenCalledWith('sophea')
+    expect(storedProfile()).toMatchObject({
+      handle: 'sophea',
+      name: 'Sophea',
+      owner: false,
+      avatar: 'https://cdn.test/sophea.png',
+      bio: 'Sophea bio',
+      bioKm: 'Sophea bio',
+      location: 'Siem Reap',
+      locationKm: 'Siem Reap',
+      joined: 'March 2026',
+      followers: 12,
+      following: 3,
+    })
+  })
+
+  it('marks the store entry as owner only when the profile id matches the viewer', async () => {
+    session.user = { id: 'u2', name: 'Sophea' }
+    mockedFetchUserProfile.mockResolvedValue(sophea)
+    renderProfile('sophea')
+
+    await waitFor(() => expect(storedProfile()?.owner).toBe(true))
+  })
+
+  it('is not owner for a different signed-in viewer', async () => {
+    session.user = { id: 'u9', name: 'Other' }
+    mockedFetchUserProfile.mockResolvedValue(sophea)
+    renderProfile('sophea')
+
+    await screen.findByRole('heading', { name: 'Sophea' })
+    await waitFor(() => expect(storedProfile()?.name).toBe('Sophea'))
+    expect(storedProfile().owner).toBe(false)
+  })
+
+  it('recomputes owner when the signed-in user changes', async () => {
+    session.user = { id: 'u9', name: 'Other' }
+    mockedFetchUserProfile.mockResolvedValue(sophea)
+    const view = renderProfile('sophea')
+
+    await waitFor(() => expect(storedProfile()?.name).toBe('Sophea'))
+    expect(storedProfile().owner).toBe(false)
+
+    session.user = { id: 'u2', name: 'Sophea' }
+    view.rerenderHandle('sophea')
+
+    await waitFor(() => expect(storedProfile()?.owner).toBe(true))
+  })
+
+  it('formats the joined date with the Khmer locale', async () => {
+    localStorage.setItem('tvna-language', 'km')
+    mockedFetchUserProfile.mockResolvedValue(sophea)
+    renderProfile('sophea')
+
+    const expected = new Intl.DateTimeFormat('km-KH', {
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date(sophea.createdAt))
+    await waitFor(() => expect(storedProfile()?.joined).toBe(expected))
+    expect(expected).not.toBe('March 2026')
+  })
+
+  it('renders the not-found page for a non-404 request failure', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockedFetchUserProfile.mockRejectedValueOnce(new Error('Network down'))
+    renderProfile('sophea')
+
+    expect(await screen.findByRole('heading', { name: appEn.notFound.title })).toBeTruthy()
+    expect(consoleError).toHaveBeenCalledWith(
+      'Could not load the profile',
+      expect.any(Error),
+    )
+    consoleError.mockRestore()
+  })
+
+  it('requests follow status for a signed-in non-owner once the target id is known', async () => {
+    session.user = { id: 'u9', name: 'Other' }
+    mockedFetchUserProfile.mockResolvedValue(sophea)
+    renderProfile('sophea')
+
+    await waitFor(() => expect(mockedFetchFollowStatus).toHaveBeenCalledWith('u2'))
+  })
+
+  it('does not request follow status for the owner or a guest', async () => {
+    session.user = { id: 'u2', name: 'Sophea' }
+    mockedFetchUserProfile.mockResolvedValue(sophea)
+    const view = renderProfile('sophea')
+    await screen.findByRole('button', { name: appEn.profile.editProfile })
+    expect(mockedFetchFollowStatus).not.toHaveBeenCalled()
+    view.unmount()
+
+    session.user = null
+    renderProfile('sophea')
+    await screen.findByRole('button', { name: appEn.profile.follow })
+    expect(mockedFetchFollowStatus).not.toHaveBeenCalled()
+  })
+
+  it('requests saved plans only after the owner opens the saved tab', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    const user = userEvent.setup()
+    renderProfile('dara')
+
+    const tab = await screen.findByRole('tab', { name: /Saved Plans/i })
+    expect(mockedFetchPlans).not.toHaveBeenCalled()
+    await user.click(tab)
+    await waitFor(() => expect(mockedFetchPlans).toHaveBeenCalledOnce())
+  })
+
+  it('requests the first 100 posts for the profile post list', async () => {
+    renderProfile('dara')
+
+    await screen.findByText('Dara first post')
+    expect(mockedFetchPosts).toHaveBeenCalledWith({ page: 1, limit: 100 })
+  })
+})
+
+describe('ProfilePage adapter regression (T4 review C1)', () => {
+  it('keeps an edited bio after toggling language', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    mockedFetchUserProfile.mockResolvedValue({
+      id: 'u1',
+      name: 'Dara',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: 'Old bio',
+      location: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    const user = userEvent.setup()
+    renderProfile('dara', { staleTime: 30_000 })
+
+    await waitFor(() => expect(storedProfile()?.bio).toBe('Old bio'))
+
+    // Same store write EditProfileDialog performs after a save.
+    await user.click(screen.getByRole('button', { name: 'edit-bio' }))
+    await waitFor(() => expect(storedProfile()?.bio).toBe('Edited bio'))
+
+    // The adapter must reformat `joined`, not reapply the stale cached bio.
+    await user.click(screen.getByRole('button', { name: 'toggle-language' }))
+    expect(storedProfile().bio).toBe('Edited bio')
+  })
+
+  it('keeps a new follower count after a follow and a remount', async () => {
+    session.user = { id: 'u2', name: 'Other' }
+    let serverFollowers = 10
+    mockedFetchUserProfile.mockImplementation(async () => ({
+      id: 'u3',
+      name: 'Sophea',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: null,
+      location: null,
+      followersCount: serverFollowers,
+      followingCount: 3,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }))
+    mockedToggleFollow.mockImplementation(async () => {
+      serverFollowers = 11
+      return { following: true, followersCount: 11, followingCount: 1 }
+    })
+
+    const user = userEvent.setup()
+    const view = renderProfile('sophea', { staleTime: 30_000 })
+
+    await user.click(await screen.findByRole('button', { name: appEn.profile.follow }))
+    await waitFor(() => expect(storedProfile()?.followers).toBe(11))
+
+    // Simulate leaving the profile and returning, keeping the provider tree
+    // and query cache alive so a stale entry would otherwise be reapplied.
+    view.rerenderPage(false)
+    view.rerenderPage(true)
+
+    await waitFor(() => expect(storedProfile()?.name).toBe('Sophea'))
+    expect(storedProfile().followers).toBe(11)
+  })
+
+  it('re-requests follow status when returning to a cached profile on handle change', async () => {
+    // A signed-in viewer who is not the owner of either profile.
+    session.user = { id: 'u9', name: 'Other' }
+    mockedFetchUserProfile.mockImplementation(async (handle: string) =>
+      handle === 'sophea'
+        ? {
+            id: 'u2',
+            name: 'Sophea',
+            firstName: null,
+            lastName: null,
+            image: null,
+            bio: null,
+            location: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          }
+        : {
+            id: 'u1',
+            name: 'Dara',
+            firstName: null,
+            lastName: null,
+            image: null,
+            bio: null,
+            location: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+    )
+
+    // Mount through a keyed wrapper the same way routes/profile.$handle.tsx
+    // renders, so a handle change remounts the page (otherwise the bug is
+    // invisible to the test).
+    const view = renderProfile('sophea', { staleTime: 30_000, keyed: true })
+    await waitFor(() =>
+      expect(mockedFetchFollowStatus).toHaveBeenLastCalledWith('u2'),
+    )
+
+    view.rerenderHandle('dara')
+    await waitFor(() =>
+      expect(mockedFetchFollowStatus).toHaveBeenLastCalledWith('u1'),
+    )
+
+    // Returning to the cached `sophea` must restore targetUserId and re-request
+    // follow status via a fresh mount.
+    view.rerenderHandle('sophea')
+    await waitFor(() =>
+      expect(mockedFetchFollowStatus).toHaveBeenLastCalledWith('u2'),
+    )
   })
 })
