@@ -90,6 +90,22 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
     await waitFor(() => expect(mockedToggle).toHaveBeenCalledWith("p1"))
   })
 
+  it("uses the server's like count when it differs from the optimistic value", async () => {
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    // Derived optimistic count is 11 (base 10 + 1); the server reports 42.
+    mockedToggle.mockResolvedValue({ id: "p1", liked: true, likesCount: 42 })
+    const user = userEvent.setup()
+    renderCard()
+
+    await user.click(screen.getByRole("button", { name: /like/i }))
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /unlike/i }).textContent).toContain(
+        "42",
+      ),
+    )
+  })
+
   it("shows an error and reverts an optimistic like when the request fails", async () => {
     mockedPermissions.mockReturnValue(signedInPermissions)
     mockedToggle.mockRejectedValue(new Error("server error"))
