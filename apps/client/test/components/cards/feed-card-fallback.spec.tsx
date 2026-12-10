@@ -102,4 +102,25 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
     expect(likeButton.textContent).toContain("10")
     expect(toast.error).not.toHaveBeenCalled()
   })
+
+  it("T6 C0d: does not reflect a post.liked change while mounted (D14 defect, flips in Task 2)", () => {
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    const { rerender } = render(
+      <LanguageProvider>
+        <FeedCard post={post} />
+      </LanguageProvider>,
+    )
+
+    const likeButton = screen.getByRole("button", { name: /like/i })
+    expect(likeButton.getAttribute("aria-pressed")).toBe("false")
+
+    rerender(
+      <LanguageProvider>
+        <FeedCard post={{ ...post, liked: true }} />
+      </LanguageProvider>,
+    )
+
+    // Defect (D14): internalLiked is seeded once and never reconciles.
+    expect(likeButton.getAttribute("aria-pressed")).toBe("false")
+  })
 })

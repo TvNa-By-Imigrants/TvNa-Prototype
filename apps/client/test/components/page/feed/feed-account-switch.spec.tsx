@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { Post } from "@repo/contracts"
@@ -7,7 +7,7 @@ import type { Post } from "@repo/contracts"
 import { FeedShell } from "@/components/page/feed/feed-shell"
 import { LanguageProvider } from "@/i18n"
 import { PermissionsProvider, usePermissions } from "@/lib/permissions"
-import { fetchFollowingPosts, fetchPosts } from "@/lib/posts-api"
+import { fetchFollowingPosts, fetchPosts, togglePostLike } from "@/lib/posts-api"
 import { fetchNotifications } from "@/lib/notifications-api"
 
 const meState = vi.hoisted(() => ({
@@ -46,6 +46,7 @@ vi.mock("@tanstack/react-router", () => ({
 const mockedFetchPosts = vi.mocked(fetchPosts)
 const mockedFetchFollowingPosts = vi.mocked(fetchFollowingPosts)
 const mockedFetchNotifications = vi.mocked(fetchNotifications)
+const mockedTogglePostLike = vi.mocked(togglePostLike)
 
 function page(items: Post[] = []) {
   return {
@@ -76,6 +77,29 @@ function followingPost(title: string, id: string): Post {
       verified: false,
     },
     liked: false,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  }
+}
+
+function communityPost(id: string, title: string, liked = false): Post {
+  return {
+    id,
+    userId: "author-1",
+    title,
+    description: `${title} description`,
+    image: "",
+    photos: [],
+    tags: [],
+    stats: { likes: liked ? 1 : 0, comments: 0, views: 0, shares: 0 },
+    author: {
+      id: "author-1",
+      name: "Author One",
+      handle: "@author1",
+      avatar: null,
+      verified: false,
+    },
+    liked,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   }
@@ -121,6 +145,7 @@ beforeEach(() => {
   mockedFetchPosts.mockResolvedValue(page())
   mockedFetchFollowingPosts.mockResolvedValue(page())
   mockedFetchNotifications.mockResolvedValue([])
+  mockedTogglePostLike.mockReset()
 })
 
 describe("feed personal data across account switch", () => {
@@ -166,5 +191,93 @@ describe("feed following posts across account switch", () => {
 
     expect(await screen.findByText("Shared: User Two Following Post")).toBeTruthy()
     expect(screen.queryByText("Shared: User One Following Post")).toBeNull()
+  })
+})
+
+describe("feed like state across account switch", () => {
+  it("T6 C0a: B inherits A's liked state after a same-mounted switch (D7 defect, flips in Task 1)", async () => {
+    const user = userEvent.setup()
+    meState.me = { id: "user-a", name: "User A" }
+    mockedFetchPosts.mockResolvedValue(page([communityPost("post-x", "Post X", false)]))
+    mockedTogglePostLike.mockResolvedValue({ id: "post-x", liked: true, likesCount: 1 })
+    renderFeed()
+
+    const likeButton = await screen.findByRole("button", { name: /^like$/i })
+    await user.click(likeButton)
+    await waitFor(() => expect(likeButton.getAttribute("aria-pressed")).toBe("true"))
+
+    // Switch to B while FeedShell stays mounted; B's server copy is unliked.
+    meState.me = { id: "user-b", name: "User B" }
+    await user.click(screen.getByRole("button", { name: "refresh" }))
+    await screen.findByText("Post X")
+
+    // Defect (D7): the add-only liked set leaves X pressed for B.
+    expect(
+      screen.getByRole("button", { name: /^unlike$/i }).getAttribute("aria-pressed"),
+    ).toBe("true")
+  })
+
+  it("T6 C0b: a guest inherits A's liked state after session expiry (D7 defect, flips in Task 1)", async () => {
+    const user = userEvent.setup()
+    meState.me = { id: "user-a", name: "User A" }
+    mockedFetchPosts.mockResolvedValue(page([communityPost("post-x", "Post X", false)]))
+    mockedTogglePostLike.mockResolvedValue({ id: "post-x", liked: true, likesCount: 1 })
+    renderFeed()
+
+    const likeButton = await screen.findByRole("button", { name: /^like$/i })
+    await user.click(likeButton)
+    await waitFor(() => expect(likeButton.getAttribute("aria-pressed")).toBe("true"))
+
+    // Session expires in place: the viewer becomes a guest without a remount.
+    act(() => {
+      window.dispatchEvent(new Event("auth:unauthorized"))
+    })
+    await screen.findByText("Post X")
+
+    // Defect (D7): the guest still sees A's liked X.
+    expect(
+      screen.getByRole("button", { name: /^unlike$/i }).getAttribute("aria-pressed"),
+    ).toBe("true")
+  })
+
+  it("T6 C0c: B shows A's in-flight like result after the switch (defect, flips in Task 1)", async () => {
+    const user = userEvent.setup()
+    meState.me = { id: "user-a", name: "User A" }
+    mockedFetchPosts.mockResolvedValue(page([communityPost("post-x", "Post X", false)]))
+
+    let resolveLike!: (value: { id: string; liked: boolean; likesCount: number }) => void
+    mockedTogglePostLike.mockImplementation(
+      () => new Promise((resolve) => { resolveLike = resolve }),
+    )
+
+    renderFeed()
+    const likeButton = await screen.findByRole("button", { name: /^like$/i })
+    await user.click(likeButton)
+    await waitFor(() => expect(likeButton.getAttribute("aria-pressed")).toBe("true"))
+
+    // Switch to B while A's like is still in flight.
+    meState.me = { id: "user-b", name: "User B" }
+    await user.click(screen.getByRole("button", { name: "refresh" }))
+    await screen.findByText("Post X")
+
+    await act(async () => {
+      resolveLike({ id: "post-x", liked: true, likesCount: 1 })
+    })
+
+    // Defect: A's result leaks into the set B now reads.
+    expect(
+      screen.getByRole("button", { name: /^unlike$/i }).getAttribute("aria-pressed"),
+    ).toBe("true")
+  })
+
+  it("T6 C0f: B's own liked post stays pressed (positive control, must not flip)", async () => {
+    meState.me = { id: "user-b", name: "User B" }
+    mockedFetchPosts.mockResolvedValue(page([communityPost("post-y", "Post Y", true)]))
+    renderFeed()
+
+    await screen.findByText("Post Y")
+    expect(
+      screen.getByRole("button", { name: /^unlike$/i }).getAttribute("aria-pressed"),
+    ).toBe("true")
   })
 })
