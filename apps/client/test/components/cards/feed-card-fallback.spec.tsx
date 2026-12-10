@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { FeedCard } from "@/components/cards/feed-card"
 import type { FeedPost } from "@/data"
 import { LanguageProvider } from "@/i18n"
+import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { useOptionalPermissions, type PermissionsValue } from "@/lib/permissions"
 import { togglePostLike } from "@/lib/posts-api"
@@ -89,7 +90,7 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
     await waitFor(() => expect(mockedToggle).toHaveBeenCalledWith("p1"))
   })
 
-  it("silently reverts an optimistic like when the request fails", async () => {
+  it("shows an error and reverts an optimistic like when the request fails", async () => {
     mockedPermissions.mockReturnValue(signedInPermissions)
     mockedToggle.mockRejectedValue(new Error("server error"))
     const user = userEvent.setup()
@@ -100,10 +101,28 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
 
     await waitFor(() => expect(likeButton.getAttribute("aria-pressed")).toBe("false"))
     expect(likeButton.textContent).toContain("10")
+    expect(toast.error).toHaveBeenCalledWith(
+      "Could not update like status. Please try again.",
+    )
+  })
+
+  it("rolls back and opens the login dialog when a like fails with 401", async () => {
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    mockedToggle.mockRejectedValue(
+      new ApiRequestError("Unauthorized", "UNAUTHORIZED", 401),
+    )
+    const user = userEvent.setup()
+    renderCard()
+
+    const likeButton = screen.getByRole("button", { name: /like/i })
+    await user.click(likeButton)
+
+    await waitFor(() => expect(likeButton.getAttribute("aria-pressed")).toBe("false"))
+    expect(mockedOpenAuth).toHaveBeenCalledWith("login")
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  it("T6 C0d: does not reflect a post.liked change while mounted (D14 defect, flips in Task 2)", () => {
+  it("T6 C0d: reflects a post.liked change while mounted", () => {
     mockedPermissions.mockReturnValue(signedInPermissions)
     const { rerender } = render(
       <LanguageProvider>
@@ -120,7 +139,6 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
       </LanguageProvider>,
     )
 
-    // Defect (D14): internalLiked is seeded once and never reconciles.
-    expect(likeButton.getAttribute("aria-pressed")).toBe("false")
+    expect(likeButton.getAttribute("aria-pressed")).toBe("true")
   })
 })

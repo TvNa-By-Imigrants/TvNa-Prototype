@@ -20,13 +20,13 @@ import {
 import { PostCommentsDialog } from "@/components/page/feed/posts"
 import { toFeedComment, type FeedComment } from "@/components/page/feed/comments"
 import type { FeedPost } from "@/data"
+import { usePostLike } from "@/features/feed"
 import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { createComment, fetchComments } from "@/lib/comments-api"
 import { useOptionalPermissions } from "@/lib/permissions"
-import { togglePostLike } from "@/lib/posts-api"
 import { sharePost } from "@/lib/share-post"
 import { cn } from "@/lib/utils"
 
@@ -76,34 +76,45 @@ export function FeedCard({
   const full = variant === "full"
 
   const [internalLiked, setInternalLiked] = useState<boolean>(Boolean(post.liked))
-  const isLiked = liked !== undefined ? liked : internalLiked
+  const like = usePostLike()
+
+  // Displayed liked state: the `liked` prop when controlled, the local flag
+  // when callback-driven, or the viewer-scoped hook on the fallback path.
+  const isLiked =
+    liked !== undefined
+      ? liked
+      : onLikeToggle
+        ? internalLiked
+        : like.liked(post.id, Boolean(post.liked))
 
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [comments, setComments] = useState<FeedComment[]>([])
   const [commentCount, setCommentCount] = useState(post.stats.comments)
 
   const baseLikes = post.stats.likes - (post.liked ? 1 : 0)
-  const currentLikes = Math.max(0, baseLikes + (isLiked ? 1 : 0))
+  const currentLikes =
+    liked !== undefined || onLikeToggle
+      ? Math.max(0, baseLikes + (isLiked ? 1 : 0))
+      : like.likesCount(post.id, Boolean(post.liked), post.stats.likes)
 
   const handleLikeToggle = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    const nextLiked = !isLiked
-    if (liked === undefined) {
-      setInternalLiked(nextLiked)
+    if (liked !== undefined) {
+      onLikeToggle?.(post.id, !liked)
+      return
     }
     if (onLikeToggle) {
+      const nextLiked = !isLiked
+      setInternalLiked(nextLiked)
       onLikeToggle(post.id, nextLiked)
       return
     }
-    // Self-contained fallback: call the API directly (home/profile cards).
+    // Self-contained fallback (home/profile cards): single like path via the hook.
     if (!user) {
-      if (liked === undefined) setInternalLiked(isLiked)
       openAuthDialog("login")
       return
     }
-    void togglePostLike(post.id).catch(() => {
-      if (liked === undefined) setInternalLiked(isLiked)
-    })
+    like.toggle(post.id, Boolean(post.liked))
   }
 
   const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
