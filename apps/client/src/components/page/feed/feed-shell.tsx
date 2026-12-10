@@ -14,6 +14,7 @@ import {
   useFollowingPosts,
   useNotifications,
   usePostComments,
+  usePostLike,
 } from "@/features/feed"
 import {
   Tabs,
@@ -26,7 +27,6 @@ import { useLanguage } from "@/i18n"
 import { normalizeHandle } from "@/types/profile"
 import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
-import { togglePostLike } from "@/lib/posts-api"
 import { useOptionalPermissions } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
@@ -86,27 +86,13 @@ function FeedShellContent({
     return data?.pages.flatMap((page) => page.items.map(toFeedPost)) ?? []
   }, [controlledPosts, data, isControlled])
 
-  const [likedIds, setLikedIds] = useState<Set<string>>(() => {
-    const initial = new Set<string>(initialLikedPostIds)
-    for (const p of controlledPosts ?? []) {
-      if (p.liked) initial.add(p.id)
-    }
-    return initial
+  // Viewer-scoped liked state. Controlled mode seeds from props and never calls
+  // the API; uncontrolled mode performs the server toggle through the hook.
+  const like = usePostLike({
+    controlled: isControlled,
+    initialLikedIds: initialLikedPostIds,
+    onToggle: (postId, nextLiked) => onLikeToggle?.(postId, nextLiked),
   })
-
-  // Synchronize remote liked status when posts load
-  useEffect(() => {
-    if (isControlled || !data?.pages) return
-    setLikedIds((prev) => {
-      const next = new Set(prev)
-      for (const page of data.pages) {
-        for (const p of page.items) {
-          if (p.liked) next.add(p.id)
-        }
-      }
-      return next
-    })
-  }, [data, isControlled])
 
   // Comments for the currently open post dialog.
   const activeCommentsQuery = usePostComments(activePostId)
@@ -211,51 +197,6 @@ function FeedShellContent({
     return () => observer.disconnect()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
-  // Liking and unliking with optimistic update and rollback on error
-  const handleLikeToggle = async (postId: string, nextLiked: boolean) => {
-    const wasLiked = likedIds.has(postId)
-
-    // 1. Optimistic update
-    setLikedIds((prev) => {
-      const next = new Set(prev)
-      if (nextLiked) next.add(postId)
-      else next.delete(postId)
-      return next
-    })
-    onLikeToggle?.(postId, nextLiked)
-
-    // 2. API Request
-    if (!isControlled) {
-      try {
-        const result = await togglePostLike(postId)
-        setLikedIds((prev) => {
-          const next = new Set(prev)
-          if (result.liked) next.add(postId)
-          else next.delete(postId)
-          return next
-        })
-      } catch (err: unknown) {
-        // 3. Roll back optimistic state on failure
-        setLikedIds((prev) => {
-          const next = new Set(prev)
-          if (wasLiked) next.add(postId)
-          else next.delete(postId)
-          return next
-        })
-        onLikeToggle?.(postId, wasLiked)
-
-        if (
-          err instanceof ApiRequestError &&
-          (err.statusCode === 401 || err.code === "UNAUTHORIZED")
-        ) {
-          openAuthDialog("login")
-        } else {
-          toast.error(t("feed.likeFailed"))
-        }
-      }
-    }
-  }
-
   const submitComment = (post: FeedPost, text: string) => {
     if (!user) {
       openAuthDialog("login")
@@ -276,8 +217,8 @@ function FeedShellContent({
           <FeedPostCard
             key={post.id}
             post={post}
-            liked={likedIds.has(post.id)}
-            onLikeToggle={handleLikeToggle}
+            liked={like.liked(post.id, Boolean(post.liked))}
+            onLikeToggle={() => like.toggle(post.id, Boolean(post.liked))}
             commentCount={post.stats.comments}
             onOpenComments={() => setActivePostId(post.id)}
             onOpenAuthor={handleOpenAuthor}

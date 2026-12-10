@@ -195,12 +195,13 @@ describe("feed following posts across account switch", () => {
 })
 
 describe("feed like state across account switch", () => {
-  it("T6 C0a: B inherits A's liked state after a same-mounted switch (D7 defect, flips in Task 1)", async () => {
+  it("T6 C0a: B does not inherit A's liked state after a same-mounted switch", async () => {
     const user = userEvent.setup()
     meState.me = { id: "user-a", name: "User A" }
     mockedFetchPosts.mockResolvedValue(page([communityPost("post-x", "Post X", false)]))
     mockedTogglePostLike.mockResolvedValue({ id: "post-x", liked: true, likesCount: 1 })
-    renderFeed()
+    const { container } = renderFeed()
+    const tabsNode = container.querySelector('[data-slot="tabs"]')
 
     const likeButton = await screen.findByRole("button", { name: /^like$/i })
     await user.click(likeButton)
@@ -211,13 +212,14 @@ describe("feed like state across account switch", () => {
     await user.click(screen.getByRole("button", { name: "refresh" }))
     await screen.findByText("Post X")
 
-    // Defect (D7): the add-only liked set leaves X pressed for B.
+    // Same mounted FeedShell (no remount): B sees X unpressed.
     expect(
-      screen.getByRole("button", { name: /^unlike$/i }).getAttribute("aria-pressed"),
-    ).toBe("true")
+      screen.getByRole("button", { name: /^like$/i }).getAttribute("aria-pressed"),
+    ).toBe("false")
+    expect(container.querySelector('[data-slot="tabs"]')).toBe(tabsNode)
   })
 
-  it("T6 C0b: a guest inherits A's liked state after session expiry (D7 defect, flips in Task 1)", async () => {
+  it("T6 C0b: a guest does not see A's liked state after session expiry", async () => {
     const user = userEvent.setup()
     meState.me = { id: "user-a", name: "User A" }
     mockedFetchPosts.mockResolvedValue(page([communityPost("post-x", "Post X", false)]))
@@ -234,13 +236,13 @@ describe("feed like state across account switch", () => {
     })
     await screen.findByText("Post X")
 
-    // Defect (D7): the guest still sees A's liked X.
+    // The guest sees X unpressed: A's override is scoped to A.
     expect(
-      screen.getByRole("button", { name: /^unlike$/i }).getAttribute("aria-pressed"),
-    ).toBe("true")
+      screen.getByRole("button", { name: /^like$/i }).getAttribute("aria-pressed"),
+    ).toBe("false")
   })
 
-  it("T6 C0c: B shows A's in-flight like result after the switch (defect, flips in Task 1)", async () => {
+  it("T6 C0c: B does not show A's in-flight like result after the switch", async () => {
     const user = userEvent.setup()
     meState.me = { id: "user-a", name: "User A" }
     mockedFetchPosts.mockResolvedValue(page([communityPost("post-x", "Post X", false)]))
@@ -264,10 +266,10 @@ describe("feed like state across account switch", () => {
       resolveLike({ id: "post-x", liked: true, likesCount: 1 })
     })
 
-    // Defect: A's result leaks into the set B now reads.
+    // A's stale result is discarded; B still sees X unpressed.
     expect(
-      screen.getByRole("button", { name: /^unlike$/i }).getAttribute("aria-pressed"),
-    ).toBe("true")
+      screen.getByRole("button", { name: /^like$/i }).getAttribute("aria-pressed"),
+    ).toBe("false")
   })
 
   it("T6 C0f: B's own liked post stays pressed (positive control, must not flip)", async () => {
