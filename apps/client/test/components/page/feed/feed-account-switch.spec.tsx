@@ -194,8 +194,10 @@ describe("feed following posts across account switch", () => {
   })
 })
 
+// T6 like-state cases (plan ids C0a/C0b/C0c/C0f), flipped in Task 1 to assert
+// viewer-scoped behavior instead of the original D7 defect.
 describe("feed like state across account switch", () => {
-  it("T6 C0a: B does not inherit A's liked state after a same-mounted switch", async () => {
+  it("does not show A's liked state to B after a same-mounted switch", async () => {
     const user = userEvent.setup()
     meState.me = { id: "user-a", name: "User A" }
     mockedFetchPosts.mockResolvedValue(page([communityPost("post-x", "Post X", false)]))
@@ -219,7 +221,7 @@ describe("feed like state across account switch", () => {
     expect(container.querySelector('[data-slot="tabs"]')).toBe(tabsNode)
   })
 
-  it("T6 C0b: a guest does not see A's liked state after session expiry", async () => {
+  it("does not show A's liked state to a guest after session expiry", async () => {
     const user = userEvent.setup()
     meState.me = { id: "user-a", name: "User A" }
     mockedFetchPosts.mockResolvedValue(page([communityPost("post-x", "Post X", false)]))
@@ -242,7 +244,7 @@ describe("feed like state across account switch", () => {
     ).toBe("false")
   })
 
-  it("T6 C0c: B does not show A's in-flight like result after the switch", async () => {
+  it("does not show A's in-flight like result to B after the switch", async () => {
     const user = userEvent.setup()
     meState.me = { id: "user-a", name: "User A" }
     mockedFetchPosts.mockResolvedValue(page([communityPost("post-x", "Post X", false)]))
@@ -272,7 +274,7 @@ describe("feed like state across account switch", () => {
     ).toBe("false")
   })
 
-  it("T6 C0f: B's own liked post stays pressed (positive control, must not flip)", async () => {
+  it("keeps B's own liked post pressed", async () => {
     meState.me = { id: "user-b", name: "User B" }
     mockedFetchPosts.mockResolvedValue(page([communityPost("post-y", "Post Y", true)]))
     renderFeed()

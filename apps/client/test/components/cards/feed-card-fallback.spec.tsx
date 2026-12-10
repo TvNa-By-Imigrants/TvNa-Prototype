@@ -138,7 +138,8 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  it("T6 C0d: reflects a post.liked change while mounted", () => {
+  // T6 C0d, flipped in Task 2: the fallback reconciles with post.liked.
+  it("reflects a post.liked change while mounted", () => {
     mockedPermissions.mockReturnValue(signedInPermissions)
     const { rerender } = render(
       <LanguageProvider>
