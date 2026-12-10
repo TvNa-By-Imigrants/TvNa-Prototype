@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { FeedCard } from "@/components/cards/feed-card"
 import type { FeedPost } from "@/data"
 import { LanguageProvider } from "@/i18n"
+import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { useOptionalPermissions, type PermissionsValue } from "@/lib/permissions"
 import { togglePostLike } from "@/lib/posts-api"
@@ -89,7 +90,23 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
     await waitFor(() => expect(mockedToggle).toHaveBeenCalledWith("p1"))
   })
 
-  it("silently reverts an optimistic like when the request fails", async () => {
+  it("uses the server's like count when it differs from the optimistic value", async () => {
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    // Derived optimistic count is 11 (base 10 + 1); the server reports 42.
+    mockedToggle.mockResolvedValue({ id: "p1", liked: true, likesCount: 42 })
+    const user = userEvent.setup()
+    renderCard()
+
+    await user.click(screen.getByRole("button", { name: /like/i }))
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /unlike/i }).textContent).toContain(
+        "42",
+      ),
+    )
+  })
+
+  it("shows an error and reverts an optimistic like when the request fails", async () => {
     mockedPermissions.mockReturnValue(signedInPermissions)
     mockedToggle.mockRejectedValue(new Error("server error"))
     const user = userEvent.setup()
@@ -100,6 +117,45 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
 
     await waitFor(() => expect(likeButton.getAttribute("aria-pressed")).toBe("false"))
     expect(likeButton.textContent).toContain("10")
+    expect(toast.error).toHaveBeenCalledWith(
+      "Could not update like status. Please try again.",
+    )
+  })
+
+  it("rolls back and opens the login dialog when a like fails with 401", async () => {
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    mockedToggle.mockRejectedValue(
+      new ApiRequestError("Unauthorized", "UNAUTHORIZED", 401),
+    )
+    const user = userEvent.setup()
+    renderCard()
+
+    const likeButton = screen.getByRole("button", { name: /like/i })
+    await user.click(likeButton)
+
+    await waitFor(() => expect(likeButton.getAttribute("aria-pressed")).toBe("false"))
+    expect(mockedOpenAuth).toHaveBeenCalledWith("login")
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  // T6 C0d, flipped in Task 2: the fallback reconciles with post.liked.
+  it("reflects a post.liked change while mounted", () => {
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    const { rerender } = render(
+      <LanguageProvider>
+        <FeedCard post={post} />
+      </LanguageProvider>,
+    )
+
+    const likeButton = screen.getByRole("button", { name: /like/i })
+    expect(likeButton.getAttribute("aria-pressed")).toBe("false")
+
+    rerender(
+      <LanguageProvider>
+        <FeedCard post={{ ...post, liked: true }} />
+      </LanguageProvider>,
+    )
+
+    expect(likeButton.getAttribute("aria-pressed")).toBe("true")
   })
 })
