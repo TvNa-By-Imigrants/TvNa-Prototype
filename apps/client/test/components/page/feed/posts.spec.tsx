@@ -72,6 +72,7 @@ describe("FeedPostCard & PostCommentsDialog", () => {
         <FeedPostCard
           post={mockPost}
           commentCount={24}
+          liked={false}
           onOpenComments={vi.fn()}
         />
       </LanguageProvider>,
@@ -106,6 +107,7 @@ describe("FeedPostCard & PostCommentsDialog", () => {
         <FeedPostCard
           post={postWithCustomUrl}
           commentCount={10}
+          liked={false}
           onOpenComments={vi.fn()}
         />
       </LanguageProvider>,
@@ -117,15 +119,16 @@ describe("FeedPostCard & PostCommentsDialog", () => {
     expect(screen.queryByText("https://maps.app.goo.gl/riverside123")).toBeNull()
   })
 
-  it("toggles like optimistically and calls onLikeToggle", async () => {
+  it("renders controlled liked state and calls onLikeToggle with the next value", async () => {
     const user = userEvent.setup()
     const onLikeToggle = vi.fn()
 
-    render(
+    const { rerender } = render(
       <LanguageProvider>
         <FeedPostCard
           post={mockPost}
           commentCount={24}
+          liked={false}
           onLikeToggle={onLikeToggle}
           onOpenComments={vi.fn()}
         />
@@ -138,15 +141,22 @@ describe("FeedPostCard & PostCommentsDialog", () => {
 
     await user.click(likeBtn)
 
-    expect(likeBtn.getAttribute("aria-pressed")).toBe("true")
-    expect(likeBtn.textContent).toContain("129")
     expect(onLikeToggle).toHaveBeenCalledWith("feed-test-1", true)
 
-    await user.click(likeBtn)
+    rerender(
+      <LanguageProvider>
+        <FeedPostCard
+          post={mockPost}
+          commentCount={24}
+          liked={true}
+          onLikeToggle={onLikeToggle}
+          onOpenComments={vi.fn()}
+        />
+      </LanguageProvider>,
+    )
 
-    expect(likeBtn.getAttribute("aria-pressed")).toBe("false")
-    expect(likeBtn.textContent).toContain("128")
-    expect(onLikeToggle).toHaveBeenCalledWith("feed-test-1", false)
+    expect(likeBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(likeBtn.textContent).toContain("129")
   })
 
   it("triggers onOpenComments when clicking the comment button", async () => {
@@ -158,6 +168,7 @@ describe("FeedPostCard & PostCommentsDialog", () => {
         <FeedPostCard
           post={mockPost}
           commentCount={24}
+          liked={false}
           onOpenComments={onOpenComments}
         />
       </LanguageProvider>,
@@ -190,6 +201,7 @@ describe("FeedPostCard & PostCommentsDialog", () => {
         <FeedPostCard
           post={mockPost}
           commentCount={24}
+          liked={false}
           onOpenComments={vi.fn()}
         />
       </LanguageProvider>,

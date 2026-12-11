@@ -123,7 +123,7 @@ function AuthorLine({
 export type FeedPostCardProps = {
   post: FeedPost
   commentCount: number
-  liked?: boolean
+  liked: boolean
   onLikeToggle?: (postId: string, nextLiked: boolean) => void
   onOpenComments: (post: FeedPost) => void
   onOpenAuthor?: (handle: string) => void
@@ -133,26 +133,20 @@ export type FeedPostCardProps = {
 export function FeedPostCard({
   post,
   commentCount,
-  liked: controlledLiked,
+  liked,
   onLikeToggle,
   onOpenComments,
   onOpenAuthor,
   onShare,
 }: FeedPostCardProps) {
   const { language, t } = useLanguage()
-  const [internalLiked, setInternalLiked] = useState<boolean>(Boolean(post.liked))
-  const liked = controlledLiked !== undefined ? controlledLiked : internalLiked
   const [imageLoading, setImageLoading] = useState(true)
 
   const baseLikes = post.stats.likes - (post.liked ? 1 : 0)
   const currentLikes = Math.max(0, baseLikes + (liked ? 1 : 0))
 
   const handleLike = () => {
-    const next = !liked
-    if (controlledLiked === undefined) {
-      setInternalLiked(next)
-    }
-    onLikeToggle?.(post.id, next)
+    onLikeToggle?.(post.id, !liked)
   }
 
   const handleShare = async () => {
