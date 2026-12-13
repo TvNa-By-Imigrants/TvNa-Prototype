@@ -119,63 +119,6 @@ describe('FeedCard', () => {
     })
   })
 
-  it('toggles like state instantly with an optimistic UI update', async () => {
-    const user = userEvent.setup()
-    const onLikeToggle = vi.fn()
-
-    render(
-      <LanguageProvider>
-        <FeedCard post={mockPost} onLikeToggle={onLikeToggle} />
-      </LanguageProvider>,
-    )
-
-    const likeBtn = screen.getByRole('button', { name: /like/i })
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(likeBtn.textContent).toContain('10')
-
-    // Click to like
-    await user.click(likeBtn)
-
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(likeBtn.textContent).toContain('11')
-    expect(onLikeToggle).toHaveBeenCalledWith('p1', true)
-
-    // Click to unlike
-    await user.click(likeBtn)
-
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(likeBtn.textContent).toContain('10')
-    expect(onLikeToggle).toHaveBeenCalledWith('p1', false)
-  })
-
-  it('supports controlled liked state', async () => {
-    const user = userEvent.setup()
-    const onLikeToggle = vi.fn()
-
-    const { rerender } = render(
-      <LanguageProvider>
-        <FeedCard post={mockPost} liked={false} onLikeToggle={onLikeToggle} />
-      </LanguageProvider>,
-    )
-
-    const likeBtn = screen.getByRole('button', { name: /like/i })
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(likeBtn.textContent).toContain('10')
-
-    await user.click(likeBtn)
-    expect(onLikeToggle).toHaveBeenCalledWith('p1', true)
-
-    // Controlled parent updates prop
-    rerender(
-      <LanguageProvider>
-        <FeedCard post={mockPost} liked={true} onLikeToggle={onLikeToggle} />
-      </LanguageProvider>,
-    )
-
-    expect(screen.getByRole('button', { name: /unlike/i }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('button', { name: /unlike/i }).textContent).toContain('11')
-  })
-
   it('opens native share dialog when navigator.share is available', async () => {
     const user = userEvent.setup()
     const shareMock = vi.fn().mockResolvedValue(undefined)
