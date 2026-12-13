@@ -3,4 +3,3 @@ export { FeedPostCard, type FeedPostCardProps, PostCommentsDialog } from "./post
 export { AccountNotifications, LatestNews, SideActivity } from "./side-activity"
 export { type FeedComment } from "./comments"
 export { FeedPage } from "./feed-page"
-export { CommunityFeed, type CommunityFeedProps } from "./community-feed"
