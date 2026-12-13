@@ -42,24 +42,10 @@ import {
   type NotificationItem,
 } from "./side-activity"
 
-export type FeedShellProps = {
-  posts?: FeedPost[]
-  initialLikedPostIds?: string[]
-  onLikeToggle?: (postId: string, nextLiked: boolean) => void
-  onShare?: (post: FeedPost) => void
-  onOpenAuthor?: (handle: string) => void
-}
-
 const tabTriggerClass =
   "relative inline-flex h-auto flex-none items-center justify-center rounded-none border-0 border-b-2 border-b-transparent border-t-0 border-x-0 px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-active:border-0 data-active:border-b-2 data-active:border-b-primary data-active:border-t-0 data-active:border-x-0 data-active:text-primary data-active:font-semibold bg-transparent data-active:bg-transparent shadow-none after:hidden -mb-px"
 
-function FeedShellContent({
-  posts: controlledPosts,
-  initialLikedPostIds = [],
-  onLikeToggle,
-  onShare,
-  onOpenAuthor,
-}: FeedShellProps) {
+function FeedShellContent() {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState<string>("feed")
@@ -70,29 +56,22 @@ function FeedShellContent({
   const permissions = useOptionalPermissions()
   const user = permissions?.user
 
-  // Infinite query for community feed posts when posts are not controlled
-  const isControlled = controlledPosts !== undefined
+  // Infinite query for community feed posts
   const {
     data,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
     isLoading,
-  } = useCommunityPosts({ enabled: !isControlled, userId: user?.id ?? null })
+  } = useCommunityPosts({ enabled: true, userId: user?.id ?? null })
 
   // Flatten posts across pages
   const activePosts: FeedPost[] = useMemo(() => {
-    if (isControlled) return controlledPosts ?? []
     return data?.pages.flatMap((page) => page.items.map(toFeedPost)) ?? []
-  }, [controlledPosts, data, isControlled])
+  }, [data])
 
-  // Viewer-scoped liked state. Controlled mode seeds from props and never calls
-  // the API; uncontrolled mode performs the server toggle through the hook.
-  const like = usePostLike({
-    controlled: isControlled,
-    initialLikedIds: initialLikedPostIds,
-    onToggle: (postId, nextLiked) => onLikeToggle?.(postId, nextLiked),
-  })
+  // Viewer-scoped liked state: performs the server toggle through the hook.
+  const like = usePostLike()
 
   // Comments for the currently open post dialog.
   const activeCommentsQuery = usePostComments(activePostId)
@@ -146,14 +125,10 @@ function FeedShellContent({
   const activePost = activePosts.find((post) => post.id === activePostId) ?? null
 
   const handleOpenAuthor = (handle: string) => {
-    if (onOpenAuthor) {
-      onOpenAuthor(handle)
-    } else {
-      void navigate({
-        to: "/profile/$handle",
-        params: { handle: normalizeHandle(handle) },
-      })
-    }
+    void navigate({
+      to: "/profile/$handle",
+      params: { handle: normalizeHandle(handle) },
+    })
   }
 
   // Header hide on scroll
@@ -207,7 +182,7 @@ function FeedShellContent({
 
   const feedList = (
     <section aria-label={t("nav.feed")} className="flex min-w-0 flex-col gap-4">
-      {isLoading && !isControlled ? (
+      {isLoading ? (
         <div data-testid="feed-loading-skeleton" className="flex flex-col gap-4">
           <Skeleton className="h-64 w-full rounded-2xl" />
           <Skeleton className="h-64 w-full rounded-2xl" />
@@ -222,7 +197,6 @@ function FeedShellContent({
             commentCount={post.stats.comments}
             onOpenComments={() => setActivePostId(post.id)}
             onOpenAuthor={handleOpenAuthor}
-            onShare={onShare}
           />
         ))
       )}
@@ -326,7 +300,7 @@ function FeedShellContent({
   )
 }
 
-function FeedShellFallback(props: FeedShellProps) {
+function FeedShellFallback() {
   const [fallbackClient] = useState(
     () =>
       new QueryClient({
@@ -337,17 +311,17 @@ function FeedShellFallback(props: FeedShellProps) {
   )
   return (
     <QueryClientProvider client={fallbackClient}>
-      <FeedShellContent {...props} />
+      <FeedShellContent />
     </QueryClientProvider>
   )
 }
 
-export function FeedShell(props: FeedShellProps) {
+export function FeedShell() {
   const existingClient = useContext(QueryClientContext)
 
   if (!existingClient) {
-    return <FeedShellFallback {...props} />
+    return <FeedShellFallback />
   }
 
-  return <FeedShellContent {...props} />
+  return <FeedShellContent />
 }
