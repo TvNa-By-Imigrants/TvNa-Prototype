@@ -1,4 +1,4 @@
-export { FeedShell, type FeedShellProps } from "./feed-shell"
+export { FeedShell } from "./feed-shell"
 export { FeedPostCard, type FeedPostCardProps, PostCommentsDialog } from "./posts"
 export { AccountNotifications, LatestNews, SideActivity } from "./side-activity"
 export { type FeedComment } from "./comments"

@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { FeedShell } from '@/components/page/feed/feed-shell'
-import type { FeedPost } from '@/data'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
 import { ApiRequestError } from '@/lib/api'
@@ -143,17 +142,7 @@ const followingPost = {
   description: 'News from a followed account',
 }
 
-const controlledPost: FeedPost = {
-  id: 'controlled-1',
-  title: 'Controlled post title',
-  description: 'Rendered from props, no API call',
-  image: '',
-  stats: { likes: 0, comments: 0, views: 0 },
-  author: { id: 'user-a', name: 'Dara', handle: '@dara', verified: true },
-  liked: false,
-}
-
-function renderFeed(props?: { posts?: FeedPost[] }) {
+function renderFeed() {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -163,7 +152,7 @@ function renderFeed(props?: { posts?: FeedPost[] }) {
   const utils = render(
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
-        <FeedShell posts={props?.posts} />
+        <FeedShell />
       </LanguageProvider>
     </QueryClientProvider>,
   )
@@ -196,13 +185,6 @@ describe('Feed characterization (T2 Task 0)', () => {
     expect(mockedFetchPosts).toHaveBeenCalledTimes(1)
     expect(mockedFetchPosts).toHaveBeenCalledWith({ page: 1, limit: 10 })
     expect(screen.queryByTestId('feed-sentinel')).toBeNull()
-  })
-
-  it('controlled posts make no community post request', async () => {
-    renderFeed({ posts: [controlledPost] })
-
-    expect(await screen.findByText('Controlled post title')).toBeTruthy()
-    expect(mockedFetchPosts).not.toHaveBeenCalled()
   })
 
   it('opens a post and fetches its comments', async () => {
