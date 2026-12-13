@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -111,6 +111,7 @@ function renderFeedShell() {
 
 describe("Feed Integration (SCRUM-46 / INT-401)", () => {
   let observerCallback: (entries: IntersectionObserverEntry[]) => void
+  const originalNavigator = { ...globalThis.navigator }
 
   beforeEach(() => {
     localStorage.setItem("tvna-language", "en")
@@ -128,6 +129,14 @@ describe("Feed Integration (SCRUM-46 / INT-401)", () => {
 
     Object.defineProperty(globalThis, "IntersectionObserver", {
       value: MockIntersectionObserver,
+      configurable: true,
+      writable: true,
+    })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, "navigator", {
+      value: originalNavigator,
       configurable: true,
       writable: true,
     })
@@ -276,5 +285,112 @@ describe("Feed Integration (SCRUM-46 / INT-401)", () => {
     })
 
     expect(mockedOpenAuthDialog).toHaveBeenCalledWith("login")
+  })
+
+  it("renders community posts with media and author information", async () => {
+    mockedFetchPosts.mockResolvedValueOnce({
+      items: [mockPost1, mockPost2],
+      posts: [mockPost1, mockPost2],
+      total: 2,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+    })
+
+    renderFeedShell()
+
+    expect(await screen.findByText("Batch 1: Riverside Morning")).toBeTruthy()
+    expect(
+      screen.getAllByText("Sunny morning walk along Sisowath Quay").length,
+    ).toBeGreaterThan(0)
+    expect(screen.getAllByText("Dara").length).toBeGreaterThan(0)
+    const firstImages = screen.getAllByRole("img", {
+      name: /Batch 1: Riverside Morning/i,
+    })
+    expect(firstImages[0]?.getAttribute("src")).toBe(
+      "https://example.com/riverside.webp",
+    )
+
+    expect(screen.getByText("Batch 2: Evening Hotpot")).toBeTruthy()
+    expect(
+      screen.getAllByText("Dinner with friends at Toul Kork").length,
+    ).toBeGreaterThan(0)
+    expect(screen.getAllByText("Sophea").length).toBeGreaterThan(0)
+    const secondImages = screen.getAllByRole("img", {
+      name: /Batch 2: Evening Hotpot/i,
+    })
+    expect(secondImages[0]?.getAttribute("src")).toBe(
+      "https://example.com/hotpot.webp",
+    )
+  })
+
+  it("shares a post through the native share dialog when available", async () => {
+    const user = userEvent.setup()
+    const shareMock = vi.fn().mockResolvedValue(undefined)
+
+    Object.defineProperty(globalThis, "navigator", {
+      value: { ...originalNavigator, share: shareMock },
+      configurable: true,
+      writable: true,
+    })
+
+    mockedFetchPosts.mockResolvedValueOnce({
+      items: [mockPost1],
+      posts: [mockPost1],
+      total: 1,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+    })
+
+    renderFeedShell()
+    expect(await screen.findByText("Batch 1: Riverside Morning")).toBeTruthy()
+
+    const shareButtons = screen.getAllByRole("button", { name: /^share$/i })
+    await user.click(shareButtons[0]!)
+
+    expect(shareMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Batch 1: Riverside Morning",
+        text: "Sunny morning walk along Sisowath Quay",
+        url: expect.stringContaining("/feed#post-batch-1"),
+      }),
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("copies a post link to the clipboard and shows a confirmation toast", async () => {
+    const user = userEvent.setup()
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+
+    Object.defineProperty(globalThis, "navigator", {
+      value: {
+        ...originalNavigator,
+        share: undefined,
+        clipboard: { writeText: writeTextMock },
+      },
+      configurable: true,
+      writable: true,
+    })
+
+    mockedFetchPosts.mockResolvedValueOnce({
+      items: [mockPost1, mockPost2],
+      posts: [mockPost1, mockPost2],
+      total: 2,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+    })
+
+    renderFeedShell()
+    expect(await screen.findByText("Batch 1: Riverside Morning")).toBeTruthy()
+
+    const shareButtons = screen.getAllByRole("button", { name: /^share$/i })
+    await user.click(shareButtons[1]!)
+
+    expect(writeTextMock).toHaveBeenCalledWith(
+      expect.stringContaining("/feed#post-batch-2"),
+    )
+    expect(toast.success).toHaveBeenCalledWith("Post link copied to clipboard")
   })
 })
