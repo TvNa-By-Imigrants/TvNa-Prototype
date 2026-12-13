@@ -43,10 +43,6 @@ export type FeedCardProps = {
   className?: string
   /** `full` reorders the card for a one-column feed; grid keeps photo first. */
   variant?: "grid" | "full"
-  /** Optional custom share handler. Defaults to native share with clipboard fallback. */
-  onShare?: (post: FeedPost) => void
-  /** Optional comment click handler. */
-  onComment?: (post: FeedPost) => void
 }
 
 /**
@@ -60,8 +56,6 @@ export function FeedCard({
   post,
   className,
   variant = "grid",
-  onShare,
-  onComment,
 }: FeedCardProps) {
   const { t } = useLanguage()
   const navigate = useNavigate()
@@ -95,11 +89,7 @@ export function FeedCard({
 
   const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    if (onShare) {
-      onShare(post)
-    } else {
-      await sharePost(post, { successToast: t("card.linkCopied") })
-    }
+    await sharePost(post, { successToast: t("card.linkCopied") })
   }
 
   const openComments = () => {
@@ -130,11 +120,7 @@ export function FeedCard({
 
   const handleComment = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    if (onComment) {
-      onComment(post)
-    } else {
-      openComments()
-    }
+    openComments()
   }
 
   // Browsing an author is public; visitors navigate directly to the author profile.
