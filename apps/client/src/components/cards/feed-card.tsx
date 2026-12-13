@@ -43,10 +43,6 @@ export type FeedCardProps = {
   className?: string
   /** `full` reorders the card for a one-column feed; grid keeps photo first. */
   variant?: "grid" | "full"
-  /** Controlled liked state. When omitted, the card manages optimistic state internally. */
-  liked?: boolean
-  /** Callback fired immediately when like state toggles. */
-  onLikeToggle?: (postId: string, nextLiked: boolean) => void
   /** Optional custom share handler. Defaults to native share with clipboard fallback. */
   onShare?: (post: FeedPost) => void
   /** Optional comment click handler. */
@@ -64,8 +60,6 @@ export function FeedCard({
   post,
   className,
   variant = "grid",
-  liked,
-  onLikeToggle,
   onShare,
   onComment,
 }: FeedCardProps) {
@@ -75,41 +69,23 @@ export function FeedCard({
   const user = permissions?.user
   const full = variant === "full"
 
-  const [internalLiked, setInternalLiked] = useState<boolean>(Boolean(post.liked))
   const like = usePostLike()
 
-  // Displayed liked state: the `liked` prop when controlled, the local flag
-  // when callback-driven, or the viewer-scoped hook on the fallback path.
-  const isLiked =
-    liked !== undefined
-      ? liked
-      : onLikeToggle
-        ? internalLiked
-        : like.liked(post.id, Boolean(post.liked))
+  // Viewer-scoped liked state through the single hook path (home/profile).
+  const isLiked = like.liked(post.id, Boolean(post.liked))
 
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [comments, setComments] = useState<FeedComment[]>([])
   const [commentCount, setCommentCount] = useState(post.stats.comments)
 
-  const baseLikes = post.stats.likes - (post.liked ? 1 : 0)
-  const currentLikes =
-    liked !== undefined || onLikeToggle
-      ? Math.max(0, baseLikes + (isLiked ? 1 : 0))
-      : like.likesCount(post.id, Boolean(post.liked), post.stats.likes)
+  const currentLikes = like.likesCount(
+    post.id,
+    Boolean(post.liked),
+    post.stats.likes,
+  )
 
   const handleLikeToggle = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    if (liked !== undefined) {
-      onLikeToggle?.(post.id, !liked)
-      return
-    }
-    if (onLikeToggle) {
-      const nextLiked = !isLiked
-      setInternalLiked(nextLiked)
-      onLikeToggle(post.id, nextLiked)
-      return
-    }
-    // Self-contained fallback (home/profile cards): single like path via the hook.
     if (!user) {
       openAuthDialog("login")
       return
