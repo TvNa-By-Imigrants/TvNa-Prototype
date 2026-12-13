@@ -19,15 +19,6 @@ type LikeOverride = {
   likesCount?: number
 }
 
-export type UsePostLikeOptions = {
-  /** True in controlled mode: toggles update local state only (no API call). */
-  controlled?: boolean
-  /** Initial liked post ids (controlled-mode seed, e.g. initialLikedPostIds). */
-  initialLikedIds?: string[]
-  /** Invoked with (postId, nextLiked) on every optimistic update. */
-  onToggle?: (postId: string, nextLiked: boolean) => void
-}
-
 /**
  * Single like path for the feed. Holds the current viewer's optimistic like
  * overrides and performs the server toggle with optimistic update, server
@@ -38,22 +29,14 @@ export type UsePostLikeOptions = {
  * mutation so callers can use it without a mounted QueryClientProvider
  * (FeedCard renders on home/profile outside the feed's query client).
  */
-export function usePostLike(options: UsePostLikeOptions = {}) {
+export function usePostLike() {
   const { t } = useLanguage()
   const permissions = useOptionalPermissions()
   const viewerId = permissions?.user?.id ?? null
   const viewerIdRef = useRef(viewerId)
   viewerIdRef.current = viewerId
 
-  const [overrides, setOverrides] = useState<Record<string, LikeOverride>>(
-    () => {
-      const seeded: Record<string, LikeOverride> = {}
-      for (const id of options.initialLikedIds ?? []) {
-        seeded[id] = { viewerId: null, liked: true }
-      }
-      return seeded
-    },
-  )
+  const [overrides, setOverrides] = useState<Record<string, LikeOverride>>({})
   // In-flight post ids. A ref (not state) so two synchronous toggles see the
   // guard immediately, without waiting for a re-render between them.
   const pendingRef = useRef<Set<string>>(new Set())
@@ -97,9 +80,6 @@ export function usePostLike(options: UsePostLikeOptions = {}) {
       ...prev,
       [postId]: { viewerId: capturedViewerId, liked: nextLiked },
     }))
-    options.onToggle?.(postId, nextLiked)
-
-    if (options.controlled) return
 
     pendingRef.current.add(postId)
 

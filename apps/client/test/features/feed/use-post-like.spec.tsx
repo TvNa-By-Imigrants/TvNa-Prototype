@@ -146,22 +146,4 @@ describe("usePostLike", () => {
 
     expect(result.current.liked("p1", false)).toBe(false)
   })
-
-  it("seeds and toggles locally in controlled mode without calling the API", () => {
-    const onToggle = vi.fn()
-    const { result } = renderHook(
-      () => usePostLike({ controlled: true, initialLikedIds: ["p2"], onToggle }),
-      { wrapper },
-    )
-
-    expect(result.current.liked("p2", false)).toBe(true)
-
-    act(() => {
-      result.current.toggle("p2", false)
-    })
-
-    expect(result.current.liked("p2", false)).toBe(false)
-    expect(onToggle).toHaveBeenCalledWith("p2", false)
-    expect(mockedTogglePostLike).not.toHaveBeenCalled()
-  })
 })
