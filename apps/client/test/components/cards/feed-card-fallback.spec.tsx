@@ -90,6 +90,24 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
     await waitFor(() => expect(mockedToggle).toHaveBeenCalledWith("p1"))
   })
 
+  it("updates the like optimistically before the API resolves", async () => {
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    mockedToggle.mockReturnValue(new Promise<never>(() => {}))
+    const user = userEvent.setup()
+    renderCard()
+
+    const likeButton = screen.getByRole("button", { name: /like/i })
+    expect(likeButton.getAttribute("aria-pressed")).toBe("false")
+    expect(likeButton.textContent).toContain("10")
+
+    await user.click(likeButton)
+
+    // Optimistic update: the API promise is still pending.
+    expect(likeButton.getAttribute("aria-pressed")).toBe("true")
+    expect(likeButton.textContent).toContain("11")
+    expect(mockedToggle).toHaveBeenCalledWith("p1")
+  })
+
   it("uses the server's like count when it differs from the optimistic value", async () => {
     mockedPermissions.mockReturnValue(signedInPermissions)
     // Derived optimistic count is 11 (base 10 + 1); the server reports 42.
