@@ -7,6 +7,8 @@ import type { SessionUser } from '@repo/contracts'
 import { CreatePostDialog, MAX_PHOTO_SIZE_BYTES } from '@/components/page/create-post'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
+import { ApiRequestError } from '@/lib/api'
+import { onAuthDialogRequest, takeAuthDialogRequest } from '@/lib/auth-dialog'
 import { createPost } from '@/lib/posts-api'
 
 const toastSuccess = vi.fn()
@@ -40,19 +42,25 @@ function renderDialog(onPublished = vi.fn(), onOpenChange: (open: boolean) => vo
     defaultOptions: { queries: { retry: false } },
   })
 
-  render(
+  const tree = (open: boolean) => (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
         <CreatePostDialog
-          open
+          open={open}
           onOpenChange={onOpenChange}
           user={user}
           onPublished={onPublished}
         />
       </LanguageProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
-  return { onPublished }
+
+  const view = render(tree(true))
+  return {
+    onPublished,
+    rerender: (open: boolean) => view.rerender(tree(open)),
+    unmount: view.unmount,
+  }
 }
 
 /** A promise whose resolution the test controls, for ordering assertions. */
@@ -350,6 +358,146 @@ describe('CreatePostDialog', () => {
       location: null,
       locationUrl: null,
     })
+  })
+
+  it('adds a supported photo dropped on the body and opens the photo zone', async () => {
+    stubObjectUrl()
+    renderDialog()
+
+    fireDrop(screen.getByLabelText(appEn.createPost.bodyLabel), [
+      image('drop.png', 'image/png'),
+    ])
+
+    await waitFor(() => expect(screen.getByLabelText(appEn.createPost.photoInput)).toBeTruthy())
+    expect(document.querySelector('img[src="blob:drop.png"]')).not.toBeNull()
+  })
+
+  it('hides the add-more tile once four photos are attached', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(
+      screen.getByLabelText(appEn.createPost.photoInput),
+      Array.from({ length: 4 }, (_, index) => image(`cap${index}.png`)),
+    )
+
+    expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(4)
+    expect(screen.queryByText(appEn.createPost.photoAddMore)).toBeNull()
+  })
+
+  it('reveals the photo picker and toggles the location panel from the footer', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    const photoButton = screen.getByRole('button', { name: appEn.createPost.photoButton })
+    expect(photoButton.getAttribute('aria-pressed')).toBe('false')
+    await userEvent_.click(photoButton)
+    expect(photoButton.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByLabelText(appEn.createPost.photoInput)).toBeTruthy()
+
+    const locationButton = screen.getByRole('button', { name: appEn.createPost.locationButton })
+    expect(locationButton.getAttribute('aria-pressed')).toBe('false')
+    await userEvent_.click(locationButton)
+    expect(locationButton.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByLabelText(appEn.createPost.locationNameLabel)).toBeTruthy()
+
+    await userEvent_.click(locationButton)
+    expect(locationButton.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByLabelText(appEn.createPost.locationNameLabel)).toBeNull()
+  })
+
+  it('removes a collapsed location chip and publishes without a location', async () => {
+    const userEvent_ = userEvent.setup()
+    const { onPublished } = renderDialog()
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Chip stop')
+    const locationButton = screen.getByRole('button', { name: appEn.createPost.locationButton })
+    await userEvent_.click(locationButton)
+    await userEvent_.type(
+      screen.getByLabelText(appEn.createPost.locationNameLabel),
+      'Wat Phnom',
+    )
+    // Closing the panel renders the collapsed chip for the same location.
+    await userEvent_.click(locationButton)
+    expect(screen.getByText('Wat Phnom')).toBeTruthy()
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.removeLocation }))
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+    expect(onPublished.mock.calls[0][0]).toMatchObject({
+      body: 'Chip stop',
+      location: null,
+      locationUrl: null,
+    })
+  })
+
+  it('starts a fresh draft when the dialog is reopened', async () => {
+    const userEvent_ = userEvent.setup()
+    const { rerender } = renderDialog()
+
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Half-written draft')
+
+    rerender(false)
+    rerender(true)
+
+    const body = screen.getByLabelText(appEn.createPost.bodyLabel) as HTMLTextAreaElement
+    expect(body.value).toBe('')
+  })
+
+  it('revokes every tracked object URL when the dialog unmounts', async () => {
+    const { revoke } = stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    const { unmount } = renderDialog()
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(screen.getByLabelText(appEn.createPost.photoInput), image('leak.png'))
+
+    unmount()
+
+    expect(revoke).toHaveBeenCalledWith('blob:leak.png')
+  })
+
+  it('opens the auth dialog instead of toasting on an unauthorized publish', async () => {
+    const userEvent_ = userEvent.setup()
+    const handler = vi.fn()
+    const unsubscribe = onAuthDialogRequest(handler)
+    mockedCreatePost.mockRejectedValueOnce(
+      new ApiRequestError('Unauthorized', 'UNAUTHORIZED', 401),
+    )
+
+    try {
+      renderDialog()
+      await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Needs login')
+      await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+      await waitFor(() => expect(handler).toHaveBeenCalledTimes(1))
+      expect(takeAuthDialogRequest()).toBe('login')
+      expect(toastError).not.toHaveBeenCalled()
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('toasts on a generic publish failure and keeps the dialog open', async () => {
+    const userEvent_ = userEvent.setup()
+    const onOpenChange = vi.fn()
+    mockedCreatePost.mockRejectedValueOnce(new Error('gateway down'))
+
+    renderDialog(vi.fn(), onOpenChange)
+    await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Try again')
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(appEn.createPost.errPublishFailed),
+    )
+    expect(onOpenChange).not.toHaveBeenCalled()
+    const submit = screen.getByRole('button', { name: appEn.createPost.submit })
+    expect((submit as HTMLButtonElement).disabled).toBe(false)
   })
 })
 
