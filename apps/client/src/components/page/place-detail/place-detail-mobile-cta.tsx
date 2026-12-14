@@ -1,11 +1,9 @@
 import { CalendarPlusIcon, CheckCircle2Icon, NavigationIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import type { Place } from "@repo/contracts"
 import { useLanguage } from "@/i18n"
 
 export type PlaceDetailMobileCtaProps = {
-  place: Place
   isAddedToPlan: boolean
   onViewOnMap: () => void
   onAddToPlan: () => void

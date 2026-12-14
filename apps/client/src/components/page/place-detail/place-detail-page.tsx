@@ -171,7 +171,6 @@ export function PlaceDetailPage({
 
       {/* 3. Mobile Elevated Sticky Bottom CTA Bar */}
       <PlaceDetailMobileCta
-        place={place}
         isAddedToPlan={isAddedToPlan}
         onViewOnMap={handleViewOnMap}
         onAddToPlan={handleAddToPlan}

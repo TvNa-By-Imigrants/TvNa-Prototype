@@ -226,14 +226,17 @@ describe('PlaceDetailPage (DE Design)', () => {
   describe('Characterization: share failure (D21)', () => {
     it('shows copied feedback even when the clipboard write rejects (current behavior; D21)', async () => {
       const user = userEvent.setup();
+      const writeText = vi.fn().mockRejectedValue(new Error('denied'));
       Object.defineProperty(navigator, 'clipboard', {
-        value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+        value: { writeText },
         configurable: true,
       });
       renderPage();
 
       await user.click(screen.getByRole('button', { name: /share/i }));
 
+      // Ensure the rejection path is the one under test, not the no-clipboard path.
+      expect(writeText).toHaveBeenCalledTimes(1);
       expect(await screen.findByText('Link copied to clipboard!')).toBeDefined();
     });
   });
