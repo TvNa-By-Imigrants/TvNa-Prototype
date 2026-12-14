@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlaceDetailPage } from '@/components/page/place-detail';
 import { LanguageProvider } from '@/i18n';
 import type { Place } from '@repo/contracts';
@@ -50,6 +50,10 @@ describe('PlaceDetailPage (DE Design)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.setItem('tvna-language', 'en');
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'clipboard');
   });
 
   describe('Top Navigation Bar', () => {
@@ -216,6 +220,156 @@ describe('PlaceDetailPage (DE Design)', () => {
 
       // Verify confirmed visual feedback
       expect(screen.getAllByText('Added to Plan').length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('Characterization: share failure (D21)', () => {
+    it('shows copied feedback even when the clipboard write rejects (current behavior; D21)', async () => {
+      const user = userEvent.setup();
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+        configurable: true,
+      });
+      renderPage();
+
+      await user.click(screen.getByRole('button', { name: /share/i }));
+
+      expect(await screen.findByText('Link copied to clipboard!')).toBeDefined();
+    });
+  });
+
+  describe('Characterization: photo boundaries', () => {
+    it('wraps from the first photo to the last with Previous and from the last to the first with Next', async () => {
+      const user = userEvent.setup();
+      const multiPhotos = [
+        'https://res.cloudinary.com/daqze8ogx/image/upload/v1/photo1.webp',
+        'https://res.cloudinary.com/daqze8ogx/image/upload/v1/photo2.webp',
+        'https://res.cloudinary.com/daqze8ogx/image/upload/v1/photo3.webp',
+      ];
+      renderPage({ photos: multiPhotos });
+
+      // Previous from index 0 wraps to the last photo.
+      await user.click(screen.getByLabelText('Previous photo'));
+      expect(
+        screen.getByAltText('Tatsuya Bookstore Cafe - photo 3').getAttribute('src'),
+      ).toBe(multiPhotos[2]);
+      expect(screen.getByText('3 of 3')).toBeDefined();
+
+      // Next from the last photo wraps back to the first.
+      await user.click(screen.getByLabelText('Next photo'));
+      expect(
+        screen.getByAltText('Tatsuya Bookstore Cafe - photo 1').getAttribute('src'),
+      ).toBe(multiPhotos[0]);
+      expect(screen.getByText('1 of 3')).toBeDefined();
+    });
+  });
+
+  describe('Characterization: View on Map callback vs navigation', () => {
+    it('calls onViewOnMap with the place and does not navigate when provided', async () => {
+      const user = userEvent.setup();
+      const onViewOnMap = vi.fn();
+      renderPage({ onViewOnMap });
+
+      await user.click(screen.getAllByRole('button', { name: /view on map/i })[0]!);
+
+      expect(onViewOnMap).toHaveBeenCalledWith(mockPlace);
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('navigates to /map with the place id when onViewOnMap is not provided', async () => {
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(screen.getAllByRole('button', { name: /view on map/i })[0]!);
+
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: '/map',
+        search: { place: mockPlace.id },
+      });
+      expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Characterization: Add to Plan across both CTAs', () => {
+    it('calls onAddToPlan once and marks both CTAs as added', async () => {
+      const user = userEvent.setup();
+      const onAddToPlan = vi.fn();
+      renderPage({ onAddToPlan });
+
+      const planButtons = screen.getAllByRole('button', { name: /add to plan/i });
+      expect(planButtons).toHaveLength(2);
+
+      await user.click(planButtons[0]!);
+
+      expect(onAddToPlan).toHaveBeenCalledTimes(1);
+      expect(onAddToPlan).toHaveBeenCalledWith(mockPlace);
+      expect(screen.getAllByText('Added to Plan')).toHaveLength(2);
+    });
+  });
+
+  describe('Characterization: rating hover preview (class-coupled)', () => {
+    it('previews the hovered rating and commits the clicked rating', async () => {
+      const user = userEvent.setup();
+      renderPage();
+
+      const starButtons = screen.getAllByRole('button', { name: /rate \d stars/i });
+      const star4 = starButtons[3]!;
+
+      await user.hover(star4);
+
+      // Class-coupled: filled stars carry `fill-rating` on the icon.
+      const hoveredStars = screen.getAllByRole('button', { name: /rate \d stars/i });
+      for (let i = 0; i < 4; i += 1) {
+        expect(hoveredStars[i]!.querySelector('svg')?.getAttribute('class')).toContain(
+          'fill-rating',
+        );
+      }
+      expect(
+        hoveredStars[4]!.querySelector('svg')?.getAttribute('class'),
+      ).not.toContain('fill-rating');
+
+      await user.unhover(star4);
+
+      // After leaving, no star is filled until a rating is committed.
+      const clearedStars = screen.getAllByRole('button', { name: /rate \d stars/i });
+      for (const star of clearedStars) {
+        expect(star.querySelector('svg')?.getAttribute('class')).not.toContain(
+          'fill-rating',
+        );
+      }
+
+      await user.click(clearedStars[2]!);
+
+      expect(screen.getByText('Thank you for your rating! (3/5)')).toBeDefined();
+    });
+  });
+
+  describe('Characterization: 24 hours venue', () => {
+    // The `card.open24Hours` translation renders as "24 hours"; the badge
+    // replaces the raw hours string when either 24-hour check is true.
+    it('shows the 24 hours badge when is24Hours is true', () => {
+      renderPage({ place: { ...mockPlace, is24Hours: true, hours: undefined } });
+
+      expect(screen.getByText('24 hours')).toBeDefined();
+    });
+
+    it('shows the 24 hours badge when hours is the lowercase "24 hours"', () => {
+      renderPage({ place: { ...mockPlace, is24Hours: false, hours: '24 hours' } });
+
+      expect(screen.getByText('24 hours')).toBeDefined();
+    });
+  });
+
+  describe('Characterization: mobile CTA bar', () => {
+    it('renders its own View on Map and Add to Plan controls inside the mobile CTA bar', () => {
+      renderPage();
+
+      const bar = document.querySelector('[data-slot="mobile-cta-bar"]');
+      expect(bar).not.toBeNull();
+
+      const mobile = within(bar as HTMLElement);
+      expect(mobile.getByRole('button', { name: /view on map/i })).toBeDefined();
+      expect(mobile.getByRole('button', { name: /add to plan/i })).toBeDefined();
     });
   });
 });
