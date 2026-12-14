@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { useNavigate } from "@tanstack/react-router"
 import {
   CalendarDaysIcon,
-  CompassIcon,
-  FileQuestionIcon,
   LockKeyholeIcon,
   MapPinIcon,
 } from "lucide-react"
@@ -28,6 +26,7 @@ import { useProfileContext } from "@/lib/profile-context"
 import { cn } from "@/lib/utils"
 
 import { EditProfileDialog } from "./edit-profile-dialog"
+import { ProfileEmptyState } from "./profile-empty-state"
 import { ProfileHeader } from "./profile-header"
 
 // GitHub's line treatment: the underline belongs to the label, not the row.
@@ -62,34 +61,6 @@ function IntroCard({ profile }: { profile: Profile }) {
         </p>
       </div>
     </Card>
-  )
-}
-
-function EmptyState({
-  title,
-  body,
-}: {
-  title: string
-  body: string
-}) {
-  const { t } = useLanguage()
-
-  return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border p-8 text-center">
-      <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <FileQuestionIcon aria-hidden="true" className="size-5" />
-      </span>
-      <div className="flex flex-col gap-1">
-        <p className="font-medium text-foreground">{title}</p>
-        <p className="text-sm text-muted-foreground">{body}</p>
-      </div>
-      <Link to="/place">
-        <Button variant="outline" className="gap-2">
-          <CompassIcon aria-hidden="true" className="size-4" />
-          {t("profile.explorePlaces")}
-        </Button>
-      </Link>
-    </div>
   )
 }
 
@@ -396,7 +367,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
                 ))}
               </div>
             ) : (
-              <EmptyState
+              <ProfileEmptyState
                 title={t("profile.emptyPostsTitle")}
                 body={t("profile.emptyPostsBody")}
               />
@@ -431,7 +402,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
                   ))}
                 </div>
               ) : (
-                <EmptyState
+                <ProfileEmptyState
                   title={t("profile.emptyPlansTitle")}
                   body={t("profile.emptyPlansBody")}
                 />
