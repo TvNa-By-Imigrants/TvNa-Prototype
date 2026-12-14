@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { LockKeyholeIcon } from "lucide-react"
 
-import { FeedCard, PlanCard } from "@/components/cards"
+import { PlanCard } from "@/components/cards"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { NotFoundPage } from "@/components/page/not-found"
@@ -23,6 +23,7 @@ import { EditProfileDialog } from "./edit-profile-dialog"
 import { ProfileEmptyState } from "./profile-empty-state"
 import { ProfileHeader } from "./profile-header"
 import { ProfileIntroCard } from "./profile-intro-card"
+import { ProfilePostList } from "./profile-post-list"
 import { ProfileTabs, type ProfileTab } from "./profile-tabs"
 
 export type ProfilePageProps = {
@@ -283,28 +284,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
 
         <div role="tabpanel" className="min-w-0">
           {!isOwner || tab === "posts" ? (
-            posts.length > 0 ? (
-              <div className="flex flex-col gap-3">
-                {posts.map((post) => (
-                  <FeedCard
-                    key={post.id}
-                    post={{
-                      ...post,
-                      author: {
-                        ...post.author,
-                        avatar: profile.avatar ?? post.author.avatar,
-                      },
-                    }}
-                    variant="full"
-                  />
-                ))}
-              </div>
-            ) : (
-              <ProfileEmptyState
-                title={t("profile.emptyPostsTitle")}
-                body={t("profile.emptyPostsBody")}
-              />
-            )
+            <ProfilePostList posts={posts} avatar={profile.avatar} />
           ) : (
             <div className="flex flex-col gap-3">
               <Card className="flex items-center gap-2 rounded-xl border-border/70 bg-muted/40 p-3 text-sm text-muted-foreground">
