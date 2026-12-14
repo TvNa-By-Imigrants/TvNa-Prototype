@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { SessionUser } from "@repo/contracts"
-import { MapPinIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 
-import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -33,6 +31,7 @@ import {
 
 import { CreatePostFooter } from "./create-post-footer"
 import { CreatePostHeader } from "./create-post-header"
+import { CreatePostLocationField } from "./create-post-location-field"
 import { CreatePostPhotoField } from "./create-post-photo-field"
 
 /** Re-exported for backward compatibility and test convenience. */
@@ -217,6 +216,23 @@ export function CreatePostDialog({
     onOpenChange(false)
   }
 
+  const handleLocationNameChange = (value: string) => {
+    setLocationName(value)
+    if (error) setError(null)
+  }
+
+  const handleLocationUrlChange = (value: string) => {
+    setLocationUrl(value)
+    if (error) setError(null)
+  }
+
+  const handleRemoveLocation = () => {
+    setLocationName("")
+    setLocationUrl("")
+    setLocationOpen(false)
+    setError(null)
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -277,79 +293,14 @@ export function CreatePostDialog({
               />
             ) : null}
 
-            {locationOpen ? (
-              <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/30 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                    <MapPinIcon aria-hidden="true" className="size-3.5 text-primary" />
-                    {t("createPost.locationButton")}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("createPost.removeLocation")}
-                    onClick={() => {
-                      setLocationName("")
-                      setLocationUrl("")
-                      setLocationOpen(false)
-                      setError(null)
-                    }}
-                  >
-                    <XIcon className="size-3.5" />
-                  </Button>
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input
-                    value={locationName}
-                    placeholder={t("createPost.locationNamePlaceholder")}
-                    aria-label={t("createPost.locationNameLabel")}
-                    className="h-10 text-sm"
-                    onChange={(event) => {
-                      setLocationName(event.target.value)
-                      if (error) setError(null)
-                    }}
-                  />
-                  <Input
-                    value={locationUrl}
-                    placeholder={t("createPost.locationUrlPlaceholder")}
-                    aria-label={t("createPost.locationUrlLabel")}
-                    className="h-10 text-sm"
-                    onChange={(event) => {
-                      setLocationUrl(event.target.value)
-                      if (error) setError(null)
-                    }}
-                  />
-                </div>
-              </div>
-            ) : null}
-
-            {trimmedName && !locationOpen ? (
-              <div className="w-fit">
-                <span
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full bg-secondary py-1 pl-2.5 pr-1 text-secondary-foreground",
-                    isKm ? "text-sm" : "text-xs",
-                  )}
-                >
-                  <MapPinIcon aria-hidden="true" className="size-3.5 text-primary" />
-                  <span>{trimmedName}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("createPost.removeLocation")}
-                    onClick={() => {
-                      setLocationName("")
-                      setLocationUrl("")
-                      setError(null)
-                    }}
-                  >
-                    <XIcon className="size-3" />
-                  </Button>
-                </span>
-              </div>
-            ) : null}
+            <CreatePostLocationField
+              open={locationOpen}
+              name={locationName}
+              url={locationUrl}
+              onNameChange={handleLocationNameChange}
+              onUrlChange={handleLocationUrlChange}
+              onRemove={handleRemoveLocation}
+            />
 
             <FieldError className={isKm ? "leading-relaxed" : undefined}>{shownError}</FieldError>
           </div>
