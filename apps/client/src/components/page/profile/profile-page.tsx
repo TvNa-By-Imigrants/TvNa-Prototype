@@ -3,7 +3,6 @@ import { useNavigate } from "@tanstack/react-router"
 import { LockKeyholeIcon } from "lucide-react"
 
 import { FeedCard, PlanCard } from "@/components/cards"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { NotFoundPage } from "@/components/page/not-found"
@@ -19,18 +18,12 @@ import { fetchFollowStatus, toggleFollow } from "@/lib/follows-api"
 import { fetchPosts } from "@/lib/posts-api"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
-import { cn } from "@/lib/utils"
 
 import { EditProfileDialog } from "./edit-profile-dialog"
 import { ProfileEmptyState } from "./profile-empty-state"
 import { ProfileHeader } from "./profile-header"
 import { ProfileIntroCard } from "./profile-intro-card"
-
-// GitHub's line treatment: the underline belongs to the label, not the row.
-const tabTriggerClass =
-  "h-auto flex-none rounded-none border-0 pr-3 pl-0 pb-2.5 text-sm font-medium text-muted-foreground after:bottom-0 after:h-0.5 after:bg-primary after:opacity-0 hover:text-foreground data-active:border-0 data-active:bg-transparent data-active:text-foreground data-active:after:opacity-100"
-
-type Tab = "posts" | "saved"
+import { ProfileTabs, type ProfileTab } from "./profile-tabs"
 
 export type ProfilePageProps = {
   handle: string
@@ -41,7 +34,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   const navigate = useNavigate()
   const { user } = usePermissions()
   const { getProfile, updateProfile } = useProfileContext()
-  const [tab, setTab] = useState<Tab>("posts")
+  const [tab, setTab] = useState<ProfileTab>("posts")
   const [following, setFollowing] = useState(false)
   const [followingBusy, setFollowingBusy] = useState(false)
   const [targetUserId, setTargetUserId] = useState<string | null>(null)
@@ -281,35 +274,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
         onBack={() => navigate({ to: "/feed" })}
       />
 
-      <div className="sticky top-[var(--header-h,4rem)] z-30 mt-4 border-b border-border bg-background/95 backdrop-blur">
-        <div role="tablist" aria-label={t("profile.tabPosts")} className="flex gap-1">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "posts"}
-            data-active={tab === "posts" ? "" : undefined}
-            onClick={() => setTab("posts")}
-            className={cn(tabTriggerClass, tab === "posts" && "text-foreground")}
-          >
-            {t("profile.tabPosts")}
-          </button>
-          {isOwner ? (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "saved"}
-              data-active={tab === "saved" ? "" : undefined}
-              onClick={() => setTab("saved")}
-              className={cn(tabTriggerClass, tab === "saved" && "text-foreground")}
-            >
-              {t("profile.tabSaved")}{" "}
-              <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px] max-sm:hidden">
-                {t("profile.onlyYou")}
-              </Badge>
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <ProfileTabs tab={tab} isOwner={isOwner} onTabChange={setTab} />
 
       <div className="grid gap-5 py-5 lg:grid-cols-[280px_1fr] lg:gap-6">
         <aside className="lg:sticky lg:top-[calc(var(--header-h,4rem)+2.75rem)] lg:self-start">
