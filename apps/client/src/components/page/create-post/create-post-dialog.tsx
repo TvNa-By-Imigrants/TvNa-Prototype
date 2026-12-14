@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { SessionUser } from "@repo/contracts"
-import { ImageIcon, MapPinIcon, XIcon } from "lucide-react"
+import { MapPinIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -25,8 +25,6 @@ import {
 } from "@/lib/validations/post"
 
 import {
-  PHOTO_LIMIT,
-  PHOTO_TYPES,
   addPhotos,
   releasePhotos,
   uploadPhotos,
@@ -35,6 +33,7 @@ import {
 
 import { CreatePostFooter } from "./create-post-footer"
 import { CreatePostHeader } from "./create-post-header"
+import { CreatePostPhotoField } from "./create-post-photo-field"
 
 /** Re-exported for backward compatibility and test convenience. */
 export const isValidUrl = isValidHttpUrl
@@ -76,7 +75,6 @@ export function CreatePostDialog({
   const [locationOpen, setLocationOpen] = useState(false)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   // Tracks every URL handed to the input, so closing or unmounting revokes all
   // of them and not just the photos still on screen.
   const photosRef = useRef<Photo[]>([])
@@ -272,94 +270,11 @@ export function CreatePostDialog({
             </Field>
 
             {photosOpen ? (
-              <div
-                className={cn(
-                  "rounded-xl border p-2 transition-colors",
-                  photos.length === 0 ? "border-dashed border-input" : "border-transparent",
-                )}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept={PHOTO_TYPES.join(",")}
-                  tabIndex={-1}
-                  aria-label={t("createPost.photoInput")}
-                  className="hidden"
-                  onChange={(event) => {
-                    pickPhotos(event.target.files)
-                    // Reset so the same file can be picked again.
-                    event.target.value = ""
-                  }}
-                />
-                {photos.length === 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex w-full flex-col items-center gap-1 rounded-lg px-4 py-6 text-center transition-colors hover:bg-muted/50"
-                  >
-                    <span className="flex size-10 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-                      <ImageIcon aria-hidden="true" className="size-5" />
-                    </span>
-                    <span className="text-sm font-medium text-foreground">
-                      {t("createPost.photoZoneTitle")}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-muted-foreground",
-                        isKm ? "text-sm" : "text-xs",
-                      )}
-                    >
-                      {t("createPost.photoZoneHint")}
-                    </span>
-                  </button>
-                ) : (
-                  <div
-                    className={cn(
-                      photos.length === 1 ? "flex flex-col" : "grid grid-cols-2 gap-2",
-                    )}
-                  >
-                    {photos.map((photo) => (
-                      <div
-                        key={photo.id}
-                        className="relative overflow-hidden rounded-lg bg-muted"
-                      >
-                        <img
-                          src={photo.src}
-                          alt=""
-                          className={cn(
-                            "w-full object-cover",
-                            photos.length === 1 ? "max-h-72" : "aspect-square",
-                          )}
-                        />
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="icon-xs"
-                          aria-label={t("createPost.removePhoto")}
-                          onClick={() => removePhoto(photo.id)}
-                          className="absolute right-2 top-2"
-                        >
-                          <XIcon />
-                        </Button>
-                      </div>
-                    ))}
-                    {photos.length < PHOTO_LIMIT ? (
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className={cn(
-                          "flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input text-muted-foreground transition-colors hover:bg-muted/50",
-                          isKm ? "text-sm" : "text-xs",
-                        )}
-                      >
-                        <ImageIcon aria-hidden="true" className="size-4" />
-                        {t("createPost.photoAddMore")}
-                      </button>
-                    ) : null}
-                  </div>
-                )}
-              </div>
+              <CreatePostPhotoField
+                photos={photos}
+                onPickFiles={pickPhotos}
+                onRemovePhoto={removePhoto}
+              />
             ) : null}
 
             {locationOpen ? (
