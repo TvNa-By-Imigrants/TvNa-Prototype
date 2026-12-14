@@ -5,9 +5,6 @@ import {
   CalendarPlusIcon,
   CheckCircle2Icon,
   CheckIcon,
-  ClockIcon,
-  CompassIcon,
-  MapPinIcon,
   NavigationIcon,
   Share2Icon,
   SparklesIcon,
@@ -22,7 +19,9 @@ import { useLanguage } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { PlaceDetailGallery } from "./place-detail-gallery"
 import { PlaceDetailHeader } from "./place-detail-header"
+import { PlaceDetailLocation } from "./place-detail-location"
 import { PlaceDetailRating } from "./place-detail-rating"
+import { PlaceDetailVenue } from "./place-detail-venue"
 
 export type PlaceDetailPageProps = {
   place: Place
@@ -77,16 +76,6 @@ export function PlaceDetailPage({
     if (onAddToPlan) {
       onAddToPlan(place)
     }
-  }
-
-  const show24Hours =
-    place.is24Hours === true || place.hours?.toLowerCase() === "24 hours"
-
-  const priceLevelDescriptions: Record<string, string> = {
-    $: "Budget friendly ($)",
-    $$: "Moderate ($$)",
-    $$$: "Upscale ($$$)",
-    $$$$: "Luxury ($$$$)",
   }
 
   return (
@@ -173,87 +162,10 @@ export function PlaceDetailPage({
           <PlaceDetailRating />
 
           {/* Venue Details: Operating Hours, Price, Tags */}
-          <section className="flex flex-col gap-4 rounded-2xl border border-border/80 bg-card p-5 sm:p-6">
-            <h3 className="text-base font-semibold text-foreground">
-              {t("placeDetail.hours")} &amp; {t("placeDetail.priceLevel")}
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              {/* Operating Hours */}
-              <div className="flex items-start gap-3">
-                <ClockIcon className="size-5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="flex flex-col gap-1">
-                  <span className="font-semibold text-foreground">{t("placeDetail.hours")}</span>
-                  {show24Hours ? (
-                    <Badge variant="outline" className="w-fit border-success/30 bg-success/15 text-success font-medium">
-                      {t("card.open24Hours")}
-                    </Badge>
-                  ) : place.hours ? (
-                    <span className="text-muted-foreground">{place.hours}</span>
-                  ) : (
-                    <span className="text-muted-foreground">-</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Price Level */}
-              {place.priceLevel && (
-                <div className="flex items-start gap-3">
-                  <span className="flex size-5 items-center justify-center font-bold text-primary shrink-0 mt-0.5">$</span>
-                  <div className="flex flex-col gap-1">
-                    <span className="font-semibold text-foreground">{t("placeDetail.priceLevel")}</span>
-                    <span className="font-medium text-foreground">
-                      {priceLevelDescriptions[place.priceLevel] ?? place.priceLevel}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Tags */}
-            {place.tags && place.tags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/70">
-                {place.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground"
-                  >
-                    #{tag}
-                  </span>
-                ))}
-              </div>
-            )}
-          </section>
+          <PlaceDetailVenue place={place} />
 
           {/* Location & Map Preview Card */}
-          <section className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card p-5 sm:p-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-foreground">
-                {t("placeDetail.location")}
-              </h3>
-              <Badge variant="outline" className="gap-1 border-primary/30 text-primary text-xs">
-                <CompassIcon className="size-3" />
-                <span>{t("placeDetail.verifiedVenue")}</span>
-              </Badge>
-            </div>
-
-            <div className="flex items-start gap-3 pt-1">
-              <MapPinIcon className="size-5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="flex flex-col gap-1 text-sm">
-                <span className="font-semibold text-foreground">
-                  {place.area}, {place.province}
-                </span>
-                {place.address && (
-                  <span className="text-muted-foreground">{place.address}</span>
-                )}
-                {place.lat != null && place.lng != null && (
-                  <span className="text-xs text-muted-foreground/80 pt-0.5">
-                    {t("placeDetail.coordinates")}: {place.lat.toFixed(4)}, {place.lng.toFixed(4)}
-                  </span>
-                )}
-              </div>
-            </div>
-          </section>
+          <PlaceDetailLocation place={place} />
         </div>
 
         {/* Right Column: 5 cols (Desktop Sticky Action Card) */}
