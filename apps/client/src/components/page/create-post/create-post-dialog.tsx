@@ -19,7 +19,6 @@ import { createPost } from "@/lib/posts-api"
 import { cn } from "@/lib/utils"
 import { feedKeys } from "@/features/feed"
 import {
-  BODY_MAX_LENGTH,
   createPostFormSchema,
   isValidHttpUrl,
   type CreatePostMessages,
@@ -34,19 +33,11 @@ import {
   type Photo,
 } from "./photos"
 
+import { CreatePostFooter } from "./create-post-footer"
 import { CreatePostHeader } from "./create-post-header"
 
 /** Re-exported for backward compatibility and test convenience. */
 export const isValidUrl = isValidHttpUrl
-
-/** The counter stays hidden until the caption is close to the limit. */
-const COUNTER_FROM = 350
-const KHMER_DIGITS = ["០", "១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩"]
-
-/** Khmer digits, so a km count reads in the same script as its ៥០០ limit. */
-function toKhmerDigits(value: number): string {
-  return String(value).replace(/\d/g, (digit) => KHMER_DIGITS[Number(digit)])
-}
 
 export type CreatePostInput = {
   title?: string
@@ -222,6 +213,10 @@ export function CreatePostDialog({
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const handleCancel = () => {
+    onOpenChange(false)
   }
 
   return (
@@ -444,51 +439,16 @@ export function CreatePostDialog({
             <FieldError className={isKm ? "leading-relaxed" : undefined}>{shownError}</FieldError>
           </div>
 
-          <footer className="flex items-center gap-1 border-t border-border p-3 sm:px-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("createPost.photoButton")}
-              aria-pressed={photosOpen}
-              onClick={() => setPhotosOpen(true)}
-            >
-              <ImageIcon />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("createPost.locationButton")}
-              aria-pressed={locationOpen}
-              onClick={() => setLocationOpen((prev) => !prev)}
-            >
-              <MapPinIcon />
-            </Button>
-
-            <span className="flex-1" />
-
-            {body.length > COUNTER_FROM ? (
-              <span
-                className={cn(
-                  "text-xs tabular-nums",
-                  body.length > BODY_MAX_LENGTH ? "text-destructive" : "text-muted-foreground",
-                )}
-              >
-                {t("createPost.bodyCount").replace(
-                  "{count}",
-                  isKm ? toKhmerDigits(body.length) : String(body.length),
-                )}
-              </span>
-            ) : null}
-
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              {t("createPost.cancel")}
-            </Button>
-            <Button type="submit" disabled={!canSubmit}>
-              {submitting ? t("createPost.submitting") : t("createPost.submit")}
-            </Button>
-          </footer>
+          <CreatePostFooter
+            photosOpen={photosOpen}
+            locationOpen={locationOpen}
+            bodyLength={body.length}
+            canSubmit={canSubmit}
+            submitting={submitting}
+            onOpenPhotos={() => setPhotosOpen(true)}
+            onToggleLocation={() => setLocationOpen((prev) => !prev)}
+            onCancel={handleCancel}
+          />
         </form>
       </DialogContent>
     </Dialog>
