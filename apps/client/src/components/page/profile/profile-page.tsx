@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import {
-  CalendarDaysIcon,
-  LockKeyholeIcon,
-  MapPinIcon,
-} from "lucide-react"
+import { LockKeyholeIcon } from "lucide-react"
 
 import { FeedCard, PlanCard } from "@/components/cards"
 import { Badge } from "@/components/ui/badge"
@@ -13,7 +9,7 @@ import { Card } from "@/components/ui/card"
 import { NotFoundPage } from "@/components/page/not-found"
 import { ProfileSkeleton } from "./profile-skeleton"
 import { toFeedPost, type FeedPost } from "@/data"
-import { normalizeHandle, type Profile, type SavedPlan } from "@/types/profile"
+import { normalizeHandle, type SavedPlan } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { useUserProfile } from "@/features/profile"
 import { openAuthDialog } from "@/lib/auth-dialog"
@@ -28,41 +24,13 @@ import { cn } from "@/lib/utils"
 import { EditProfileDialog } from "./edit-profile-dialog"
 import { ProfileEmptyState } from "./profile-empty-state"
 import { ProfileHeader } from "./profile-header"
+import { ProfileIntroCard } from "./profile-intro-card"
 
 // GitHub's line treatment: the underline belongs to the label, not the row.
 const tabTriggerClass =
   "h-auto flex-none rounded-none border-0 pr-3 pl-0 pb-2.5 text-sm font-medium text-muted-foreground after:bottom-0 after:h-0.5 after:bg-primary after:opacity-0 hover:text-foreground data-active:border-0 data-active:bg-transparent data-active:text-foreground data-active:after:opacity-100"
 
 type Tab = "posts" | "saved"
-
-function IntroCard({ profile }: { profile: Profile }) {
-  const { language, t } = useLanguage()
-  const bio = language === "km" ? profile.bioKm : profile.bio
-  const location = language === "km" ? profile.locationKm : profile.location
-
-  return (
-    <Card className="gap-3 rounded-xl p-4">
-      <h2 className="font-semibold text-foreground">{t("profile.intro")}</h2>
-      {bio ? (
-        <p className={cn("text-sm text-muted-foreground", language === "km" && "leading-relaxed")}>
-          {bio}
-        </p>
-      ) : null}
-      <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-        {location ? (
-          <p className="flex items-center gap-2">
-            <MapPinIcon aria-hidden="true" className="size-4 shrink-0" />
-            {location}
-          </p>
-        ) : null}
-        <p className="flex items-center gap-2">
-          <CalendarDaysIcon aria-hidden="true" className="size-4 shrink-0" />
-          {t("profile.joined")} {profile.joined}
-        </p>
-      </div>
-    </Card>
-  )
-}
 
 export type ProfilePageProps = {
   handle: string
@@ -345,7 +313,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
 
       <div className="grid gap-5 py-5 lg:grid-cols-[280px_1fr] lg:gap-6">
         <aside className="lg:sticky lg:top-[calc(var(--header-h,4rem)+2.75rem)] lg:self-start">
-          <IntroCard profile={profile} />
+          <ProfileIntroCard profile={profile} />
         </aside>
 
         <div role="tabpanel" className="min-w-0">
