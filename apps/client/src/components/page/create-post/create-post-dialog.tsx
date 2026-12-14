@@ -8,8 +8,7 @@ import {
   DialogContent,
   dialogSheetClass,
 } from "@/components/ui/dialog"
-import { Field, FieldError } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { FieldError } from "@/components/ui/field"
 import { useLanguage } from "@/i18n"
 import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
@@ -29,6 +28,7 @@ import {
   type Photo,
 } from "./photos"
 
+import { CreatePostCaption } from "./create-post-caption"
 import { CreatePostFooter } from "./create-post-footer"
 import { CreatePostHeader } from "./create-post-header"
 import { CreatePostLocationField } from "./create-post-location-field"
@@ -212,6 +212,16 @@ export function CreatePostDialog({
     }
   }
 
+  const handleTitleChange = (value: string) => {
+    setTitle(value)
+    if (error) setError(null)
+  }
+
+  const handleBodyChange = (value: string) => {
+    setBody(value)
+    if (error) setError(null)
+  }
+
   const handleCancel = () => {
     onOpenChange(false)
   }
@@ -256,34 +266,14 @@ export function CreatePostDialog({
               pickPhotos(event.dataTransfer?.files ?? null)
             }}
           >
-            <Input
-              value={title}
-              placeholder={t("createPost.titlePlaceholder")}
-              aria-label={t("createPost.titleLabel")}
-              onChange={(event) => {
-                setTitle(event.target.value)
-                if (error) setError(null)
-              }}
-              className="border-0 bg-transparent px-0 text-base font-semibold text-foreground placeholder:text-muted-foreground focus-visible:ring-0"
+            <CreatePostCaption
+              title={title}
+              body={body}
+              invalid={!!shownError}
+              textareaRef={textareaRef}
+              onTitleChange={handleTitleChange}
+              onBodyChange={handleBodyChange}
             />
-
-            <Field data-invalid={!!shownError}>
-              <textarea
-                ref={textareaRef}
-                aria-label={t("createPost.bodyLabel")}
-                placeholder={t("createPost.bodyPlaceholder")}
-                value={body}
-                rows={4}
-                onChange={(event) => {
-                  setBody(event.target.value)
-                  if (error) setError(null)
-                }}
-                className={cn(
-                  "w-full resize-none border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-0",
-                  isKm && "leading-relaxed",
-                )}
-              />
-            </Field>
 
             {photosOpen ? (
               <CreatePostPhotoField
