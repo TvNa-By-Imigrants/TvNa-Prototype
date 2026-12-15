@@ -26,6 +26,7 @@ import {
   AuthRememberField,
   AuthTermsField,
 } from "./auth-form-fields"
+import { AuthModeSwitch } from "./auth-mode-switch"
 
 export type { AuthMode }
 export { LogoutDialog } from "./logout-dialog"
@@ -57,7 +58,7 @@ export function AuthDialog({
   onOpenChange,
   onSignedIn,
 }: AuthDialogProps) {
-  const { language, t } = useLanguage()
+  const { t } = useLanguage()
   const [activeMode, setActiveMode] = useState<AuthMode>(mode)
   const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -275,21 +276,10 @@ export function AuthDialog({
             </FieldGroup>
           </form>
 
-          <p
-            className={cn(
-              "text-center text-sm text-muted-foreground",
-              language === "km" && "leading-relaxed",
-            )}
-          >
-            {t(isLogin ? "auth.noAccount" : "auth.haveAccount")}{" "}
-            <button
-              type="button"
-              onClick={() => reset(isLogin ? "register" : "login")}
-              className="font-semibold text-secondary-foreground underline-offset-4 hover:underline"
-            >
-              {t(isLogin ? "auth.goRegister" : "auth.goLogin")}
-            </button>
-          </p>
+          <AuthModeSwitch
+            isLogin={isLogin}
+            onSwitch={() => reset(isLogin ? "register" : "login")}
+          />
         </div>
       </DialogContent>
     </Dialog>
@@ -304,4 +294,3 @@ function fieldErrors(issues: { path: (string | number | symbol)[]; message: stri
   }
   return next
 }
-
