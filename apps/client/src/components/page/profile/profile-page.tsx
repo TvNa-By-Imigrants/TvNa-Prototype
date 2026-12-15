@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { LockKeyholeIcon } from "lucide-react"
 
-import { PlanCard } from "@/components/cards"
-import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import { NotFoundPage } from "@/components/page/not-found"
 import { ProfileSkeleton } from "./profile-skeleton"
 import { toFeedPost, type FeedPost } from "@/data"
@@ -20,10 +16,10 @@ import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
 
 import { EditProfileDialog } from "./edit-profile-dialog"
-import { ProfileEmptyState } from "./profile-empty-state"
 import { ProfileHeader } from "./profile-header"
 import { ProfileIntroCard } from "./profile-intro-card"
 import { ProfilePostList } from "./profile-post-list"
+import { ProfileSavedPlans } from "./profile-saved-plans"
 import { ProfileTabs, type ProfileTab } from "./profile-tabs"
 
 export type ProfilePageProps = {
@@ -31,7 +27,7 @@ export type ProfilePageProps = {
 }
 
 export function ProfilePage({ handle }: ProfilePageProps) {
-  const { language, t } = useLanguage()
+  const { language } = useLanguage()
   const navigate = useNavigate()
   const { user } = usePermissions()
   const { getProfile, updateProfile } = useProfileContext()
@@ -286,41 +282,12 @@ export function ProfilePage({ handle }: ProfilePageProps) {
           {!isOwner || tab === "posts" ? (
             <ProfilePostList posts={posts} avatar={profile.avatar} />
           ) : (
-            <div className="flex flex-col gap-3">
-              <Card className="flex items-center gap-2 rounded-xl border-border/70 bg-muted/40 p-3 text-sm text-muted-foreground">
-                <LockKeyholeIcon aria-hidden="true" className="size-4 shrink-0" />
-                {t("profile.privateNote")}
-              </Card>
-              {plansLoading ? (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {t("profile.loadingPlans")}
-                </p>
-              ) : plansLoadFailed ? (
-                <div role="alert" className="flex flex-col items-center gap-3 p-6 text-center">
-                  <p className="text-sm text-muted-foreground">
-                    {t("profile.plansLoadError")}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setPlansRetry((retry) => retry + 1)}
-                  >
-                    {t("profile.retry")}
-                  </Button>
-                </div>
-              ) : savedPlans.length > 0 ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {savedPlans.map((plan) => (
-                    <PlanCard key={plan.id} plan={plan} />
-                  ))}
-                </div>
-              ) : (
-                <ProfileEmptyState
-                  title={t("profile.emptyPlansTitle")}
-                  body={t("profile.emptyPlansBody")}
-                />
-              )}
-            </div>
+            <ProfileSavedPlans
+              loading={plansLoading}
+              failed={plansLoadFailed}
+              plans={savedPlans}
+              onRetry={() => setPlansRetry((retry) => retry + 1)}
+            />
           )}
         </div>
       </div>
