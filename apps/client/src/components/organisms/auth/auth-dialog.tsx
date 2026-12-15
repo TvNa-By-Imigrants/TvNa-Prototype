@@ -1,22 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
-import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/atom/common/button"
-import { Input } from "@/components/ui/input"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
   dialogSheetClass,
 } from "@/components/ui/dialog"
-import {
-  Field,
-  FieldContent,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { FieldGroup } from "@/components/ui/field"
 import { useLanguage, type TranslationKey } from "@/i18n"
 import { signIn, signUp } from "@/lib/auth"
 import type { AuthMode } from "@/lib/auth-dialog"
@@ -24,11 +15,17 @@ import { cn } from "@/lib/utils"
 import {
   createLoginSchema,
   createRegisterSchema,
-  NAME_MAX_LENGTH,
   type AuthMessages,
 } from "@/lib/validations/auth"
 
 import { AuthDialogHeader } from "./auth-dialog-header"
+import {
+  AuthEmailField,
+  AuthNameField,
+  AuthPasswordField,
+  AuthRememberField,
+  AuthTermsField,
+} from "./auth-form-fields"
 
 export type { AuthMode }
 export { LogoutDialog } from "./logout-dialog"
@@ -53,8 +50,6 @@ const messagesFor = (t: (key: TranslationKey) => string): AuthMessages => ({
   confirmMismatch: t("auth.errConfirmMismatch"),
   termsRequired: t("auth.errTermsRequired"),
 })
-
-const inputClass = "h-11 rounded-lg px-3 text-base md:text-sm"
 
 export function AuthDialog({
   open,
@@ -207,143 +202,60 @@ export function AuthDialog({
           <form onSubmit={handleSubmit} noValidate>
             <FieldGroup className="gap-2.5 sm:gap-3">
               {!isLogin && (
-                <Field data-invalid={!!errors.name}>
-                  <FieldLabel htmlFor="auth-name">{t("auth.name")}</FieldLabel>
-                  <Input
-                    id="auth-name"
-                    className={inputClass}
-                    autoComplete="name"
-                    placeholder={t("auth.namePlaceholder")}
-                    maxLength={NAME_MAX_LENGTH}
-                    value={values.name ?? ""}
-                    aria-invalid={!!errors.name}
-                    onChange={(event) => setValue("name", event.target.value)}
-                  />
-                  <FieldError className="hidden sm:block">{errors.name}</FieldError>
-                </Field>
+                <AuthNameField
+                  value={values.name ?? ""}
+                  error={errors.name}
+                  onChange={(value) => setValue("name", value)}
+                />
               )}
 
-              <Field data-invalid={!!errors.email}>
-                <FieldLabel htmlFor="auth-email">{t("auth.email")}</FieldLabel>
-                <Input
-                  id="auth-email"
-                  className={inputClass}
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  placeholder={t("auth.emailPlaceholder")}
-                  value={values.email ?? ""}
-                  aria-invalid={!!errors.email}
-                  onChange={(event) => setValue("email", event.target.value)}
-                />
-                <FieldError className="hidden sm:block">{errors.email}</FieldError>
-              </Field>
+              <AuthEmailField
+                value={values.email ?? ""}
+                error={errors.email}
+                onChange={(value) => setValue("email", value)}
+              />
 
-              <Field data-invalid={!!errors.password}>
-                <FieldLabel htmlFor="auth-password">{t("auth.password")}</FieldLabel>
-                <div className="relative">
-                  <Input
-                    id="auth-password"
-                    className={cn(inputClass, "pr-11")}
-                    type={showPassword ? "text" : "password"}
-                    autoComplete={isLogin ? "current-password" : "new-password"}
-                    placeholder={t("auth.passwordPlaceholder")}
-                    value={values.password ?? ""}
-                    aria-invalid={!!errors.password}
-                    onChange={(event) => setValue("password", event.target.value)}
-                  />
-                  <button
-                    type="button"
-                    aria-label={t(showPassword ? "auth.hidePassword" : "auth.showPassword")}
-                    aria-pressed={showPassword}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {showPassword ? (
-                      <EyeOffIcon className="size-4" />
-                    ) : (
-                      <EyeIcon className="size-4" />
-                    )}
-                  </button>
-                </div>
-                <FieldError className="hidden sm:block">{errors.password}</FieldError>
-              </Field>
+              <AuthPasswordField
+                mode={activeMode}
+                value={values.password ?? ""}
+                error={errors.password}
+                visible={showPassword}
+                onToggleVisibility={() => setShowPassword((prev) => !prev)}
+                onChange={(value) => setValue("password", value)}
+              />
 
               {isLogin ? (
-                <Field orientation="horizontal" className="w-fit">
-                  <Checkbox
-                    id="auth-remember"
-                    checked={rememberMe}
-                    onCheckedChange={(checked) => setRememberMe(checked === true)}
-                  />
-                  <FieldLabel htmlFor="auth-remember" className="font-normal">
-                    {t("auth.rememberMe")}
-                  </FieldLabel>
-                </Field>
+                <AuthRememberField
+                  checked={rememberMe}
+                  onChange={setRememberMe}
+                />
               ) : (
                 <>
-                  <Field data-invalid={!!errors.confirmPassword}>
-                    <FieldLabel htmlFor="auth-confirm">
-                      {t("auth.confirmPassword")}
-                    </FieldLabel>
-                    <div className="relative">
-                      <Input
-                        id="auth-confirm"
-                        className={cn(inputClass, "pr-11")}
-                        type={showConfirm ? "text" : "password"}
-                        autoComplete="new-password"
-                        placeholder={t("auth.confirmPasswordPlaceholder")}
-                        value={values.confirmPassword ?? ""}
-                        aria-invalid={!!errors.confirmPassword}
-                        onChange={(event) =>
-                          setValue("confirmPassword", event.target.value)
-                        }
-                      />
-                      <button
-                        type="button"
-                        aria-label={t(showConfirm ? "auth.hidePassword" : "auth.showPassword")}
-                        aria-pressed={showConfirm}
-                        onClick={() => setShowConfirm((prev) => !prev)}
-                        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                      >
-                        {showConfirm ? (
-                          <EyeOffIcon className="size-4" />
-                        ) : (
-                          <EyeIcon className="size-4" />
-                        )}
-                      </button>
-                    </div>
-                    <FieldError className="hidden sm:block">
-                      {errors.confirmPassword}
-                    </FieldError>
-                  </Field>
+                  <AuthPasswordField
+                    mode={activeMode}
+                    isConfirm
+                    value={values.confirmPassword ?? ""}
+                    error={errors.confirmPassword}
+                    visible={showConfirm}
+                    onToggleVisibility={() =>
+                      setShowConfirm((prev) => !prev)
+                    }
+                    onChange={(value) => setValue("confirmPassword", value)}
+                  />
 
-                  <Field data-invalid={!!errors.acceptTerms}>
-                    <Field orientation="horizontal">
-                      <Checkbox
-                        id="auth-terms"
-                        checked={acceptTerms}
-                        aria-invalid={!!errors.acceptTerms}
-                        onCheckedChange={(checked) => {
-                          setAcceptTerms(checked === true)
-                          setErrors((prev) => {
-                            if (!prev.acceptTerms) return prev
-                            const next = { ...prev }
-                            delete next.acceptTerms
-                            return next
-                          })
-                        }}
-                      />
-                      <FieldContent className="gap-1">
-                        <FieldLabel htmlFor="auth-terms" className="font-normal">
-                          {t("auth.agreeTerms")}
-                        </FieldLabel>
-                        <FieldError className="hidden sm:block">
-                          {errors.acceptTerms}
-                        </FieldError>
-                      </FieldContent>
-                    </Field>
-                  </Field>
+                  <AuthTermsField
+                    checked={acceptTerms}
+                    error={errors.acceptTerms}
+                    onChange={(checked) => {
+                      setAcceptTerms(checked)
+                      setErrors((prev) => {
+                        if (!prev.acceptTerms) return prev
+                        const next = { ...prev }
+                        delete next.acceptTerms
+                        return next
+                      })
+                    }}
+                  />
                 </>
               )}
 
