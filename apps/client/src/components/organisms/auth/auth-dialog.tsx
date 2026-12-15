@@ -17,7 +17,6 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
-import { LogoMark } from "@/components/shell/logo"
 import { useLanguage, type TranslationKey } from "@/i18n"
 import { signIn, signUp } from "@/lib/auth"
 import type { AuthMode } from "@/lib/auth-dialog"
@@ -28,6 +27,8 @@ import {
   NAME_MAX_LENGTH,
   type AuthMessages,
 } from "@/lib/validations/auth"
+
+import { AuthDialogHeader } from "./auth-dialog-header"
 
 export type { AuthMode }
 export { LogoutDialog } from "./logout-dialog"
@@ -201,27 +202,7 @@ export function AuthDialog({
         )}
       >
         <div className="flex flex-col gap-3 p-4 sm:gap-5 sm:p-6">
-          <header className="flex flex-col gap-1.5 pr-8 sm:items-center sm:gap-3 sm:pr-0 sm:text-center">
-            <div className="hidden items-center gap-2 sm:flex">
-              <LogoMark className="size-8 rounded-lg" />
-              <span className="text-lg font-semibold tracking-tight text-foreground">
-                TvNa
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                {t(isLogin ? "auth.loginTitle" : "auth.registerTitle")}
-              </h1>
-              <p
-                className={cn(
-                  "text-sm text-muted-foreground",
-                  language === "km" && "leading-relaxed",
-                )}
-              >
-                {t(isLogin ? "auth.loginSubtitle" : "auth.registerSubtitle")}
-              </p>
-            </div>
-          </header>
+          <AuthDialogHeader isLogin={isLogin} />
 
           <form onSubmit={handleSubmit} noValidate>
             <FieldGroup className="gap-2.5 sm:gap-3">
