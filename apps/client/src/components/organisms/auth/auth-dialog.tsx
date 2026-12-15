@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
-import { EyeIcon, EyeOffIcon, LogOutIcon, TriangleAlertIcon } from "lucide-react"
+import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/atom/common/button"
@@ -8,10 +8,6 @@ import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   dialogSheetClass,
 } from "@/components/ui/dialog"
 import {
@@ -34,6 +30,8 @@ import {
 } from "@/lib/validations/auth"
 
 export type { AuthMode }
+export { LogoutDialog } from "./logout-dialog"
+export type { LogoutDialogProps } from "./logout-dialog"
 
 export type AuthDialogProps = {
   open: boolean
@@ -414,55 +412,3 @@ function fieldErrors(issues: { path: (string | number | symbol)[]; message: stri
   return next
 }
 
-export function LogoutDialog({
-  open,
-  onOpenChange,
-  onConfirm,
-  pending,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onConfirm: () => void
-  pending?: boolean
-}) {
-  const { language, t } = useLanguage()
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm gap-5">
-        <div className="flex size-11 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
-          <LogOutIcon className="size-5" />
-        </div>
-        <DialogHeader>
-          <DialogTitle>{t("auth.logoutTitle")}</DialogTitle>
-          <DialogDescription
-            className={cn(language === "km" && "leading-relaxed")}
-          >
-            {t("auth.logoutBody")}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-end">
-          <Button
-            variant="outline"
-            className="h-10"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
-            {t("auth.logoutCancel")}
-          </Button>
-          <Button
-            variant="destructive"
-            className="h-10"
-            disabled={pending}
-            onClick={onConfirm}
-          >
-            {pending ? (
-              <TriangleAlertIcon className="size-4 animate-pulse" />
-            ) : null}
-            {t("auth.logoutConfirm")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
