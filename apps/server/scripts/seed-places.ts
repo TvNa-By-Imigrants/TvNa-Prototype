@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../src/database.ts';
-import { place } from '../src/db/schema.ts';
+import { clip, place } from '../src/db/schema.ts';
 
 // shortcut: transformed crops of the seed image stand in for real galleries until actual photos are uploaded
 function photoGallery(image: string): string[] {
@@ -358,8 +358,23 @@ const initialPlaces = [
 
 type SeedPlace = (typeof initialPlaces)[number];
 
+// Fake local-test clip so `mentions` and `clip` have data; menu_items and area_description stay null on purpose.
+const SEED_CLIP_ID = 'PP-seed-demo-1';
+const SEED_CLIP_PLACE_IDS = new Set(['tsutaya-bkk1', 'kaixin-hotpot']);
+
+function toMentions(item: SeedPlace) {
+  return SEED_CLIP_PLACE_IDS.has(item.id)
+    ? [{ clip_id: SEED_CLIP_ID, speaker_opinion: null }]
+    : [];
+}
+
 function toColumns(item: SeedPlace) {
+  const mentions = toMentions(item);
   return {
+    mentions,
+    popularity: mentions.length,
+    googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${item.name} ${item.address}`)}`,
+    publishedAt: new Date(),
     name: item.name,
     nameKm: item.nameKm,
     area: item.area,
@@ -383,6 +398,11 @@ function toColumns(item: SeedPlace) {
 
 async function main(): Promise<void> {
   console.log(`[seed-places] seeding ${initialPlaces.length} places into database...`);
+
+  await db
+    .insert(clip)
+    .values({ clipId: SEED_CLIP_ID, creator: 'seed_demo', videoUrl: null, coverUrl: null })
+    .onConflictDoNothing();
 
   for (const item of initialPlaces) {
     const existing = await db
