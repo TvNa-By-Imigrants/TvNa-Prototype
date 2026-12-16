@@ -3,10 +3,12 @@ import {
   postLikeResponseSchema,
   postResponseSchema,
   postSchema,
+  postShareResponseSchema,
   type CreatePostInput,
   type PaginatedPosts,
   type Post,
   type PostLikeResponse,
+  type PostShareResponse,
   type PostsQuery,
 } from '@repo/contracts';
 import { apiRequest } from './api';
@@ -71,6 +73,14 @@ export async function createPost(
   return parsePostResponse(response?.post);
 }
 
+export async function fetchPostById(id: string): Promise<Post> {
+  const response = await apiRequest<unknown>(
+    `/api/v1/posts/${encodeURIComponent(id)}`,
+    { redirectOnUnauthorized: false },
+  );
+  return parsePostResponse(response);
+}
+
 export async function togglePostLike(id: string): Promise<PostLikeResponse> {
   const response = await apiRequest<unknown>(
     `/api/v1/posts/${encodeURIComponent(id)}/like`,
@@ -79,6 +89,18 @@ export async function togglePostLike(id: string): Promise<PostLikeResponse> {
   const parsed = postLikeResponseSchema.safeParse(response);
   if (!parsed.success) {
     throw new Error('The server returned an unexpected post like payload');
+  }
+  return parsed.data;
+}
+
+export async function recordPostShare(id: string): Promise<PostShareResponse> {
+  const response = await apiRequest<unknown>(
+    `/api/v1/posts/${encodeURIComponent(id)}/share`,
+    { method: 'POST', redirectOnUnauthorized: false },
+  );
+  const parsed = postShareResponseSchema.safeParse(response);
+  if (!parsed.success) {
+    throw new Error('The server returned an unexpected post share payload');
   }
   return parsed.data;
 }

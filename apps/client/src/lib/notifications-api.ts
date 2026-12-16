@@ -14,3 +14,10 @@ export async function fetchNotifications(): Promise<Notification[]> {
   }
   return parsed.data.items;
 }
+
+export async function markNotificationsRead(ids: string[]): Promise<void> {
+  await apiRequest<void>('/api/v1/notifications/read', {
+    method: 'POST',
+    body: { ids },
+  });
+}

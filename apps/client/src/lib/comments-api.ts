@@ -31,3 +31,9 @@ export async function createComment(
   }
   return parsed.data;
 }
+
+export async function deleteComment(commentId: string): Promise<void> {
+  await apiRequest<void>(`/api/v1/comments/${encodeURIComponent(commentId)}`, {
+    method: 'DELETE',
+  });
+}
