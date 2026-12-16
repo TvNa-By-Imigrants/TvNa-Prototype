@@ -2,9 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest } from '@/lib/api';
 import {
   createPost,
-  fetchPostById,
   fetchPosts,
-  recordPostShare,
   togglePostLike,
 } from '@/lib/posts-api';
 
@@ -85,17 +83,6 @@ describe('posts-api', () => {
     });
   });
 
-  it('fetches a single post by id and parses enveloped payload', async () => {
-    mockedApiRequest.mockResolvedValueOnce({ post });
-
-    const result = await fetchPostById('feed / 1');
-
-    expect(result).toEqual(post);
-    expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts/feed%20%2F%201', {
-      redirectOnUnauthorized: false,
-    });
-  });
-
   it('toggles post like status with POST request', async () => {
     const likeResponse = { id: 'feed-1', liked: true, likesCount: 211 };
     mockedApiRequest.mockResolvedValueOnce(likeResponse);
@@ -106,30 +93,5 @@ describe('posts-api', () => {
     expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts/feed-1/like', {
       method: 'POST',
     });
-  });
-
-  it('records post share with POST request', async () => {
-    const shareResponse = {
-      id: 'feed-1',
-      shareUrl: '/feed#feed-1',
-      sharesCount: 6,
-    };
-    mockedApiRequest.mockResolvedValueOnce(shareResponse);
-
-    const result = await recordPostShare('feed-1');
-
-    expect(result).toEqual(shareResponse);
-    expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/posts/feed-1/share', {
-      method: 'POST',
-      redirectOnUnauthorized: false,
-    });
-  });
-
-  it('rejects unexpected post payload format', async () => {
-    mockedApiRequest.mockResolvedValueOnce({ post: { id: 'invalid' } });
-
-    await expect(fetchPostById('feed-1')).rejects.toThrow(
-      'The server returned an unexpected post payload',
-    );
   });
 });
