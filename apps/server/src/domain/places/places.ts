@@ -1,6 +1,7 @@
 import {
   placesQuerySchema,
   placeSchema,
+  priceLevelSchema,
   type Place,
   type PlacesQuery,
   type PriceLevel,
@@ -45,6 +46,17 @@ export function calculatePagination(
   return { totalPages, validPage, offset };
 }
 
+// price_range is free text from the pipeline; only an exact $..$$$$ becomes a price level.
+function toPriceLevel(priceRange: string[] | null | undefined): PriceLevel | null {
+  const parsed = priceLevelSchema.safeParse(priceRange?.[0]);
+  return parsed.success ? parsed.data : null;
+}
+
+function toCategoryLabel(category: string[]): string {
+  const first = category[0];
+  return first ? first.charAt(0).toUpperCase() + first.slice(1) : 'Other';
+}
+
 /**
  * Pure domain mapping of a raw database row into the wire contract.
  */
@@ -55,17 +67,17 @@ export function mapPlaceRow(row: PlaceRow): Result<Place, DomainError> {
     nameKm: row.nameKm ?? null,
     area: row.area,
     province: row.province ?? 'Phnom Penh',
-    category: row.category,
+    category: toCategoryLabel(row.category),
     categoryId: row.categoryId ?? '',
-    image: row.image,
-    photos: row.photos,
+    image: row.photos[0]?.url ?? '',
+    photos: row.photos.map((photo) => photo.url),
     rating: row.rating !== undefined && row.rating !== null ? Number(row.rating) : null,
     reviewsCount:
       row.reviewsCount !== undefined && row.reviewsCount !== null
         ? Number(row.reviewsCount)
         : null,
-    priceLevel: (row.priceLevel ?? null) as PriceLevel | null,
-    hours: row.hours ?? null,
+    priceLevel: toPriceLevel(row.priceRange),
+    hours: row.openingHours && row.openingHours.length > 0 ? row.openingHours.join(', ') : null,
     is24Hours: Boolean(row.is24Hours),
     isPartnered: Boolean(row.isPartnered),
     address: row.address ?? null,

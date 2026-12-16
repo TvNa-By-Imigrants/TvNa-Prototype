@@ -356,6 +356,31 @@ const initialPlaces = [
   },
 ];
 
+type SeedPlace = (typeof initialPlaces)[number];
+
+function toColumns(item: SeedPlace) {
+  return {
+    name: item.name,
+    nameKm: item.nameKm,
+    area: item.area,
+    province: item.province,
+    category: [item.category],
+    categoryId: item.categoryId,
+    photos: photoGallery(item.image).map((url) => ({ url, source: null, credit: null })),
+    rating: item.rating,
+    reviewsCount: item.reviewsCount,
+    priceRange: item.priceLevel ? [item.priceLevel] : null,
+    openingHours: item.hours ? [item.hours] : null,
+    isPartnered: item.isPartnered,
+    is24Hours: item.is24Hours,
+    address: item.address,
+    description: item.description,
+    lat: item.lat,
+    lng: item.lng,
+    tags: item.tags,
+  };
+}
+
 async function main(): Promise<void> {
   console.log(`[seed-places] seeding ${initialPlaces.length} places into database...`);
 
@@ -367,54 +392,12 @@ async function main(): Promise<void> {
       .limit(1);
 
     if (existing.length === 0) {
-      await db.insert(place).values({
-        id: item.id,
-        name: item.name,
-        nameKm: item.nameKm,
-        area: item.area,
-        province: item.province,
-        category: item.category,
-        categoryId: item.categoryId,
-        image: item.image,
-        photos: photoGallery(item.image),
-        rating: item.rating,
-        reviewsCount: item.reviewsCount,
-        priceLevel: item.priceLevel,
-        hours: item.hours,
-        isPartnered: item.isPartnered,
-        is24Hours: item.is24Hours,
-        address: item.address,
-        description: item.description,
-        lat: item.lat,
-        lng: item.lng,
-        tags: item.tags,
-      });
+      await db.insert(place).values({ id: item.id, ...toColumns(item) });
       console.log(`  + inserted: ${item.id} (${item.name})`);
     } else {
       await db
         .update(place)
-        .set({
-          name: item.name,
-          nameKm: item.nameKm,
-          area: item.area,
-          province: item.province,
-          category: item.category,
-          categoryId: item.categoryId,
-          image: item.image,
-          photos: photoGallery(item.image),
-          rating: item.rating,
-          reviewsCount: item.reviewsCount,
-          priceLevel: item.priceLevel,
-          hours: item.hours,
-          isPartnered: item.isPartnered,
-          is24Hours: item.is24Hours,
-          address: item.address,
-          description: item.description,
-          lat: item.lat,
-          lng: item.lng,
-          tags: item.tags,
-          updatedAt: new Date(),
-        })
+        .set({ ...toColumns(item), updatedAt: new Date() })
         .where(eq(place.id, item.id));
       console.log(`  ~ updated: ${item.id} (${item.name})`);
     }

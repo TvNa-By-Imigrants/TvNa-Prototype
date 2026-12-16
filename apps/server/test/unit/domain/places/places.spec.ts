@@ -65,11 +65,14 @@ describe('domain places', () => {
         id: 'tsutaya',
         name: 'Tatsuya Bookstore Cafe',
         area: 'BKK1',
-        category: 'Cafe',
+        category: ['cafe'],
         categoryId: 'cafe',
-        image: '/assets/tsutaya.webp',
-        photos: ['/assets/tsutaya.webp', '/assets/tsutaya-interior.webp'],
-        priceLevel: '$$',
+        photos: [
+          { url: '/assets/tsutaya.webp', source: 'google', credit: null },
+          { url: '/assets/tsutaya-interior.webp' },
+        ],
+        priceRange: ['$$'],
+        openingHours: ['8:00 AM - 9:00 PM', 'Sat 9:00 AM - 5:00 PM'],
         rating: 4.8,
         reviewsCount: 100,
         isPartnered: true,
@@ -83,6 +86,9 @@ describe('domain places', () => {
         expect(result.value.priceLevel).toBe('$$');
         expect(result.value.isPartnered).toBe(true);
         expect(result.value.is24Hours).toBe(false);
+        expect(result.value.category).toBe('Cafe');
+        expect(result.value.image).toBe('/assets/tsutaya.webp');
+        expect(result.value.hours).toBe('8:00 AM - 9:00 PM, Sat 9:00 AM - 5:00 PM');
         expect(result.value.photos).toEqual([
           '/assets/tsutaya.webp',
           '/assets/tsutaya-interior.webp',
@@ -90,5 +96,42 @@ describe('domain places', () => {
       }
     });
 
+    it('handles pipeline rows: free-text price, no hours, empty category', () => {
+      const result = mapPlaceRow({
+        id: 'tvna_p_1',
+        name: 'Noodle Shop',
+        area: 'Daun Penh',
+        category: [],
+        categoryId: 'eat',
+        photos: [{ url: 'https://img/1.webp' }],
+        priceRange: ['$3-5 per bowl'],
+        openingHours: null,
+      });
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.value.category).toBe('Other');
+        expect(result.value.priceLevel).toBeNull();
+        expect(result.value.hours).toBeNull();
+        expect(result.value.image).toBe('https://img/1.webp');
+      }
+    });
+
+    it('does not crash on a place without photos', () => {
+      const result = mapPlaceRow({
+        id: 'tvna_p_2',
+        name: 'No Photo',
+        area: 'BKK1',
+        category: ['cafe'],
+        categoryId: 'cafe',
+        photos: [],
+      });
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.value.image).toBe('');
+        expect(result.value.photos).toEqual([]);
+      }
+    });
   });
 });
