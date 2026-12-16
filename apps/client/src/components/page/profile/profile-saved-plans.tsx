@@ -52,6 +52,7 @@ export function ProfileSavedPlans({
         <ProfileEmptyState
           title={t("profile.emptyPlansTitle")}
           body={t("profile.emptyPlansBody")}
+          action={{ label: "planPage.newPlan", to: "/plan" }}
         />
       )}
     </div>

@@ -2,14 +2,29 @@ import { Link } from "@tanstack/react-router"
 import { CompassIcon, FileQuestionIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { useLanguage } from "@/i18n"
+import { useLanguage, type TranslationKey } from "@/i18n"
+
+export type ProfileEmptyStateAction = {
+  label: TranslationKey
+  to: "/place" | "/plan"
+}
 
 export type ProfileEmptyStateProps = {
   title: string
   body: string
+  action?: ProfileEmptyStateAction
 }
 
-export function ProfileEmptyState({ title, body }: ProfileEmptyStateProps) {
+const defaultAction: ProfileEmptyStateAction = {
+  label: "profile.explorePlaces",
+  to: "/place",
+}
+
+export function ProfileEmptyState({
+  title,
+  body,
+  action = defaultAction,
+}: ProfileEmptyStateProps) {
   const { t } = useLanguage()
 
   return (
@@ -21,10 +36,10 @@ export function ProfileEmptyState({ title, body }: ProfileEmptyStateProps) {
         <p className="font-medium text-foreground">{title}</p>
         <p className="text-sm text-muted-foreground">{body}</p>
       </div>
-      <Link to="/place">
+      <Link to={action.to}>
         <Button variant="outline" className="gap-2">
           <CompassIcon aria-hidden="true" className="size-4" />
-          {t("profile.explorePlaces")}
+          {t(action.label)}
         </Button>
       </Link>
     </div>

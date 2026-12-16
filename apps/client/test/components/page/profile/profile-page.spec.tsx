@@ -37,7 +37,11 @@ vi.mock('@/lib/users-api', () => ({
 }))
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
+  Link: ({ children, to }: { children?: ReactNode; to?: string }) => (
+    <a href={to} data-to={to}>
+      {children}
+    </a>
+  ),
   useNavigate: () => navigate,
   useRouterState: ({ select }: { select?: (state: unknown) => unknown }) =>
     select ? select({ location: { pathname: '/profile' } }) : { location: { pathname: '/profile' } },
@@ -744,5 +748,22 @@ describe('ProfilePage section characterization (T9)', () => {
     await user.click(await screen.findByRole('tab', { name: /Saved Plans/i }))
 
     expect(await screen.findByText('4 stops · Updated Mar 24')).toBeTruthy()
+  })
+
+  it('points the saved-plans empty CTA at the Plan page', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    mockedFetchPlans.mockResolvedValue({ plans: [] } as never)
+    const user = userEvent.setup()
+    renderProfile('dara')
+
+    await user.click(await screen.findByRole('tab', { name: /Saved Plans/i }))
+
+    const cta = await screen.findByRole('link', {
+      name: appEn.planPage.newPlan,
+    })
+    expect(cta.getAttribute('data-to')).toBe('/plan')
+    expect(
+      screen.queryByRole('link', { name: appEn.profile.explorePlaces }),
+    ).toBeNull()
   })
 })
