@@ -6,14 +6,13 @@ export type PlaceRow = {
   nameKm?: string | null;
   area: string;
   province?: string | null;
-  category: string;
+  category: string[];
   categoryId?: string | null;
-  image: string;
-  photos: string[];
+  photos: { url: string; source?: string | null; credit?: string | null }[];
   rating?: number | null;
   reviewsCount?: number | null;
-  priceLevel?: string | null;
-  hours?: string | null;
+  priceRange?: string[] | null;
+  openingHours?: string[] | null;
   is24Hours?: boolean | null;
   isPartnered?: boolean | null;
   address?: string | null;

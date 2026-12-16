@@ -51,7 +51,7 @@ function selectPlanRows(
         pl.name as place_name,
         pl.name_km as place_name_km,
         pl.area as place_area,
-        pl.image as place_image,
+        pl.photos->0->>'url' as place_image,
         pl.lat as place_lat,
         pl.lng as place_lng
       from day_plan p

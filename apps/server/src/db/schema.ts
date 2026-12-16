@@ -6,6 +6,7 @@ import {
   boolean,
   integer,
   real,
+  jsonb,
   index,
   uniqueIndex,
   check,
@@ -83,6 +84,10 @@ export const verification = pgTable('verification', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
+export type PlacePhoto = { url: string; source: string | null; credit: string | null };
+export type PlaceMention = { clip_id: string; speaker_opinion: string | null };
+
+// Mirrors the pipeline's tvna.final_dataset; website-only columns stay nullable extras.
 export const place = pgTable(
   'place',
   {
@@ -91,14 +96,13 @@ export const place = pgTable(
     nameKm: text('name_km'),
     area: text('area').notNull(),
     province: text('province').default('Phnom Penh').notNull(),
-    category: text('category').notNull(),
+    category: text('category').array().default([]).notNull(),
     categoryId: text('category_id').notNull(),
-    image: text('image').notNull(),
-    photos: text('photos').array().default([]).notNull(),
+    photos: jsonb('photos').$type<PlacePhoto[]>().default([]).notNull(),
     rating: real('rating'),
     reviewsCount: integer('reviews_count'),
-    priceLevel: text('price_level'),
-    hours: text('hours'),
+    priceRange: text('price_range').array(),
+    openingHours: text('opening_hours').array(),
     is24Hours: boolean('is_24_hours').default(false).notNull(),
     isPartnered: boolean('is_partnered').default(false).notNull(),
     address: text('address'),
@@ -106,16 +110,35 @@ export const place = pgTable(
     lat: real('lat'),
     lng: real('lng'),
     tags: text('tags').array(),
+    googleMapsUrl: text('google_maps_url'),
+    popularity: integer('popularity'),
+    areaDescription: text('area_description').array(),
+    menuItems: text('menu_items').array(),
+    mentions: jsonb('mentions').$type<PlaceMention[]>().default([]).notNull(),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
   (t) => [
     index('place_name_idx').on(t.name),
     index('place_category_id_idx').on(t.categoryId),
-    index('place_price_level_idx').on(t.priceLevel),
+    index('place_category_idx').using('gin', t.category),
     index('place_is_partnered_idx').on(t.isPartnered),
   ],
 );
+
+export const area = pgTable('area', {
+  district: text('district').primaryKey(),
+  districtKm: text('district_km'),
+});
+
+// Mention-backing only: place.mentions[].clip_id points here.
+export const clip = pgTable('clip', {
+  clipId: text('clip_id').primaryKey(),
+  creator: text('creator'),
+  videoUrl: text('video_url'),
+  coverUrl: text('cover_url'),
+});
 
 export const dayPlan = pgTable(
   'day_plan',
@@ -277,6 +300,8 @@ export const schema = {
   account,
   verification,
   place,
+  area,
+  clip,
   dayPlan,
   itineraryItem,
   post,

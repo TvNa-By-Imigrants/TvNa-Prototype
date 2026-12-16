@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Effect } from 'effect';
-import { and, count, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
+import { and, arrayContains, count, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
 import { InjectDrizzle } from '@nest-native/drizzle';
 import {
   type PaginatedPlaces,
@@ -57,7 +57,7 @@ export class PlacesService {
         }
 
         if (query.price_level) {
-          conditions.push(eq(place.priceLevel, query.price_level));
+          conditions.push(arrayContains(place.priceRange, [query.price_level]));
         }
 
         if (query.is_partnered !== undefined) {
