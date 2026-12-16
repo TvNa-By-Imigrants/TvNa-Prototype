@@ -61,6 +61,11 @@ describe('AuthDialog', () => {
     const user = userEvent.setup()
     const { onSignedIn } = renderDialog('login')
 
+    const remember = screen.getByRole('checkbox', {
+      name: appEn.auth.rememberMe,
+    })
+    expect(remember.getAttribute('aria-checked')).toBe('true')
+
     await fillLogin(user)
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 
@@ -388,28 +393,6 @@ describe('AuthDialog field characterization (T9)', () => {
     expect(
       screen.getByLabelText(/confirm password/i).getAttribute('autocomplete'),
     ).toBe('new-password')
-  })
-
-  it('signs in with Remember me on by default', async () => {
-    signInMock.mockResolvedValue({ ok: true })
-    const user = userEvent.setup()
-    renderDialog('login')
-
-    const remember = screen.getByRole('checkbox', {
-      name: appEn.auth.rememberMe,
-    })
-    expect(remember.getAttribute('aria-checked')).toBe('true')
-
-    await fillLogin(user)
-    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
-
-    await waitFor(() =>
-      expect(signInMock).toHaveBeenCalledWith(
-        'admin@example.com',
-        'password123',
-        true,
-      ),
-    )
   })
 
   it('clears the terms error when the box is checked', async () => {
