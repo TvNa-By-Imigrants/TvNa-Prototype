@@ -37,7 +37,9 @@ vi.mock('@/lib/users-api', () => ({
 }))
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
+  Link: ({ children, to }: { children?: ReactNode; to?: string }) => (
+    <a href={to}>{children}</a>
+  ),
   useNavigate: () => navigate,
   useRouterState: ({ select }: { select?: (state: unknown) => unknown }) =>
     select ? select({ location: { pathname: '/profile' } }) : { location: { pathname: '/profile' } },
@@ -660,5 +662,107 @@ describe('ProfilePage adapter regression (T4 review C1)', () => {
     await waitFor(() =>
       expect(mockedFetchFollowStatus).toHaveBeenLastCalledWith('u2'),
     )
+  })
+})
+
+describe('ProfilePage section characterization (T9)', () => {
+  it('shows the empty-posts state and the Explore places CTA', async () => {
+    mockedFetchPosts.mockResolvedValue({
+      items: [],
+      posts: [],
+      total: 0,
+      page: 1,
+      limit: 100,
+      totalPages: 0,
+    } as never)
+    renderProfile('dara')
+
+    expect(await screen.findByText(appEn.profile.emptyPostsTitle)).toBeTruthy()
+    expect(screen.getByText(appEn.profile.emptyPostsBody)).toBeTruthy()
+    const cta = screen.getByRole('link', {
+      name: appEn.profile.explorePlaces,
+    })
+    expect(cta.getAttribute('href')).toBe('/place')
+  })
+
+  it('shows the empty saved-plans state after the owner opens Saved', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    mockedFetchPlans.mockResolvedValue({ plans: [] } as never)
+    const user = userEvent.setup()
+    renderProfile('dara')
+
+    const tab = await screen.findByRole('tab', { name: /Saved Plans/i })
+    await user.click(tab)
+
+    expect(await screen.findByText(appEn.profile.emptyPlansTitle)).toBeTruthy()
+    expect(screen.getByText(appEn.profile.emptyPlansBody)).toBeTruthy()
+    expect(screen.getByText(appEn.profile.privateNote)).toBeTruthy()
+  })
+
+  it('returns to the posts panel when switching back from Saved', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    const user = userEvent.setup()
+    renderProfile('dara')
+
+    await user.click(await screen.findByRole('tab', { name: /Saved Plans/i }))
+    expect(await screen.findByText('Weekend in Phnom Penh')).toBeTruthy()
+
+    await user.click(
+      screen.getByRole('tab', { name: appEn.profile.tabPosts }),
+    )
+
+    expect(screen.getByText('Dara first post')).toBeTruthy()
+    expect(screen.getByText('Dara second post')).toBeTruthy()
+    expect(screen.queryByText('Weekend in Phnom Penh')).toBeNull()
+  })
+
+  it('marks the active tab with aria-selected and data-active', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    const user = userEvent.setup()
+    renderProfile('dara')
+
+    const postsTab = await screen.findByRole('tab', {
+      name: appEn.profile.tabPosts,
+    })
+    const savedTab = screen.getByRole('tab', { name: /Saved Plans/i })
+
+    expect(postsTab.getAttribute('aria-selected')).toBe('true')
+    expect(savedTab.getAttribute('aria-selected')).toBe('false')
+    expect(postsTab.getAttribute('data-active')).toBe('')
+    expect(savedTab.getAttribute('data-active')).toBeNull()
+
+    await user.click(savedTab)
+
+    expect(savedTab.getAttribute('aria-selected')).toBe('true')
+    expect(postsTab.getAttribute('aria-selected')).toBe('false')
+    expect(savedTab.getAttribute('data-active')).toBe('')
+    expect(postsTab.getAttribute('data-active')).toBeNull()
+  })
+
+  it('shows the saved plan stop count and the formatted update date', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    const user = userEvent.setup()
+    renderProfile('dara')
+
+    await user.click(await screen.findByRole('tab', { name: /Saved Plans/i }))
+
+    expect(await screen.findByText('4 stops · Updated Mar 24')).toBeTruthy()
+  })
+
+  it('points the saved-plans empty CTA at the Plan page', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    mockedFetchPlans.mockResolvedValue({ plans: [] } as never)
+    const user = userEvent.setup()
+    renderProfile('dara')
+
+    await user.click(await screen.findByRole('tab', { name: /Saved Plans/i }))
+
+    const cta = await screen.findByRole('link', {
+      name: appEn.planPage.newPlan,
+    })
+    expect(cta.getAttribute('href')).toBe('/plan')
+    expect(
+      screen.queryByRole('link', { name: appEn.profile.explorePlaces }),
+    ).toBeNull()
   })
 })

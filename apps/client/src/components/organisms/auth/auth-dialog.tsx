@@ -1,27 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
-import { EyeIcon, EyeOffIcon, LogOutIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/atom/common/button"
-import { Input } from "@/components/ui/input"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   dialogSheetClass,
 } from "@/components/ui/dialog"
-import {
-  Field,
-  FieldContent,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import { LogoMark } from "@/components/shell/logo"
+import { FieldGroup } from "@/components/ui/field"
 import { useLanguage, type TranslationKey } from "@/i18n"
 import { signIn, signUp } from "@/lib/auth"
 import type { AuthMode } from "@/lib/auth-dialog"
@@ -29,11 +15,22 @@ import { cn } from "@/lib/utils"
 import {
   createLoginSchema,
   createRegisterSchema,
-  NAME_MAX_LENGTH,
   type AuthMessages,
 } from "@/lib/validations/auth"
 
+import { AuthDialogHeader } from "./auth-dialog-header"
+import {
+  AuthEmailField,
+  AuthNameField,
+  AuthPasswordField,
+  AuthRememberField,
+  AuthTermsField,
+} from "./auth-form-fields"
+import { AuthModeSwitch } from "./auth-mode-switch"
+
 export type { AuthMode }
+export { LogoutDialog } from "./logout-dialog"
+export type { LogoutDialogProps } from "./logout-dialog"
 
 export type AuthDialogProps = {
   open: boolean
@@ -55,15 +52,13 @@ const messagesFor = (t: (key: TranslationKey) => string): AuthMessages => ({
   termsRequired: t("auth.errTermsRequired"),
 })
 
-const inputClass = "h-11 rounded-lg px-3 text-base md:text-sm"
-
 export function AuthDialog({
   open,
   mode,
   onOpenChange,
   onSignedIn,
 }: AuthDialogProps) {
-  const { language, t } = useLanguage()
+  const { t } = useLanguage()
   const [activeMode, setActiveMode] = useState<AuthMode>(mode)
   const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -203,168 +198,65 @@ export function AuthDialog({
         )}
       >
         <div className="flex flex-col gap-3 p-4 sm:gap-5 sm:p-6">
-          <header className="flex flex-col gap-1.5 pr-8 sm:items-center sm:gap-3 sm:pr-0 sm:text-center">
-            <div className="hidden items-center gap-2 sm:flex">
-              <LogoMark className="size-8 rounded-lg" />
-              <span className="text-lg font-semibold tracking-tight text-foreground">
-                TvNa
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                {t(isLogin ? "auth.loginTitle" : "auth.registerTitle")}
-              </h1>
-              <p
-                className={cn(
-                  "text-sm text-muted-foreground",
-                  language === "km" && "leading-relaxed",
-                )}
-              >
-                {t(isLogin ? "auth.loginSubtitle" : "auth.registerSubtitle")}
-              </p>
-            </div>
-          </header>
+          <AuthDialogHeader isLogin={isLogin} />
 
           <form onSubmit={handleSubmit} noValidate>
             <FieldGroup className="gap-2.5 sm:gap-3">
               {!isLogin && (
-                <Field data-invalid={!!errors.name}>
-                  <FieldLabel htmlFor="auth-name">{t("auth.name")}</FieldLabel>
-                  <Input
-                    id="auth-name"
-                    className={inputClass}
-                    autoComplete="name"
-                    placeholder={t("auth.namePlaceholder")}
-                    maxLength={NAME_MAX_LENGTH}
-                    value={values.name ?? ""}
-                    aria-invalid={!!errors.name}
-                    onChange={(event) => setValue("name", event.target.value)}
-                  />
-                  <FieldError className="hidden sm:block">{errors.name}</FieldError>
-                </Field>
+                <AuthNameField
+                  value={values.name ?? ""}
+                  error={errors.name}
+                  onChange={(value) => setValue("name", value)}
+                />
               )}
 
-              <Field data-invalid={!!errors.email}>
-                <FieldLabel htmlFor="auth-email">{t("auth.email")}</FieldLabel>
-                <Input
-                  id="auth-email"
-                  className={inputClass}
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  placeholder={t("auth.emailPlaceholder")}
-                  value={values.email ?? ""}
-                  aria-invalid={!!errors.email}
-                  onChange={(event) => setValue("email", event.target.value)}
-                />
-                <FieldError className="hidden sm:block">{errors.email}</FieldError>
-              </Field>
+              <AuthEmailField
+                value={values.email ?? ""}
+                error={errors.email}
+                onChange={(value) => setValue("email", value)}
+              />
 
-              <Field data-invalid={!!errors.password}>
-                <FieldLabel htmlFor="auth-password">{t("auth.password")}</FieldLabel>
-                <div className="relative">
-                  <Input
-                    id="auth-password"
-                    className={cn(inputClass, "pr-11")}
-                    type={showPassword ? "text" : "password"}
-                    autoComplete={isLogin ? "current-password" : "new-password"}
-                    placeholder={t("auth.passwordPlaceholder")}
-                    value={values.password ?? ""}
-                    aria-invalid={!!errors.password}
-                    onChange={(event) => setValue("password", event.target.value)}
-                  />
-                  <button
-                    type="button"
-                    aria-label={t(showPassword ? "auth.hidePassword" : "auth.showPassword")}
-                    aria-pressed={showPassword}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {showPassword ? (
-                      <EyeOffIcon className="size-4" />
-                    ) : (
-                      <EyeIcon className="size-4" />
-                    )}
-                  </button>
-                </div>
-                <FieldError className="hidden sm:block">{errors.password}</FieldError>
-              </Field>
+              <AuthPasswordField
+                mode={activeMode}
+                value={values.password ?? ""}
+                error={errors.password}
+                visible={showPassword}
+                onToggleVisibility={() => setShowPassword((prev) => !prev)}
+                onChange={(value) => setValue("password", value)}
+              />
 
               {isLogin ? (
-                <Field orientation="horizontal" className="w-fit">
-                  <Checkbox
-                    id="auth-remember"
-                    checked={rememberMe}
-                    onCheckedChange={(checked) => setRememberMe(checked === true)}
-                  />
-                  <FieldLabel htmlFor="auth-remember" className="font-normal">
-                    {t("auth.rememberMe")}
-                  </FieldLabel>
-                </Field>
+                <AuthRememberField
+                  checked={rememberMe}
+                  onChange={setRememberMe}
+                />
               ) : (
                 <>
-                  <Field data-invalid={!!errors.confirmPassword}>
-                    <FieldLabel htmlFor="auth-confirm">
-                      {t("auth.confirmPassword")}
-                    </FieldLabel>
-                    <div className="relative">
-                      <Input
-                        id="auth-confirm"
-                        className={cn(inputClass, "pr-11")}
-                        type={showConfirm ? "text" : "password"}
-                        autoComplete="new-password"
-                        placeholder={t("auth.confirmPasswordPlaceholder")}
-                        value={values.confirmPassword ?? ""}
-                        aria-invalid={!!errors.confirmPassword}
-                        onChange={(event) =>
-                          setValue("confirmPassword", event.target.value)
-                        }
-                      />
-                      <button
-                        type="button"
-                        aria-label={t(showConfirm ? "auth.hidePassword" : "auth.showPassword")}
-                        aria-pressed={showConfirm}
-                        onClick={() => setShowConfirm((prev) => !prev)}
-                        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                      >
-                        {showConfirm ? (
-                          <EyeOffIcon className="size-4" />
-                        ) : (
-                          <EyeIcon className="size-4" />
-                        )}
-                      </button>
-                    </div>
-                    <FieldError className="hidden sm:block">
-                      {errors.confirmPassword}
-                    </FieldError>
-                  </Field>
+                  <AuthPasswordField
+                    mode={activeMode}
+                    isConfirm
+                    value={values.confirmPassword ?? ""}
+                    error={errors.confirmPassword}
+                    visible={showConfirm}
+                    onToggleVisibility={() =>
+                      setShowConfirm((prev) => !prev)
+                    }
+                    onChange={(value) => setValue("confirmPassword", value)}
+                  />
 
-                  <Field data-invalid={!!errors.acceptTerms}>
-                    <Field orientation="horizontal">
-                      <Checkbox
-                        id="auth-terms"
-                        checked={acceptTerms}
-                        aria-invalid={!!errors.acceptTerms}
-                        onCheckedChange={(checked) => {
-                          setAcceptTerms(checked === true)
-                          setErrors((prev) => {
-                            if (!prev.acceptTerms) return prev
-                            const next = { ...prev }
-                            delete next.acceptTerms
-                            return next
-                          })
-                        }}
-                      />
-                      <FieldContent className="gap-1">
-                        <FieldLabel htmlFor="auth-terms" className="font-normal">
-                          {t("auth.agreeTerms")}
-                        </FieldLabel>
-                        <FieldError className="hidden sm:block">
-                          {errors.acceptTerms}
-                        </FieldError>
-                      </FieldContent>
-                    </Field>
-                  </Field>
+                  <AuthTermsField
+                    checked={acceptTerms}
+                    error={errors.acceptTerms}
+                    onChange={(checked) => {
+                      setAcceptTerms(checked)
+                      setErrors((prev) => {
+                        if (!prev.acceptTerms) return prev
+                        const next = { ...prev }
+                        delete next.acceptTerms
+                        return next
+                      })
+                    }}
+                  />
                 </>
               )}
 
@@ -384,21 +276,10 @@ export function AuthDialog({
             </FieldGroup>
           </form>
 
-          <p
-            className={cn(
-              "text-center text-sm text-muted-foreground",
-              language === "km" && "leading-relaxed",
-            )}
-          >
-            {t(isLogin ? "auth.noAccount" : "auth.haveAccount")}{" "}
-            <button
-              type="button"
-              onClick={() => reset(isLogin ? "register" : "login")}
-              className="font-semibold text-secondary-foreground underline-offset-4 hover:underline"
-            >
-              {t(isLogin ? "auth.goRegister" : "auth.goLogin")}
-            </button>
-          </p>
+          <AuthModeSwitch
+            isLogin={isLogin}
+            onSwitch={() => reset(isLogin ? "register" : "login")}
+          />
         </div>
       </DialogContent>
     </Dialog>
@@ -412,57 +293,4 @@ function fieldErrors(issues: { path: (string | number | symbol)[]; message: stri
     if (key && !next[key]) next[key] = issue.message
   }
   return next
-}
-
-export function LogoutDialog({
-  open,
-  onOpenChange,
-  onConfirm,
-  pending,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onConfirm: () => void
-  pending?: boolean
-}) {
-  const { language, t } = useLanguage()
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm gap-5">
-        <div className="flex size-11 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
-          <LogOutIcon className="size-5" />
-        </div>
-        <DialogHeader>
-          <DialogTitle>{t("auth.logoutTitle")}</DialogTitle>
-          <DialogDescription
-            className={cn(language === "km" && "leading-relaxed")}
-          >
-            {t("auth.logoutBody")}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-end">
-          <Button
-            variant="outline"
-            className="h-10"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
-            {t("auth.logoutCancel")}
-          </Button>
-          <Button
-            variant="destructive"
-            className="h-10"
-            disabled={pending}
-            onClick={onConfirm}
-          >
-            {pending ? (
-              <TriangleAlertIcon className="size-4 animate-pulse" />
-            ) : null}
-            {t("auth.logoutConfirm")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
 }

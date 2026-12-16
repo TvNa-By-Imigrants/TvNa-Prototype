@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { AuthDialog } from '@/components/organisms/auth/auth-dialog'
+import { AuthDialog, LogoutDialog } from '@/components/organisms/auth/auth-dialog'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
 import { NAME_MAX_LENGTH } from '@/lib/validations/auth'
@@ -60,6 +60,11 @@ describe('AuthDialog', () => {
     signInMock.mockResolvedValue({ ok: true })
     const user = userEvent.setup()
     const { onSignedIn } = renderDialog('login')
+
+    const remember = screen.getByRole('checkbox', {
+      name: appEn.auth.rememberMe,
+    })
+    expect(remember.getAttribute('aria-checked')).toBe('true')
 
     await fillLogin(user)
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
@@ -275,5 +280,186 @@ describe('AuthDialog', () => {
     await user.click(screen.getByRole('button', { name: /open register/i }))
     expect(screen.getByLabelText(appEn.auth.name)).toBeTruthy()
     expect(screen.getByLabelText(/confirm password/i)).toBeTruthy()
+  })
+})
+
+describe('AuthDialog field characterization (T9)', () => {
+  beforeEach(() => {
+    signInMock.mockReset()
+    signUpMock.mockReset()
+    toastError.mockReset()
+  })
+
+  it('toggles password visibility from the password field', async () => {
+    const user = userEvent.setup()
+    renderDialog('login')
+
+    const password = screen.getByLabelText(/^password/i) as HTMLInputElement
+    expect(password.type).toBe('password')
+
+    const toggle = screen.getByRole('button', {
+      name: appEn.auth.showPassword,
+    })
+    await user.click(toggle)
+
+    expect(password.type).toBe('text')
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.getAttribute('aria-label')).toBe(appEn.auth.hidePassword)
+
+    await user.click(toggle)
+
+    expect(password.type).toBe('password')
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('keeps password and confirm visibility independent', async () => {
+    const user = userEvent.setup()
+    renderDialog('register')
+
+    const password = screen.getByLabelText(/^password/i) as HTMLInputElement
+    const confirm = screen.getByLabelText(
+      /confirm password/i,
+    ) as HTMLInputElement
+    expect(password.type).toBe('password')
+    expect(confirm.type).toBe('password')
+
+    const toggles = screen.getAllByRole('button', {
+      name: appEn.auth.showPassword,
+    })
+    expect(toggles).toHaveLength(2)
+    await user.click(toggles[1])
+
+    expect(confirm.type).toBe('text')
+    expect(password.type).toBe('password')
+  })
+
+  it('passes Remember me as false when unchecked', async () => {
+    signInMock.mockResolvedValue({ ok: true })
+    const user = userEvent.setup()
+    renderDialog('login')
+
+    await user.click(
+      screen.getByRole('checkbox', { name: appEn.auth.rememberMe }),
+    )
+    await fillLogin(user)
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+
+    await waitFor(() =>
+      expect(signInMock).toHaveBeenCalledWith(
+        'admin@example.com',
+        'password123',
+        false,
+      ),
+    )
+  })
+
+  it('clears only the edited field error on change', async () => {
+    const user = userEvent.setup()
+    renderDialog('login')
+
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+    expect(screen.getByText(appEn.auth.errEmailRequired)).toBeTruthy()
+    expect(screen.getByText(appEn.auth.errPasswordRequired)).toBeTruthy()
+
+    await user.type(screen.getByLabelText(/email/i), 'admin@example.com')
+
+    expect(screen.queryByText(appEn.auth.errEmailRequired)).toBeNull()
+    expect(screen.getByText(appEn.auth.errPasswordRequired)).toBeTruthy()
+  })
+
+  it('resets the entered values when switching modes', async () => {
+    const user = userEvent.setup()
+    renderDialog('login')
+
+    await user.type(screen.getByLabelText(/email/i), 'admin@example.com')
+    await user.click(screen.getByRole('button', { name: /sign up/i }))
+
+    expect((screen.getByLabelText(/email/i) as HTMLInputElement).value).toBe('')
+  })
+
+  it('keeps autocomplete correct across the password and confirm fields', async () => {
+    const user = userEvent.setup()
+    renderDialog('login')
+
+    expect(
+      screen.getByLabelText(/^password/i).getAttribute('autocomplete'),
+    ).toBe('current-password')
+
+    await user.click(screen.getByRole('button', { name: /sign up/i }))
+
+    expect(
+      screen.getByLabelText(/^password/i).getAttribute('autocomplete'),
+    ).toBe('new-password')
+    expect(
+      screen.getByLabelText(/confirm password/i).getAttribute('autocomplete'),
+    ).toBe('new-password')
+  })
+
+  it('clears the terms error when the box is checked', async () => {
+    const user = userEvent.setup()
+    renderDialog('register')
+
+    await user.type(screen.getByLabelText(appEn.auth.name), 'Sok Dara')
+    await user.type(screen.getByLabelText(/email/i), 'dara@example.com')
+    await user.type(screen.getByLabelText(/^password/i), 'password123')
+    await user.type(screen.getByLabelText(/confirm password/i), 'password123')
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(screen.getByText(appEn.auth.errTermsRequired)).toBeTruthy()
+
+    await user.click(screen.getByRole('checkbox', { name: /terms of use/i }))
+
+    expect(screen.queryByText(appEn.auth.errTermsRequired)).toBeNull()
+  })
+})
+
+describe('LogoutDialog characterization (T9)', () => {
+  it('fires cancel and confirm from the logout dialog', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const onConfirm = vi.fn()
+    render(
+      <LanguageProvider>
+        <LogoutDialog
+          open
+          onOpenChange={onOpenChange}
+          onConfirm={onConfirm}
+        />
+      </LanguageProvider>,
+    )
+
+    await user.click(
+      screen.getByRole('button', { name: appEn.auth.logoutCancel }),
+    )
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(onConfirm).not.toHaveBeenCalled()
+
+    await user.click(
+      screen.getByRole('button', { name: appEn.auth.logoutConfirm }),
+    )
+    expect(onConfirm).toHaveBeenCalledOnce()
+  })
+
+  it('disables both logout actions while pending', () => {
+    render(
+      <LanguageProvider>
+        <LogoutDialog open pending onOpenChange={noop} onConfirm={noop} />
+      </LanguageProvider>,
+    )
+
+    expect(
+      (
+        screen.getByRole('button', {
+          name: appEn.auth.logoutCancel,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
+    expect(
+      (
+        screen.getByRole('button', {
+          name: appEn.auth.logoutConfirm,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
   })
 })
