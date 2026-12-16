@@ -371,6 +371,63 @@ describe('AuthDialog field characterization (T9)', () => {
 
     expect((screen.getByLabelText(/email/i) as HTMLInputElement).value).toBe('')
   })
+
+  it('keeps autocomplete correct across the password and confirm fields', async () => {
+    const user = userEvent.setup()
+    renderDialog('login')
+
+    expect(
+      screen.getByLabelText(/^password/i).getAttribute('autocomplete'),
+    ).toBe('current-password')
+
+    await user.click(screen.getByRole('button', { name: /sign up/i }))
+
+    expect(
+      screen.getByLabelText(/^password/i).getAttribute('autocomplete'),
+    ).toBe('new-password')
+    expect(
+      screen.getByLabelText(/confirm password/i).getAttribute('autocomplete'),
+    ).toBe('new-password')
+  })
+
+  it('signs in with Remember me on by default', async () => {
+    signInMock.mockResolvedValue({ ok: true })
+    const user = userEvent.setup()
+    renderDialog('login')
+
+    const remember = screen.getByRole('checkbox', {
+      name: appEn.auth.rememberMe,
+    })
+    expect(remember.getAttribute('aria-checked')).toBe('true')
+
+    await fillLogin(user)
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+
+    await waitFor(() =>
+      expect(signInMock).toHaveBeenCalledWith(
+        'admin@example.com',
+        'password123',
+        true,
+      ),
+    )
+  })
+
+  it('clears the terms error when the box is checked', async () => {
+    const user = userEvent.setup()
+    renderDialog('register')
+
+    await user.type(screen.getByLabelText(appEn.auth.name), 'Sok Dara')
+    await user.type(screen.getByLabelText(/email/i), 'dara@example.com')
+    await user.type(screen.getByLabelText(/^password/i), 'password123')
+    await user.type(screen.getByLabelText(/confirm password/i), 'password123')
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(screen.getByText(appEn.auth.errTermsRequired)).toBeTruthy()
+
+    await user.click(screen.getByRole('checkbox', { name: /terms of use/i }))
+
+    expect(screen.queryByText(appEn.auth.errTermsRequired)).toBeNull()
+  })
 })
 
 describe('LogoutDialog characterization (T9)', () => {
