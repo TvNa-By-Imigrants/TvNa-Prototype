@@ -17,6 +17,7 @@ export function ProfilePostList({ posts, avatar }: ProfilePostListProps) {
       <ProfileEmptyState
         title={t("profile.emptyPostsTitle")}
         body={t("profile.emptyPostsBody")}
+        action={{ label: "profile.explorePlaces", to: "/place" }}
       />
     )
   }

@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react"
 import { Link } from "@tanstack/react-router"
 import { CompassIcon, FileQuestionIcon } from "lucide-react"
 
@@ -6,24 +7,19 @@ import { useLanguage, type TranslationKey } from "@/i18n"
 
 export type ProfileEmptyStateAction = {
   label: TranslationKey
-  to: "/place" | "/plan"
+  to: ComponentProps<typeof Link>["to"]
 }
 
 export type ProfileEmptyStateProps = {
   title: string
   body: string
-  action?: ProfileEmptyStateAction
-}
-
-const defaultAction: ProfileEmptyStateAction = {
-  label: "profile.explorePlaces",
-  to: "/place",
+  action: ProfileEmptyStateAction
 }
 
 export function ProfileEmptyState({
   title,
   body,
-  action = defaultAction,
+  action,
 }: ProfileEmptyStateProps) {
   const { t } = useLanguage()
 

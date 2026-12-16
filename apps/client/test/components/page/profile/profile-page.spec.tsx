@@ -38,9 +38,7 @@ vi.mock('@/lib/users-api', () => ({
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children?: ReactNode; to?: string }) => (
-    <a href={to} data-to={to}>
-      {children}
-    </a>
+    <a href={to}>{children}</a>
   ),
   useNavigate: () => navigate,
   useRouterState: ({ select }: { select?: (state: unknown) => unknown }) =>
@@ -681,9 +679,10 @@ describe('ProfilePage section characterization (T9)', () => {
 
     expect(await screen.findByText(appEn.profile.emptyPostsTitle)).toBeTruthy()
     expect(screen.getByText(appEn.profile.emptyPostsBody)).toBeTruthy()
-    expect(
-      screen.getByRole('button', { name: appEn.profile.explorePlaces }),
-    ).toBeTruthy()
+    const cta = screen.getByRole('link', {
+      name: appEn.profile.explorePlaces,
+    })
+    expect(cta.getAttribute('href')).toBe('/place')
   })
 
   it('shows the empty saved-plans state after the owner opens Saved', async () => {
@@ -761,7 +760,7 @@ describe('ProfilePage section characterization (T9)', () => {
     const cta = await screen.findByRole('link', {
       name: appEn.planPage.newPlan,
     })
-    expect(cta.getAttribute('data-to')).toBe('/plan')
+    expect(cta.getAttribute('href')).toBe('/plan')
     expect(
       screen.queryByRole('link', { name: appEn.profile.explorePlaces }),
     ).toBeNull()
