@@ -10,14 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as FeedRouteImport } from './routes/feed'
 import { Route as MapRouteImport } from './routes/map'
 import { Route as PlaceRouteImport } from './routes/place'
 import { Route as PlanRouteImport } from './routes/plan'
 import { Route as SignInRouteImport } from './routes/sign-in'
-import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
-import { Route as AuthenticatedPokemonRouteImport } from './routes/_authenticated/pokemon'
 import { Route as ProfileIndexRouteImport } from './routes/profile.index'
 import { Route as ProfileHandleRouteImport } from './routes/profile.$handle'
 import { Route as SharedTokenRouteImport } from './routes/shared.$token'
@@ -25,10 +22,6 @@ import { Route as SharedTokenRouteImport } from './routes/shared.$token'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
-  id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FeedRoute = FeedRouteImport.update({
@@ -56,16 +49,6 @@ const SignInRoute = SignInRouteImport.update({
   path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedPokemonRoute = AuthenticatedPokemonRouteImport.update({
-  id: '/pokemon',
-  path: '/pokemon',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const ProfileIndexRoute = ProfileIndexRouteImport.update({
   id: '/profile/',
   path: '/profile/',
@@ -89,8 +72,6 @@ export interface FileRoutesByFullPath {
   '/place': typeof PlaceRoute
   '/plan': typeof PlanRoute
   '/sign-in': typeof SignInRoute
-  '/dashboard': typeof AuthenticatedDashboardRoute
-  '/pokemon': typeof AuthenticatedPokemonRoute
   '/profile/$handle': typeof ProfileHandleRoute
   '/shared/$token': typeof SharedTokenRoute
   '/profile/': typeof ProfileIndexRoute
@@ -102,8 +83,6 @@ export interface FileRoutesByTo {
   '/place': typeof PlaceRoute
   '/plan': typeof PlanRoute
   '/sign-in': typeof SignInRoute
-  '/dashboard': typeof AuthenticatedDashboardRoute
-  '/pokemon': typeof AuthenticatedPokemonRoute
   '/profile/$handle': typeof ProfileHandleRoute
   '/shared/$token': typeof SharedTokenRoute
   '/profile': typeof ProfileIndexRoute
@@ -111,14 +90,11 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/feed': typeof FeedRoute
   '/map': typeof MapRoute
   '/place': typeof PlaceRoute
   '/plan': typeof PlanRoute
   '/sign-in': typeof SignInRoute
-  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
-  '/_authenticated/pokemon': typeof AuthenticatedPokemonRoute
   '/profile/$handle': typeof ProfileHandleRoute
   '/shared/$token': typeof SharedTokenRoute
   '/profile/': typeof ProfileIndexRoute
@@ -132,8 +108,6 @@ export interface FileRouteTypes {
     | '/place'
     | '/plan'
     | '/sign-in'
-    | '/dashboard'
-    | '/pokemon'
     | '/profile/$handle'
     | '/shared/$token'
     | '/profile/'
@@ -145,22 +119,17 @@ export interface FileRouteTypes {
     | '/place'
     | '/plan'
     | '/sign-in'
-    | '/dashboard'
-    | '/pokemon'
     | '/profile/$handle'
     | '/shared/$token'
     | '/profile'
   id:
     | '__root__'
     | '/'
-    | '/_authenticated'
     | '/feed'
     | '/map'
     | '/place'
     | '/plan'
     | '/sign-in'
-    | '/_authenticated/dashboard'
-    | '/_authenticated/pokemon'
     | '/profile/$handle'
     | '/shared/$token'
     | '/profile/'
@@ -168,7 +137,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   FeedRoute: typeof FeedRoute
   MapRoute: typeof MapRoute
   PlaceRoute: typeof PlaceRoute
@@ -186,13 +154,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_authenticated': {
-      id: '/_authenticated'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AuthenticatedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/feed': {
@@ -230,20 +191,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/dashboard': {
-      id: '/_authenticated/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof AuthenticatedDashboardRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/pokemon': {
-      id: '/_authenticated/pokemon'
-      path: '/pokemon'
-      fullPath: '/pokemon'
-      preLoaderRoute: typeof AuthenticatedPokemonRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/profile/': {
       id: '/profile/'
       path: '/profile'
@@ -268,22 +215,8 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface AuthenticatedRouteRouteChildren {
-  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
-  AuthenticatedPokemonRoute: typeof AuthenticatedPokemonRoute
-}
-
-const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
-  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
-  AuthenticatedPokemonRoute: AuthenticatedPokemonRoute,
-}
-
-const AuthenticatedRouteRouteWithChildren =
-  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   FeedRoute: FeedRoute,
   MapRoute: MapRoute,
   PlaceRoute: PlaceRoute,

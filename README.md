@@ -1,12 +1,13 @@
 # TvNa
 
 TvNa is a community-driven place discovery and planning project for Phnom Penh.
-This repository combines the existing React prototype with a typed full-stack
-starter adapted for TvNa.
+This repository is the typed full-stack TvNa application built on an adapted
+starter; the original React prototype is archived on the `prototype/legacy-jsx`
+branch.
 
 ## Project structure
 
-- `prototype/` — original React + Vite prototype, with mock data and frontend-only features.
+- The original React + Vite prototype (mock data, frontend-only features) is archived on the `prototype/legacy-jsx` branch.
 - `apps/client/` — React + TanStack client from the adapted starter.
 - `apps/server/` — NestJS REST API on Fastify, with Drizzle/PostgreSQL, better-auth, and Effect.
 - `packages/contracts/` — shared Zod schemas and TypeScript types.
@@ -29,8 +30,7 @@ npm run dev
 - REST API health check: http://localhost:3001/api/health
 - Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`.
 
-The API uses resource routes, for example `GET /api/pokemon?limit=20&offset=0`,
-`GET /api/pokemon/:name`, `GET/PATCH /api/me`, and `GET /api/sessions`.
+The API uses resource routes, for example `GET/PATCH /api/me` and `GET /api/sessions`.
 better-auth endpoints are available under `/api/auth/*`.
 
 Useful commands: `npm run lint`, `npm run typecheck`, `npm run test`,

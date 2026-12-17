@@ -48,7 +48,6 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 | `BETTER_AUTH_SECRET` | **Required.** Session signing secret |
 | `DATABASE_URL` | PostgreSQL connection string |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Used by `seed:admin` |
-| `POKEAPI_BASE_URL` | Upstream URL for the example feature |
 | `VITE_API_URL` | Client API base (empty in dev to use the proxy) |
 
 Never commit `.env`. Provide secrets through your platform's secret store.

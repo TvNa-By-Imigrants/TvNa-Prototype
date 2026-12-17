@@ -43,7 +43,6 @@ never include a stack trace; their message is replaced with a generic one.
 | `FORBIDDEN` | 403 | Authenticated but lacking permission |
 | `NOT_FOUND` | 404 | Generic missing resource |
 | `USER_NOT_FOUND` | 404 | Unknown user id |
-| `POKEMON_NOT_FOUND` | 404 | Unknown pokemon name (example feature) |
 | `CONFLICT` | 409 | Generic conflict |
 | `EMAIL_TAKEN` | 409 | Email already exists |
 | `RATE_LIMITED` | 429 | Too many requests |

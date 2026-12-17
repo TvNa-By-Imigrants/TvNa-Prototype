@@ -24,18 +24,6 @@ export const en = {
     systemTitle: 'TVNA',
     systemTagline: 'Find somewhere to go.',
   },
-  nav: {
-    groups: {
-      general: 'GENERAL',
-      resources: 'RESOURCES',
-      administration: 'ADMINISTRATION',
-    },
-    items: {
-      dashboard: 'Dashboard',
-      pokemon: 'Pokemon',
-      users: 'Users & Roles',
-    },
-  },
   list: {
     countLabel: 'results',
     showing: 'showing',
@@ -53,7 +41,6 @@ export const en = {
     inactive: 'Inactive',
   },
   errors: {
-    pokemon_not_found: 'No pokemon matches that name.',
     upstream_unavailable: 'The upstream service is unavailable. Try again shortly.',
     validation_error: 'Please check your input and try again.',
     unknown: 'Something went wrong. Please try again.',

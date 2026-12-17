@@ -34,6 +34,7 @@ Thumbs.db
 # Local scratch and agent tooling
 .scratch/
 .agents/
+.claude/
 skills-lock.json
 
 # Docker volumes

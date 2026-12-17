@@ -1,8 +1,7 @@
 import { en, type TranslationSchema } from './locales/en';
 import { km } from './locales/km';
-import type { SidebarLanguage } from '@/types/sidebar';
 
-export type SupportedLanguage = SidebarLanguage;
+export type SupportedLanguage = 'en' | 'km';
 
 export const translations: Record<SupportedLanguage, TranslationSchema> = {
   en,
