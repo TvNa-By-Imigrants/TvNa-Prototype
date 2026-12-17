@@ -70,7 +70,7 @@ own, follow the same path:
    roles, then guard the controller with `@UserHasPermission`.
 6. **Tests** — add a domain unit test and a boundary test (see `Testing` below).
 7. **Client** — add an API function under `apps/client/src/lib/` and a route
-   under `apps/client/src/routes/_authenticated/`.
+   under `apps/client/src/routes/`.
 
 ## Testing
 

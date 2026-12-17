@@ -175,11 +175,7 @@ async function main() {
 
   if (locale !== 'en') {
     await replaceInTree("lang: SupportedLanguage = 'en'", `lang: SupportedLanguage = '${locale}'`);
-    await replaceInTree("language: SidebarLanguage = 'en'", `language: SidebarLanguage = '${locale}'`);
-    await replaceInTree("useState<SupportedLanguage>('en')", `useState<SupportedLanguage>('${locale}')`);
-    await replaceInTree('useState<SupportedLanguage>("en")', `useState<SupportedLanguage>("${locale}")`);
     await replaceInTree("language = 'en'", `language = '${locale}'`);
-    await replaceInTree('language = "en"', `language = "${locale}"`);
   }
 
   if (resetGit) {

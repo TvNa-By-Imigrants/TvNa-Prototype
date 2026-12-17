@@ -1,8 +1,9 @@
 # TvNa
 
 TvNa is a community-driven place discovery and planning project for Phnom Penh.
-This repository combines the existing React prototype with a typed full-stack
-starter adapted for TvNa.
+This repository is the typed full-stack TvNa application built on an adapted
+starter; the original React prototype is archived on the `prototype/legacy-jsx`
+branch.
 
 ## Project structure
 
