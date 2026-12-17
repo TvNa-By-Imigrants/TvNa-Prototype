@@ -54,11 +54,6 @@ const questions = [
     fallback: null,
   },
   {
-    key: 'locale',
-    text: 'Default locale (en/km)',
-    fallback: 'en',
-  },
-  {
     key: 'resetGit',
     text: 'Reset git history? [y/N]',
     fallback: 'n',
@@ -123,7 +118,6 @@ async function main() {
   const answers = await collectAnswers();
   const { projectName, appName, resetGit } = answers;
   const scope = `@${answers.scopeName.replace(/^@/, '')}`;
-  const locale = answers.locale === 'km' ? 'km' : 'en';
 
   console.log('\nApplying changes…');
 
@@ -158,25 +152,10 @@ async function main() {
     `APP_NAME=${appName}`,
   );
   await replaceAllInFile(
-    path.join(root, 'apps/client/src/i18n/locales/en.ts'),
-    "productName: 'Fullstack Template'",
-    `productName: '${appName}'`,
-  );
-  await replaceAllInFile(
-    path.join(root, 'apps/client/src/i18n/locales/en.ts'),
-    "systemTagline: 'Fullstack Template'",
-    `systemTagline: '${appName}'`,
-  );
-  await replaceAllInFile(
     path.join(root, 'README.md'),
     '# Fullstack TypeScript Template',
     `# ${appName}`,
   );
-
-  if (locale !== 'en') {
-    await replaceInTree("lang: SupportedLanguage = 'en'", `lang: SupportedLanguage = '${locale}'`);
-    await replaceInTree("language = 'en'", `language = '${locale}'`);
-  }
 
   if (resetGit) {
     console.log('Resetting git history…');
