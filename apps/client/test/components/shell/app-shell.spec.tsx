@@ -18,7 +18,6 @@ const currentLocation = vi.hoisted(() => ({
   pathname: '/',
   search: {} as Record<string, unknown>,
 }))
-const authOnly = vi.hoisted(() => ({ value: false }))
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) => (
@@ -31,9 +30,7 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: (opts?: { select?: (s: unknown) => unknown }) =>
     opts?.select
       ? opts.select({
-          matches: [
-            { routeId: authOnly.value ? '/_authenticated/pokemon' : '/' },
-          ],
+          matches: [{ routeId: '/' }],
           location: currentLocation,
         })
       : {},
@@ -191,7 +188,6 @@ describe('AppShell auth dialogs', () => {
     historyReplace.mockReset()
     currentLocation.pathname = '/'
     currentLocation.search = {}
-    authOnly.value = false
     signedIn.value = true
   })
 

@@ -45,8 +45,7 @@ full `npm run test` before finishing.
   localized by code, never by `message`. See `docs/contracts/errors.md`.
 - **Authentication and RBAC.** Permissions are `resource:action` strings defined
   in `apps/server/src/auth/rbac.ts`. Guard server operations with
-  `@UserHasPermission` and filter client navigation with
-  `filterNavGroupsByPermission`.
+  `@UserHasPermission`.
 
 ## Conventions
 
