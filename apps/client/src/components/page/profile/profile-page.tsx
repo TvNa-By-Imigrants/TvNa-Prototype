@@ -58,10 +58,14 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     isFetchedAfterMount,
     isError,
     error,
+    errorUpdatedAt,
   } = useUserProfile(handle)
   // Tracks the last dataUpdatedAt applied per handle so cached data is not
   // reapplied on a language/user change or when revisiting a handle.
   const appliedAtByHandleRef = useRef(new Map<string, number>())
+  // Tracks the last errorUpdatedAt logged per handle, so a store write that
+  // re-runs the apply effect does not log the same failed fetch again.
+  const loggedErrorAtByHandleRef = useRef(new Map<string, number>())
 
   // Reset per-profile local state when the handle changes so navigating between
   // profiles never leaks the previous profile's tab or follow toggle.
@@ -74,7 +78,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     setMissingProfile(null)
     setProfileLoading(!getProfile(handle))
     // Intentionally handle-only: `getProfile` changes identity on every
-    // profile-store write (follow count, edits, hydration). Re-running this
+    // profile-store write (follow count, edits, server apply). Re-running this
     // reset then would clear the tab, follow state and targetUserId mid-session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handle])
@@ -128,7 +132,10 @@ export function ProfilePage({ handle }: ProfilePageProps) {
       if (error instanceof ApiRequestError && error.statusCode === 404) {
         setMissingProfile(handle)
       } else {
-        console.error("Could not load the profile", error)
+        if (loggedErrorAtByHandleRef.current.get(handle) !== errorUpdatedAt) {
+          loggedErrorAtByHandleRef.current.set(handle, errorUpdatedAt)
+          console.error("Could not load the profile", error)
+        }
         setMissingProfile(handle)
       }
       setProfileLoading(false)
@@ -169,6 +176,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     isFetchedAfterMount,
     isError,
     error,
+    errorUpdatedAt,
     hasCachedProfile,
     cachedFollowers,
     cachedFollowing,

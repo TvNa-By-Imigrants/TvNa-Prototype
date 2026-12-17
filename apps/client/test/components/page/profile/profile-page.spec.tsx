@@ -816,10 +816,17 @@ describe('ProfilePage effect characterization (T12)', () => {
     renderProfile('sophea')
 
     expect(await screen.findByRole('heading', { name: appEn.notFound.title })).toBeTruthy()
-    const loadFailures = consoleError.mock.calls.filter(
-      ([message]) => message === 'Could not load the profile',
-    )
-    expect(loadFailures).toHaveLength(1)
+    const loadFailures = () =>
+      consoleError.mock.calls.filter(
+        ([message]) => message === 'Could not load the profile',
+      )
+    expect(loadFailures()).toHaveLength(1)
+
+    // A later store write for the same handle must not log the failure again.
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'edit-bio' }))
+    await waitFor(() => expect(storedProfile()?.bio).toBe('Edited bio'))
+    expect(loadFailures()).toHaveLength(1)
     consoleError.mockRestore()
   })
 
