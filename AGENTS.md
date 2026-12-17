@@ -64,8 +64,10 @@ full `npm run test` before finishing.
 - Client components: `components/ui` holds shadcn primitives only and imports
   nothing from other component folders; add primitives there (shadcn CLI,
   `components.json`) instead of forking them elsewhere. App components live in
-  `atom/common`, `molecules`, `organisms`, `cards`, and `shell`; route screens live
-  in `page/<feature>`.
+  `atom/common` (smallest, single-purpose pieces such as `CopyButton`),
+  `molecules` (small compositions such as `SharePlanModal`), `organisms` (larger
+  feature sections such as the auth dialogs), `cards`, and `shell`; route screens
+  live in `page/<feature>`.
 
 ## Definition of done
 
