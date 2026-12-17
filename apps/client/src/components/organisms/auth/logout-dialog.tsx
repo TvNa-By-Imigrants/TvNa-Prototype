@@ -1,6 +1,6 @@
 import { LogOutIcon, TriangleAlertIcon } from "lucide-react"
 
-import { Button } from "@/components/atom/common/button"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
