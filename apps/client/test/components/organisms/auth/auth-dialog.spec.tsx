@@ -463,3 +463,49 @@ describe('LogoutDialog characterization (T9)', () => {
     ).toBe(true)
   })
 })
+
+describe('Auth primitives characterization (T13)', () => {
+  it('P1: renders the sign-in submit as a default-variant ui button', () => {
+    renderDialog('login')
+
+    const submit = screen.getByRole('button', {
+      name: appEn.auth.loginAction,
+    })
+    expect(submit.tagName).toBe('BUTTON')
+    expect(submit.getAttribute('data-slot')).toBe('button')
+    expect(submit.getAttribute('type')).toBe('submit')
+    expect(submit.classList.contains('bg-primary')).toBe(true)
+  })
+
+  it('P2: renders logout cancel as outline and confirm as destructive', () => {
+    render(
+      <LanguageProvider>
+        <LogoutDialog open onOpenChange={noop} onConfirm={noop} />
+      </LanguageProvider>,
+    )
+
+    const cancel = screen.getByRole('button', {
+      name: appEn.auth.logoutCancel,
+    })
+    expect(cancel.getAttribute('data-slot')).toBe('button')
+    expect(cancel.classList.contains('border-border')).toBe(true)
+
+    const confirm = screen.getByRole('button', {
+      name: appEn.auth.logoutConfirm,
+    })
+    expect(confirm.getAttribute('data-slot')).toBe('button')
+    expect(confirm.classList.contains('bg-destructive/10')).toBe(true)
+  })
+
+  it('P3: associates the email field label with its input', () => {
+    renderDialog('login')
+
+    const input = screen.getByLabelText(/email/i)
+    const label = document.querySelector(`label[for="${input.id}"]`)
+    expect(input.id).not.toBe('')
+    expect(label).not.toBeNull()
+    expect(label?.tagName).toBe('LABEL')
+    expect(label?.getAttribute('data-slot')).toBe('field-label')
+    expect((label as HTMLLabelElement).htmlFor).toBe(input.id)
+  })
+})

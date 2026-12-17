@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
-import { Button } from "@/components/atom/common/button"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
