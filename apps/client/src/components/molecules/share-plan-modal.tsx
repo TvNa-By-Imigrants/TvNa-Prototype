@@ -24,7 +24,7 @@ export type SharePlanModalProps = {
 }
 
 export function SharePlanModal({ planId, disabled = false }: SharePlanModalProps) {
-  const { language, t } = useLanguage()
+  const { t } = useLanguage()
   const [open, setOpen] = useState(false)
   const [shareLink, setShareLink] = useState<{
     planId: string
@@ -85,7 +85,6 @@ export function SharePlanModal({ planId, disabled = false }: SharePlanModalProps
               copyLabel={t("share.copy")}
               copiedLabel={t("share.copied")}
               showText
-              language={language}
               disabled={!shareUrl}
             />
           </div>

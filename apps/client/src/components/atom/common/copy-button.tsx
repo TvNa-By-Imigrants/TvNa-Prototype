@@ -1,15 +1,13 @@
 import * as React from 'react';
 import { Copy, Check } from 'lucide-react';
 import { cn } from 'cn';
-import { getTranslation } from '@/i18n';
 
 export interface CopyButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
   textToCopy: string;
-  copiedLabel?: string;
-  copyLabel?: string;
+  copiedLabel: string;
+  copyLabel: string;
   showText?: boolean;
   size?: 'sm' | 'default';
-  language?: 'km' | 'en';
   onCopied?: () => void;
 }
 
@@ -19,14 +17,10 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
   copyLabel,
   showText = false,
   size = 'default',
-  language = 'en',
   onCopied,
   className,
   ...props
 }) => {
-  const dict = getTranslation(language);
-  const resolvedCopyLabel = copyLabel ?? dict.common.copy;
-  const resolvedCopiedLabel = copiedLabel ?? dict.common.copied;
   const [copied, setCopied] = React.useState(false);
 
   const handleCopy = async (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -59,8 +53,8 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
     <button
       type="button"
       onClick={handleCopy}
-      aria-label={copied ? resolvedCopiedLabel : resolvedCopyLabel}
-      title={copied ? resolvedCopiedLabel : resolvedCopyLabel}
+      aria-label={copied ? copiedLabel : copyLabel}
+      title={copied ? copiedLabel : copyLabel}
       data-slot="copy-button"
       className={cn(
         'inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all duration-150 cursor-pointer select-none shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d7c90]/30',
@@ -77,7 +71,7 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
       )}
       {showText && (
         <span className={cn('font-medium', copied && 'text-emerald-600 dark:text-emerald-400 font-semibold')}>
-          {copied ? resolvedCopiedLabel : resolvedCopyLabel}
+          {copied ? copiedLabel : copyLabel}
         </span>
       )}
     </button>
