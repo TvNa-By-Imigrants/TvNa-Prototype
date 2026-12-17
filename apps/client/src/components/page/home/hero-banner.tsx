@@ -4,7 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon, SparklesIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useLanguage } from "@/i18n"
+import { useLanguage, type TranslationKey } from "@/i18n"
 import { cn } from "@/lib/utils"
 
 export type HeroBannerProps = {
@@ -14,10 +14,9 @@ export type HeroBannerProps = {
 type SlideItem = {
   id: string
   isBrandSlide?: boolean
-  badgeKey?: string
-  headlineKey?: string
+  headlineKey?: TranslationKey
   headlineText?: string
-  taglineKey?: string
+  taglineKey?: TranslationKey
   taglineText?: string
   meta?: string
   image: string
@@ -110,8 +109,8 @@ export function HeroBanner({ className }: HeroBannerProps) {
         style={{ transform: `translateX(-${currentIndex * 100}%)` }}
       >
         {slides.map((slide, index) => {
-          const headline = slide.headlineKey ? t(slide.headlineKey as any) : slide.headlineText
-          const tagline = slide.taglineKey ? t(slide.taglineKey as any) : slide.taglineText
+          const headline = slide.headlineKey ? t(slide.headlineKey) : slide.headlineText
+          const tagline = slide.taglineKey ? t(slide.taglineKey) : slide.taglineText
 
           return (
             <div

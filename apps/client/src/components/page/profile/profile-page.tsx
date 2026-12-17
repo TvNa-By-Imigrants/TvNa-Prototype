@@ -44,6 +44,13 @@ export function ProfilePage({ handle }: ProfilePageProps) {
   const [missingProfile, setMissingProfile] = useState<string | null>(null)
 
   const profile = getProfile(handle)
+  // Primitive snapshots of the cached profile, so effects depend on values
+  // rather than on the `profile` object (new on every store write).
+  const hasCachedProfile = profile !== undefined
+  const cachedFollowers = profile?.followers ?? 0
+  const cachedFollowing = profile?.following ?? 0
+  const fallbackJoined = profile?.joined ?? ""
+  const viewerId = user?.id
   const [profileLoading, setProfileLoading] = useState(!profile)
   const {
     data: userProfile,
@@ -51,10 +58,14 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     isFetchedAfterMount,
     isError,
     error,
+    errorUpdatedAt,
   } = useUserProfile(handle)
   // Tracks the last dataUpdatedAt applied per handle so cached data is not
   // reapplied on a language/user change or when revisiting a handle.
   const appliedAtByHandleRef = useRef(new Map<string, number>())
+  // Tracks the last errorUpdatedAt logged per handle, so a store write that
+  // re-runs the apply effect does not log the same failed fetch again.
+  const loggedErrorAtByHandleRef = useRef(new Map<string, number>())
 
   // Reset per-profile local state when the handle changes so navigating between
   // profiles never leaks the previous profile's tab or follow toggle.
@@ -66,8 +77,9 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     followTouchedRef.current = false
     setMissingProfile(null)
     setProfileLoading(!getProfile(handle))
-    // Reset only when navigating to a different handle; `getProfile` changes
-    // identity when the profile loads, which must not clear the follow state.
+    // Intentionally handle-only: `getProfile` changes identity on every
+    // profile-store write (follow count, edits, server apply). Re-running this
+    // reset then would clear the tab, follow state and targetUserId mid-session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handle])
 
@@ -112,7 +124,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     // Only react to results fetched after this mount, so a cached error (W1)
     // or a stale response (C1) cannot render a stale or missing state.
     if (!isFetchedAfterMount) {
-      if (!profile) setProfileLoading(true)
+      if (!hasCachedProfile) setProfileLoading(true)
       return
     }
 
@@ -120,7 +132,10 @@ export function ProfilePage({ handle }: ProfilePageProps) {
       if (error instanceof ApiRequestError && error.statusCode === 404) {
         setMissingProfile(handle)
       } else {
-        console.error("Could not load the profile", error)
+        if (loggedErrorAtByHandleRef.current.get(handle) !== errorUpdatedAt) {
+          loggedErrorAtByHandleRef.current.set(handle, errorUpdatedAt)
+          console.error("Could not load the profile", error)
+        }
         setMissingProfile(handle)
       }
       setProfileLoading(false)
@@ -128,7 +143,7 @@ export function ProfilePage({ handle }: ProfilePageProps) {
     }
 
     if (!userProfile) {
-      if (!profile) setProfileLoading(true)
+      if (!hasCachedProfile) setProfileLoading(true)
       return
     }
 
@@ -149,12 +164,23 @@ export function ProfilePage({ handle }: ProfilePageProps) {
       bioKm: userProfile.bio ?? "",
       location: userProfile.location ?? "",
       locationKm: userProfile.location ?? "",
-      followers: userProfile.followersCount ?? (profile?.followers ?? 0),
-      following: userProfile.followingCount ?? (profile?.following ?? 0),
+      followers: userProfile.followersCount ?? cachedFollowers,
+      following: userProfile.followingCount ?? cachedFollowing,
     })
     setProfileLoading(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handle, updateProfile, userProfile, dataUpdatedAt, isFetchedAfterMount, isError, error])
+  }, [
+    handle,
+    updateProfile,
+    userProfile,
+    dataUpdatedAt,
+    isFetchedAfterMount,
+    isError,
+    error,
+    errorUpdatedAt,
+    hasCachedProfile,
+    cachedFollowers,
+    cachedFollowing,
+  ])
 
   // Derive the viewer- and locale-dependent fields separately, so a language
   // or user change reformats `joined` and recomputes `owner` without
@@ -166,14 +192,13 @@ export function ProfilePage({ handle }: ProfilePageProps) {
           month: "long",
           year: "numeric",
         }).format(new Date(userProfile.createdAt))
-      : (profile?.joined ?? "")
+      : fallbackJoined
 
     updateProfile(handle, {
-      owner: !!user && userProfile.id === user.id,
+      owner: viewerId !== undefined && userProfile.id === viewerId,
       joined: joinedDate,
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handle, language, updateProfile, user?.id, userProfile])
+  }, [handle, language, updateProfile, viewerId, userProfile, fallbackJoined])
 
   // Reflect whether the signed-in user already follows this profile.
   useEffect(() => {
