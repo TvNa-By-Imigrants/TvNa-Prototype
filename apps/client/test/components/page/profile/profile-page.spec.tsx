@@ -766,3 +766,107 @@ describe('ProfilePage section characterization (T9)', () => {
     ).toBeNull()
   })
 })
+
+describe('ProfilePage effect characterization (T12)', () => {
+  it('keeps the Following state after the follow write updates the store', async () => {
+    session.user = { id: 'u2', name: 'Other User' }
+    mockedFetchUserProfile.mockResolvedValue({
+      id: 'u3',
+      name: 'Sophea',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: null,
+      location: null,
+      followersCount: 0,
+      followingCount: 3,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    const user = userEvent.setup()
+    renderProfile('sophea', { staleTime: 30_000 })
+
+    await user.click(await screen.findByRole('button', { name: appEn.profile.follow }))
+    await waitFor(() => expect(storedProfile()?.followers).toBe(1))
+
+    expect(screen.getByRole('button', { name: appEn.profile.following })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: appEn.profile.follow })).toBeNull()
+  })
+
+  it('keeps the Saved tab selected after a profile store write', async () => {
+    session.user = { id: 'u1', name: 'Dara' }
+    const user = userEvent.setup()
+    renderProfile('dara', { staleTime: 30_000 })
+
+    const savedTab = await screen.findByRole('tab', { name: /Saved Plans/i })
+    await user.click(savedTab)
+    expect(await screen.findByText('Weekend in Phnom Penh')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'edit-bio' }))
+    await waitFor(() => expect(storedProfile()?.bio).toBe('Edited bio'))
+
+    expect(
+      screen.getByRole('tab', { name: /Saved Plans/i }).getAttribute('aria-selected'),
+    ).toBe('true')
+    expect(screen.getByText('Weekend in Phnom Penh')).toBeTruthy()
+  })
+
+  it('logs a non-404 load failure exactly once', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockedFetchUserProfile.mockRejectedValueOnce(new Error('Network down'))
+    renderProfile('sophea')
+
+    expect(await screen.findByRole('heading', { name: appEn.notFound.title })).toBeTruthy()
+    const loadFailures = consoleError.mock.calls.filter(
+      ([message]) => message === 'Could not load the profile',
+    )
+    expect(loadFailures).toHaveLength(1)
+    consoleError.mockRestore()
+  })
+
+  it('keeps the seeded joined date when the server has no createdAt, across a language toggle', async () => {
+    mockedFetchUserProfile.mockResolvedValue({
+      id: 'u2',
+      name: 'Sophea',
+      handle: 'sophea',
+      firstName: null,
+      lastName: null,
+      image: null,
+      bio: null,
+      location: null,
+      createdAt: null,
+    } as never)
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    })
+    const seeded = {
+      handle: 'sophea',
+      sourceHandle: 'sophea',
+      name: 'Seeded Sophea',
+      bio: '',
+      bioKm: '',
+      location: '',
+      locationKm: '',
+      joined: 'Seeded 2020',
+      followers: 0,
+      following: 0,
+    }
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LanguageProvider>
+          <ProfileProvider initialProfiles={[seeded]}>
+            <ProfilePage handle="sophea" />
+            <StoreProbe handle="sophea" />
+          </ProfileProvider>
+        </LanguageProvider>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => expect(storedProfile()?.name).toBe('Sophea'))
+    expect(storedProfile().joined).toBe('Seeded 2020')
+
+    await user.click(screen.getByRole('button', { name: 'toggle-language' }))
+    await screen.findByRole('heading', { name: 'Sophea' })
+    expect(storedProfile().joined).toBe('Seeded 2020')
+  })
+})

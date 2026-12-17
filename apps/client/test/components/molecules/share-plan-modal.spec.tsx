@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SharePlanModal } from '@/components/molecules/share-plan-modal';
 import { LanguageProvider } from '@/i18n';
+import { appEn } from '@/i18n/app-en';
 import { sharePlan } from '@/lib/plans-api';
 
 vi.mock('@/lib/plans-api', () => ({
@@ -75,5 +76,17 @@ describe('SharePlanModal', () => {
       'disabled',
       true,
     );
+  });
+
+  it('relabels the copy button as copied after copying', async () => {
+    renderShareModal();
+
+    fireEvent.click(screen.getByRole('button', { name: /share/i }));
+    await screen.findByDisplayValue(/\/shared\/a{43}$/);
+
+    fireEvent.click(screen.getByRole('button', { name: appEn.share.copy }));
+    expect(
+      await screen.findByRole('button', { name: appEn.share.copied }),
+    ).toBeDefined();
   });
 });
