@@ -6,7 +6,7 @@ starter adapted for TvNa.
 
 ## Project structure
 
-- `prototype/` — original React + Vite prototype, with mock data and frontend-only features.
+- The original React + Vite prototype (mock data, frontend-only features) is archived on the `prototype/legacy-jsx` branch.
 - `apps/client/` — React + TanStack client from the adapted starter.
 - `apps/server/` — NestJS REST API on Fastify, with Drizzle/PostgreSQL, better-auth, and Effect.
 - `packages/contracts/` — shared Zod schemas and TypeScript types.
