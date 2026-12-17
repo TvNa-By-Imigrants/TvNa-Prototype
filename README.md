@@ -29,8 +29,7 @@ npm run dev
 - REST API health check: http://localhost:3001/api/health
 - Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`.
 
-The API uses resource routes, for example `GET /api/pokemon?limit=20&offset=0`,
-`GET /api/pokemon/:name`, `GET/PATCH /api/me`, and `GET /api/sessions`.
+The API uses resource routes, for example `GET/PATCH /api/me` and `GET /api/sessions`.
 better-auth endpoints are available under `/api/auth/*`.
 
 Useful commands: `npm run lint`, `npm run typecheck`, `npm run test`,

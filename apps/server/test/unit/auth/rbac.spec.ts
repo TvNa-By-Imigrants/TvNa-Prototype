@@ -16,15 +16,6 @@ describe('roles', () => {
   it('user denies user:set-role', () => {
     expect(roles.user.authorize({ user: ['set-role'] }).success).toBe(false);
   });
-
-  it('both roles allow pokemon:read', () => {
-    expect(roles.admin.authorize({ pokemon: ['read'] })).toEqual({
-      success: true,
-    });
-    expect(roles.user.authorize({ pokemon: ['read'] })).toEqual({
-      success: true,
-    });
-  });
 });
 
 describe('parseRoleList', () => {
@@ -56,12 +47,11 @@ describe('permissionsForRoles', () => {
 
     expect(permissions).toContain('user:set-role');
     expect(permissions).toContain('session:revoke');
-    expect(permissions).toContain('pokemon:read');
     expect(permissions).toEqual([...permissions].sort());
   });
 
-  it('grants the user role read access to the example resource', () => {
-    expect(permissionsForRoles('user')).toEqual(['pokemon:read']);
+  it('grants the user role no permissions', () => {
+    expect(permissionsForRoles('user')).toEqual([]);
   });
 
   it('unions multiple roles', () => {

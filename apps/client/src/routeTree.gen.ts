@@ -17,7 +17,6 @@ import { Route as PlaceRouteImport } from './routes/place'
 import { Route as PlanRouteImport } from './routes/plan'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
-import { Route as AuthenticatedPokemonRouteImport } from './routes/_authenticated/pokemon'
 import { Route as ProfileIndexRouteImport } from './routes/profile.index'
 import { Route as ProfileHandleRouteImport } from './routes/profile.$handle'
 import { Route as SharedTokenRouteImport } from './routes/shared.$token'
@@ -61,11 +60,6 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedPokemonRoute = AuthenticatedPokemonRouteImport.update({
-  id: '/pokemon',
-  path: '/pokemon',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const ProfileIndexRoute = ProfileIndexRouteImport.update({
   id: '/profile/',
   path: '/profile/',
@@ -90,7 +84,6 @@ export interface FileRoutesByFullPath {
   '/plan': typeof PlanRoute
   '/sign-in': typeof SignInRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
-  '/pokemon': typeof AuthenticatedPokemonRoute
   '/profile/$handle': typeof ProfileHandleRoute
   '/shared/$token': typeof SharedTokenRoute
   '/profile/': typeof ProfileIndexRoute
@@ -103,7 +96,6 @@ export interface FileRoutesByTo {
   '/plan': typeof PlanRoute
   '/sign-in': typeof SignInRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
-  '/pokemon': typeof AuthenticatedPokemonRoute
   '/profile/$handle': typeof ProfileHandleRoute
   '/shared/$token': typeof SharedTokenRoute
   '/profile': typeof ProfileIndexRoute
@@ -118,7 +110,6 @@ export interface FileRoutesById {
   '/plan': typeof PlanRoute
   '/sign-in': typeof SignInRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
-  '/_authenticated/pokemon': typeof AuthenticatedPokemonRoute
   '/profile/$handle': typeof ProfileHandleRoute
   '/shared/$token': typeof SharedTokenRoute
   '/profile/': typeof ProfileIndexRoute
@@ -133,7 +124,6 @@ export interface FileRouteTypes {
     | '/plan'
     | '/sign-in'
     | '/dashboard'
-    | '/pokemon'
     | '/profile/$handle'
     | '/shared/$token'
     | '/profile/'
@@ -146,7 +136,6 @@ export interface FileRouteTypes {
     | '/plan'
     | '/sign-in'
     | '/dashboard'
-    | '/pokemon'
     | '/profile/$handle'
     | '/shared/$token'
     | '/profile'
@@ -160,7 +149,6 @@ export interface FileRouteTypes {
     | '/plan'
     | '/sign-in'
     | '/_authenticated/dashboard'
-    | '/_authenticated/pokemon'
     | '/profile/$handle'
     | '/shared/$token'
     | '/profile/'
@@ -237,13 +225,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/pokemon': {
-      id: '/_authenticated/pokemon'
-      path: '/pokemon'
-      fullPath: '/pokemon'
-      preLoaderRoute: typeof AuthenticatedPokemonRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/profile/': {
       id: '/profile/'
       path: '/profile'
@@ -270,12 +251,10 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
-  AuthenticatedPokemonRoute: typeof AuthenticatedPokemonRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
-  AuthenticatedPokemonRoute: AuthenticatedPokemonRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

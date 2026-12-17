@@ -53,7 +53,7 @@ docs/
 
 ## Adding a feature
 
-The `pokemon` example is the reference vertical slice. To add a feature of your
+The `places` feature is the reference vertical slice. To add a feature of your
 own, follow the same path:
 
 1. **Contract** — define the request/response zod schemas and inferred types in

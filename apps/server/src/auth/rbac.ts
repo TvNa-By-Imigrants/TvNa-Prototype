@@ -19,7 +19,6 @@ export const statement = {
     'ban',
   ],
   session: ['list', 'revoke', 'delete'],
-  pokemon: ['read'],
 } as const;
 
 export const DEFAULT_ROLE = 'user';
@@ -40,11 +39,8 @@ export const roles = {
       'ban',
     ],
     session: ['list', 'revoke', 'delete'],
-    pokemon: ['read'],
   }),
-  user: ac.newRole({
-    pokemon: ['read'],
-  }),
+  user: ac.newRole({}),
 } as const;
 
 export type AppRole = keyof typeof roles;

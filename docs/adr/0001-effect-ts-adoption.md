@@ -27,7 +27,7 @@ Effect v4 is currently a release candidate.
 
 ## Adoption scope
 
-- In scope: any module with a real effect surface. The example `pokemon` module (outbound HTTP) is the reference implementation.
+- In scope: any module with a real effect surface. Converted modules (`places`, `posts`, `comments`, `follows`, `notifications`, `plans`, `users`) use Effect at the service boundary.
 - Out of scope: `auth`, `session-revocation`, `me`, `health`, `ping`, and everything in `common/**` except the `common/effect` helper layer.
 - New modules that touch the database or an external service should be authored in Effect at the service boundary.
 
@@ -37,7 +37,7 @@ Effect v4 is currently a release candidate.
 - **Service failure type.** A converted service exposes `Effect.Effect<A, E, never>` where `E` is a `DomainError`. Domain validators keep returning `Result`; lift them with `fromResult`.
 - **Validation.** zod remains the validator. `parse(schema, value)` returns a failed effect with a `ValidationFailure` that carries the `VALIDATION_ERROR` field details.
 - **Database errors.** `tryDb` maps promise rejections to a tagged `DbFailure` carrying `sqlState`. The client never sees raw database detail.
-- **HTTP errors.** `common/http/fetch-json.ts` maps upstream failures to a tagged `HttpFailure`; the service maps that to a domain error (`UPSTREAM_UNAVAILABLE`, `POKEMON_NOT_FOUND`, …).
+- **HTTP errors.** An outbound HTTP path maps upstream failures to a domain error (`UPSTREAM_UNAVAILABLE`, `UPSTREAM_INVALID_RESPONSE`); see `docs/contracts/errors.md`.
 - **Transactions.** Run effectful transaction bodies with `runInTransaction`; typed failures survive the transaction boundary and real Postgres failures become `DbFailure`.
 - **Retry.** `withResilience` retries only when the operation is idempotent and the failure is transient. All writes are treated as non-idempotent. This is a correctness rule, not a tuning knob.
 - **Timeout.** A timeout becomes a defect so it surfaces through the existing 500 path; no new error code is introduced.
