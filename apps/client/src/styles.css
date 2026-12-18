@@ -12,11 +12,6 @@
   --font-heading: var(--font-sans);
   --font-sans: 'Google Sans', 'Kantumruy Pro Variable', 'Noto Sans SC Variable', 'Hanuman', system-ui, sans-serif;
 
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -98,12 +93,6 @@
   --destructive: var(--danger);
   --input: var(--border);
   --ring: var(--primary);
-
-  --chart-1: var(--primary);
-  --chart-2: var(--primary-strong);
-  --chart-3: var(--primary-tint);
-  --chart-4: var(--primary-border);
-  --chart-5: var(--primary-hover);
 
   --radius: 0.75rem;
   color-scheme: light;
