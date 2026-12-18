@@ -417,3 +417,24 @@ describe('PlaceDetailPage (DE Design)', () => {
     });
   });
 });
+
+describe('PlaceDetailPage price level characterization (T15)', () => {
+  beforeEach(() => {
+    localStorage.setItem('tvna-language', 'en');
+  });
+
+  it('PD2: shows the English description for each price level', () => {
+    const descriptions = [
+      ['$', 'Budget friendly ($)'],
+      ['$$', 'Moderate ($$)'],
+      ['$$$', 'Upscale ($$$)'],
+      ['$$$$', 'Luxury ($$$$)'],
+    ] as const;
+
+    for (const [priceLevel, description] of descriptions) {
+      const { unmount } = renderPage({ place: { ...mockPlace, priceLevel } });
+      expect(screen.getByText(description)).toBeDefined();
+      unmount();
+    }
+  });
+});

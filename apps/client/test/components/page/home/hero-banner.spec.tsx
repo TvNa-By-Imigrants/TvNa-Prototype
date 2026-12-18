@@ -52,3 +52,30 @@ describe('HeroBanner slide copy', () => {
     ).toBeTruthy()
   })
 })
+
+describe('HeroBanner labels characterization (T15)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('tvna-language', 'en')
+  })
+
+  it('HB1: labels the carousel, its controls and slides in English', () => {
+    renderBanner()
+
+    expect(screen.getByRole('region', { name: 'Hero promotion slider' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Previous slide' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Next slide' })).toBeTruthy()
+    for (const index of [1, 2, 3, 4, 5]) {
+      expect(screen.getByRole('button', { name: `Go to slide ${index}` })).toBeTruthy()
+    }
+    expect(screen.getByRole('group', { name: 'Slide 1 of 5' })).toBeTruthy()
+  })
+
+  it('HB2: shows the Khmer partner tagline in English mode', () => {
+    renderBanner()
+
+    expect(
+      screen.getByText('ហាងសៀវភៅ និងកាហ្វេ សម្រាប់អាន និងធ្វើការយ៉ាងស្ងប់ស្ងាត់'),
+    ).toBeTruthy()
+  })
+})
