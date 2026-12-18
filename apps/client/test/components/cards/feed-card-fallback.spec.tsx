@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { FeedCard } from "@/components/cards/feed-card"
 import type { FeedPost } from "@/data"
-import { resetCommentDrafts } from "@/features/feed"
+import { CommentDraftHandover, resetCommentDrafts } from "@/features/feed"
 import { LanguageProvider } from "@/i18n"
 import { appEn } from "@/i18n/app-en"
 import { ApiRequestError } from "@/lib/api"
@@ -380,6 +380,7 @@ describe("FeedCard comment draft ownership (T19)", () => {
     mockedPermissions.mockReturnValue(sessionOf(first))
     const tree = () => (
       <LanguageProvider>
+        <CommentDraftHandover />
         <FeedCard post={post} />
       </LanguageProvider>
     )

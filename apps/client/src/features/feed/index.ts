@@ -7,7 +7,6 @@ export { useFollowingPosts } from "./use-following-posts"
 export { useHomeFeed } from "./use-home-feed"
 export { usePostLike } from "./use-post-like"
 export {
-  adoptSignedOutDrafts,
   commentDraftKey,
   finishCommentSubmit,
   resetCommentDrafts,
@@ -15,3 +14,4 @@ export {
   startCommentSubmit,
   useCommentDrafts,
 } from "./comment-draft-store"
+export { CommentDraftHandover } from "./comment-draft-handover"

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { PaginatedPlaces, PaginatedPosts, Place, Post } from "@repo/contracts"
 
 import { HomeView } from "@/components/page/home"
-import { resetCommentDrafts } from "@/features/feed"
+import { CommentDraftHandover, resetCommentDrafts } from "@/features/feed"
 import { LanguageProvider } from "@/i18n"
 import { appEn } from "@/i18n/app-en"
 import { PermissionsProvider, usePermissions } from "@/lib/permissions"
@@ -136,6 +136,7 @@ function renderHome() {
       <LanguageProvider>
         <PermissionsProvider>
           <PlanProvider>
+            <CommentDraftHandover />
             <SessionRefreshControl />
             <HomeView />
           </PlanProvider>

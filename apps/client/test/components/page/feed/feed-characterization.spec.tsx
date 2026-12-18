@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { FeedShell } from '@/components/page/feed/feed-shell'
-import { resetCommentDrafts } from '@/features/feed'
+import { CommentDraftHandover, resetCommentDrafts } from '@/features/feed'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
 import { ApiRequestError } from '@/lib/api'
@@ -656,6 +656,7 @@ describe('FeedShell comment draft ownership (T19)', () => {
     const tree = () => (
       <QueryClientProvider client={queryClient}>
         <LanguageProvider>
+          <CommentDraftHandover />
           <FeedShell />
         </LanguageProvider>
       </QueryClientProvider>

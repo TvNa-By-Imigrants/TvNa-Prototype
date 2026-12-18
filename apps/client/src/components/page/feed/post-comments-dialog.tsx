@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import {
   BadgeCheckIcon,
   HeartIcon,
@@ -29,7 +23,6 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import type { FeedPost } from "@/data"
 import {
-  adoptSignedOutDrafts,
   commentDraftKey,
   finishCommentSubmit,
   setCommentDraft,
@@ -120,11 +113,6 @@ export function PostCommentsDialog({
   useEffect(() => {
     if (open) commentsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [comments.length, open])
-
-  // A layout effect, so the signed-out draft never paints as empty.
-  useLayoutEffect(() => {
-    if (ownerId) adoptSignedOutDrafts(ownerId)
-  }, [ownerId])
 
   if (!post) return null
 
