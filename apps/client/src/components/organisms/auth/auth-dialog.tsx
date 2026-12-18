@@ -69,7 +69,6 @@ export function AuthDialog({
   const [acceptTerms, setAcceptTerms] = useState(false)
 
   const isLogin = activeMode === "login"
-  const messages = messagesFor(t)
 
   const reset = useCallback((next: AuthMode) => {
     setActiveMode(next)
@@ -150,6 +149,7 @@ export function AuthDialog({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    const messages = messagesFor(t)
 
     if (isLogin) {
       const parsed = createLoginSchema(messages).safeParse({

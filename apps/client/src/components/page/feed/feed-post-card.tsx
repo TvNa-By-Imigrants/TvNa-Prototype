@@ -124,6 +124,8 @@ export type FeedPostCardProps = {
   post: FeedPost
   commentCount: number
   liked: boolean
+  /** The shared like count; derived from `liked` when absent. */
+  likesCount?: number
   onLikeToggle?: (postId: string, nextLiked: boolean) => void
   onOpenComments: (post: FeedPost) => void
   onOpenAuthor?: (handle: string) => void
@@ -134,6 +136,7 @@ export function FeedPostCard({
   post,
   commentCount,
   liked,
+  likesCount,
   onLikeToggle,
   onOpenComments,
   onOpenAuthor,
@@ -143,7 +146,7 @@ export function FeedPostCard({
   const [imageLoading, setImageLoading] = useState(true)
 
   const baseLikes = post.stats.likes - (post.liked ? 1 : 0)
-  const currentLikes = Math.max(0, baseLikes + (liked ? 1 : 0))
+  const currentLikes = likesCount ?? Math.max(0, baseLikes + (liked ? 1 : 0))
 
   const handleLike = () => {
     onLikeToggle?.(post.id, !liked)

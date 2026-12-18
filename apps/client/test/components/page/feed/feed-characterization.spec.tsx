@@ -743,3 +743,50 @@ describe('FeedShell comment draft ownership (T19)', () => {
     expect(await draftAfter(user, switchTo, 'user-a')).toBe('')
   })
 })
+
+describe('FeedShell layout characterization (D3)', () => {
+  it('hides the tab bar when scrolling down and shows it again when scrolling up', async () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callback(0)
+      return 0
+    })
+    try {
+      renderFeed()
+      const bar = screen.getByRole('tablist').closest('.sticky') as HTMLElement
+      const scrollTo = (y: number) => {
+        Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
+        act(() => {
+          window.dispatchEvent(new Event('scroll'))
+        })
+      }
+
+      expect(bar.className).not.toContain('-translate-y-full')
+      scrollTo(200)
+      expect(bar.className).toContain('-translate-y-full')
+      scrollTo(100)
+      expect(bar.className).not.toContain('-translate-y-full')
+    } finally {
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('opens the notifications tab from the sidebar and the comments from a notification', async () => {
+    const user = userEvent.setup()
+    permissionsState.user = { id: 'user-1' }
+    mockedFetchNotifications.mockResolvedValue(
+      [1, 2, 3, 4].map((n) => ({ ...notificationFixture, id: `notif-${n}` })),
+    )
+    renderFeed()
+
+    await user.click(await screen.findByRole('button', { name: appEn.feed.seeAll }))
+    expect(
+      screen.getByRole('tab', { name: appEn.feed.notificationsTitle }).getAttribute('aria-selected'),
+    ).toBe('true')
+    expect(screen.getAllByText('Sophea liked your post.')).toHaveLength(4)
+
+    await user.click(screen.getAllByText('Sophea liked your post.')[0]!)
+    expect(await screen.findByText('First comment text')).toBeTruthy()
+    expect(mockedFetchComments).toHaveBeenCalledWith('post-a')
+  })
+})

@@ -396,7 +396,7 @@ describe('ProfilePage', () => {
   })
 
   it('renders a skeleton while fetching an unseeded profile', async () => {
-    let resolveProfile!: (value: any) => void
+    let resolveProfile!: (value: Awaited<ReturnType<typeof fetchUserProfile>>) => void
     mockedFetchUserProfile.mockImplementationOnce(
       () => new Promise((resolve) => { resolveProfile = resolve }),
     )

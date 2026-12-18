@@ -45,7 +45,7 @@ export function NavLinks({ className }: NavProps) {
   const { t } = useLanguage()
 
   return (
-    <nav aria-label="Primary" className={cn("flex items-center gap-1", className)}>
+    <nav aria-label={t("nav.primaryLabel")} className={cn("flex items-center gap-1", className)}>
       {navItems.map((item) => (
         <Link
           key={item.href}
@@ -80,7 +80,7 @@ export function BottomNav({ className, onCreatePost }: BottomNavProps) {
 
   return (
     <nav
-      aria-label="Mobile"
+      aria-label={t("nav.mobileLabel")}
       className={cn(
         "fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card lg:hidden",
         className

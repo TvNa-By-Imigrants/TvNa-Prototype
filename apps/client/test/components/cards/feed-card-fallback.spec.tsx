@@ -57,6 +57,7 @@ const signedInPermissions: PermissionsValue = {
   isLoading: false,
   has: () => false,
   refresh: async () => {},
+  clear: vi.fn(),
 }
 
 function renderCard() {

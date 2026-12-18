@@ -1,29 +1,26 @@
-import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { useLanguage } from "@/i18n"
-import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { isUnauthorizedError } from "@/lib/is-unauthorized"
 import { useOptionalPermissions } from "@/lib/permissions"
 import { togglePostLike } from "@/lib/posts-api"
 
-/**
- * A viewer-scoped optimistic like override. Overrides record the viewer id
- * that created them; a viewer switch therefore never shows a previous viewer's
- * liked state, even when the FeedShell/FeedCard stays mounted.
- */
-type LikeOverride = {
-  viewerId: string | null
-  liked: boolean
-  /** Server-confirmed count. Absent while a toggle is still optimistic. */
-  likesCount?: number
-}
+import {
+  finishLike,
+  getLikeOverride,
+  likeKey,
+  setLikeOverride,
+  startLike,
+  useLikeOverrides,
+} from "./like-store"
 
 /**
- * Single like path for the feed. Holds the current viewer's optimistic like
- * overrides and performs the server toggle with optimistic update, server
- * reconciliation, rollback, a double-tap guard, and the shared failure policy
- * (401 opens the login dialog; any other error shows feed.likeFailed).
+ * Single like path for the feed. Reads the current viewer's optimistic like
+ * overrides from the shared store and performs the server toggle with optimistic
+ * update, server reconciliation, rollback, a double-tap guard, and the shared
+ * failure policy (401 opens the login dialog; any other error shows
+ * feed.likeFailed).
  *
  * The toggle uses the raw `togglePostLike` promise rather than a React Query
  * mutation so callers can use it without a mounted QueryClientProvider
@@ -33,21 +30,11 @@ export function usePostLike() {
   const { t } = useLanguage()
   const permissions = useOptionalPermissions()
   const viewerId = permissions?.user?.id ?? null
-  const viewerIdRef = useRef(viewerId)
-  viewerIdRef.current = viewerId
-
-  const [overrides, setOverrides] = useState<Record<string, LikeOverride>>({})
-  // In-flight post ids. A ref (not state) so two synchronous toggles see the
-  // guard immediately, without waiting for a re-render between them.
-  const pendingRef = useRef<Set<string>>(new Set())
+  const overrides = useLikeOverrides()
 
   /** Displayed liked value = the current viewer's override or the server value. */
-  const liked = (postId: string, serverLiked: boolean): boolean => {
-    const override = overrides[postId]
-    return override !== undefined && override.viewerId === viewerId
-      ? override.liked
-      : serverLiked
-  }
+  const liked = (postId: string, serverLiked: boolean): boolean =>
+    overrides[likeKey(viewerId, postId)]?.liked ?? serverLiked
 
   /** Displayed count = the override's server count, else the derived count. */
   const likesCount = (
@@ -55,66 +42,33 @@ export function usePostLike() {
     serverLiked: boolean,
     serverLikes: number,
   ): number => {
-    const override = overrides[postId]
-    if (
-      override !== undefined &&
-      override.viewerId === viewerId &&
-      override.likesCount !== undefined
-    ) {
-      return override.likesCount
-    }
+    const confirmed = overrides[likeKey(viewerId, postId)]?.likesCount
+    if (confirmed !== undefined) return confirmed
     const likedValue = liked(postId, serverLiked)
     return Math.max(0, serverLikes - (serverLiked ? 1 : 0) + (likedValue ? 1 : 0))
   }
 
   const toggle = (postId: string, serverLiked: boolean) => {
+    const key = likeKey(viewerId, postId)
     // Double-tap guard: ignore a new toggle while one is in flight.
-    if (pendingRef.current.has(postId)) return
+    if (!startLike(key)) return
 
-    const capturedViewerId = viewerId
-    const nextLiked = !liked(postId, serverLiked)
-    const prevOverride = overrides[postId]
-
-    // Optimistic update for the capturing viewer.
-    setOverrides((prev) => ({
-      ...prev,
-      [postId]: { viewerId: capturedViewerId, liked: nextLiked },
-    }))
-
-    pendingRef.current.add(postId)
+    const prevOverride = getLikeOverride(key)
+    setLikeOverride(key, { liked: !(prevOverride?.liked ?? serverLiked) })
 
     void togglePostLike(postId)
       .then((result) => {
-        pendingRef.current.delete(postId)
-        // Discard a stale result from a viewer who is no longer current.
-        if (viewerIdRef.current === capturedViewerId) {
-          setOverrides((prev) => ({
-            ...prev,
-            [postId]: {
-              viewerId: capturedViewerId,
-              liked: result.liked,
-              likesCount: result.likesCount,
-            },
-          }))
-        }
+        finishLike(key)
+        // The key carries the viewer, so a late result only reaches its owner.
+        setLikeOverride(key, {
+          liked: result.liked,
+          likesCount: result.likesCount,
+        })
       })
       .catch((err: unknown) => {
-        pendingRef.current.delete(postId)
-        // Restore the pre-click override (or remove it), regardless of viewer,
-        // so the capturing viewer's stale optimistic state is cleared.
-        setOverrides((prev) => {
-          const next = { ...prev }
-          if (prevOverride) {
-            next[postId] = prevOverride
-          } else {
-            delete next[postId]
-          }
-          return next
-        })
-        if (
-          err instanceof ApiRequestError &&
-          (err.statusCode === 401 || err.code === "UNAUTHORIZED")
-        ) {
+        finishLike(key)
+        setLikeOverride(key, prevOverride)
+        if (isUnauthorizedError(err)) {
           openAuthDialog("login")
         } else {
           toast.error(t("feed.likeFailed"))

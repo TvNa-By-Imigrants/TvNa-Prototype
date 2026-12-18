@@ -57,6 +57,7 @@ describe('SharedPlanRoute', () => {
       isLoading: false,
       has: () => false,
       refresh: vi.fn(),
+      clear: vi.fn(),
     });
   });
 

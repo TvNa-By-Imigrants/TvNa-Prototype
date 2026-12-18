@@ -1,5 +1,6 @@
 import { toast } from "sonner"
 import type { FeedPost } from "@/data"
+import { translate } from "@/i18n/translations"
 
 export type SharePostResult = {
   method: "share" | "clipboard" | "aborted"
@@ -57,7 +58,13 @@ export async function sharePost(
       document.body.removeChild(textArea)
     }
 
-    const toastMessage = options?.successToast ?? "Post link copied to clipboard"
+    // LanguageProvider mirrors the chosen language onto <html lang>.
+    const language =
+      typeof document !== "undefined" && document.documentElement.lang === "km"
+        ? "km"
+        : "en"
+    const toastMessage =
+      options?.successToast ?? translate(language, "card.linkCopied")
     toast.success(toastMessage)
     return { method: "clipboard" }
   } catch (copyErr) {

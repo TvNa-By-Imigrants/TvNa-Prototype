@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import type { SessionUser } from "@repo/contracts"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
@@ -10,8 +10,8 @@ import {
 } from "@/components/ui/dialog"
 import { FieldError } from "@/components/ui/field"
 import { useLanguage } from "@/i18n"
-import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { isUnauthorizedError } from "@/lib/is-unauthorized"
 import { createPost } from "@/lib/posts-api"
 import { cn } from "@/lib/utils"
 import { feedKeys } from "@/features/feed"
@@ -37,26 +37,16 @@ import { CreatePostPhotoField } from "./create-post-photo-field"
 /** Re-exported for backward compatibility and test convenience. */
 export const isValidUrl = isValidHttpUrl
 
-export type CreatePostInput = {
-  title?: string
-  body: string
-  photos: Photo[]
-  location: string | null
-  locationUrl?: string | null
-}
-
 export type CreatePostDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   user: SessionUser
-  onPublished?: (input: CreatePostInput) => void
 }
 
 export function CreatePostDialog({
   open,
   onOpenChange,
   user,
-  onPublished,
 }: CreatePostDialogProps) {
   const { language, t } = useLanguage()
   const isKm = language === "km"
@@ -98,19 +88,23 @@ export function CreatePostDialog({
 
   useEffect(() => () => releasePhotos(photosRef.current), [])
 
-  const messages: CreatePostMessages = {
-    bodyTooLong: t("createPost.errTooLong"),
-    emptyPost: t("createPost.errEmptyBody"),
-    invalidUrl: t("createPost.errInvalidUrl"),
-    locationNameRequired: t("createPost.errLocationNameRequired"),
-    titleTooLong: t("createPost.errTitleTooLong"),
-    tooManyPhotos: t("createPost.tooMany"),
-  }
+  const messages: CreatePostMessages = useMemo(
+    () => ({
+      bodyTooLong: t("createPost.errTooLong"),
+      emptyPost: t("createPost.errEmptyBody"),
+      invalidUrl: t("createPost.errInvalidUrl"),
+      locationNameRequired: t("createPost.errLocationNameRequired"),
+      titleTooLong: t("createPost.errTitleTooLong"),
+      tooManyPhotos: t("createPost.tooMany"),
+    }),
+    [t],
+  )
+  const schema = useMemo(() => createPostFormSchema(messages), [messages])
 
   const trimmedName = locationName.trim()
   const trimmedUrl = locationUrl.trim()
 
-  const validationResult = createPostFormSchema(messages).safeParse({
+  const validationResult = schema.safeParse({
     title,
     body,
     photos,
@@ -157,53 +151,31 @@ export function CreatePostDialog({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     // Defence in depth: the button is already disabled when this is false.
-    if (!canSubmit) return
-
-    const parsed = createPostFormSchema(messages).safeParse({
-      title,
-      body,
-      photos,
-      location: trimmedName || null,
-      locationUrl: trimmedUrl || null,
-    })
-
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? null)
-      return
-    }
+    if (!canSubmit || !validationResult.success) return
+    // Parsed during the render that enabled the button.
+    const { data } = validationResult
 
     setSubmitting(true)
     setError(null)
     try {
       // Process / upload media to data URLs before publishing.
-      const uploadedPhotoUrls = await uploadPhotos(parsed.data.photos)
+      const uploadedPhotoUrls = await uploadPhotos(data.photos)
 
       await createPost({
-        title: parsed.data.title || undefined,
-        body: parsed.data.body.trim(),
-        description: parsed.data.body.trim(),
+        title: data.title || undefined,
+        body: data.body.trim(),
+        description: data.body.trim(),
         photos: uploadedPhotoUrls,
         image: uploadedPhotoUrls[0] ?? "",
-        location: parsed.data.location || null,
-        locationUrl: parsed.data.locationUrl || null,
-      })
-
-      onPublished?.({
-        title: parsed.data.title || undefined,
-        body: parsed.data.body.trim(),
-        photos: parsed.data.photos,
-        location: parsed.data.location || null,
-        locationUrl: parsed.data.locationUrl || null,
+        location: data.location || null,
+        locationUrl: data.locationUrl || null,
       })
 
       await queryClient.invalidateQueries({ queryKey: feedKeys.communityPostsAll })
       toast.success(t("createPost.published"), { description: t("createPost.publishedBody") })
       onOpenChange(false)
     } catch (err: unknown) {
-      if (
-        err instanceof ApiRequestError &&
-        (err.statusCode === 401 || err.code === "UNAUTHORIZED")
-      ) {
+      if (isUnauthorizedError(err)) {
         openAuthDialog("login")
       } else {
         toast.error(t("createPost.errPublishFailed"))

@@ -1,46 +1,31 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react"
+import { useContext, useMemo, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import {
   QueryClient,
   QueryClientContext,
   QueryClientProvider,
 } from "@tanstack/react-query"
-import { toast } from "sonner"
 
+import { PostCommentsDialog } from "@/components/organisms/post-comments"
 import { toFeedPost, type FeedPost } from "@/data"
-import {
-  useCommunityPosts,
-  useCreateComment,
-  useFollowingPosts,
-  useNotifications,
-  usePostComments,
-  usePostLike,
-} from "@/features/feed"
+import { useCommunityPosts, usePostLike } from "@/features/feed"
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs"
-import { Skeleton } from "@/components/ui/skeleton"
 import { useLanguage } from "@/i18n"
 import { normalizeHandle } from "@/types/profile"
-import { ApiRequestError } from "@/lib/api"
-import { openAuthDialog } from "@/lib/auth-dialog"
 import { useOptionalPermissions } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
-import {
-  FeedPostCard,
-  PostCommentsDialog,
-} from "./posts"
-import { toFeedComment, timeAgo, type FeedComment } from "./comments"
-import {
-  AccountNotifications,
-  LatestNews,
-  SideActivity,
-  type NotificationItem,
-} from "./side-activity"
+import { FeedList } from "./feed-list"
+import { AccountNotifications, LatestNews, SideActivity } from "./side-activity"
+import { useFeedActivity } from "./use-feed-activity"
+import { useHideOnScroll } from "./use-hide-on-scroll"
+import { useInfiniteSentinel } from "./use-infinite-sentinel"
+import { usePostCommentThread } from "./use-post-comment-thread"
 
 const tabTriggerClass =
   "relative inline-flex h-auto flex-none items-center justify-center rounded-none border-0 border-b-2 border-b-transparent border-t-0 border-x-0 px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-active:border-0 data-active:border-b-2 data-active:border-b-primary data-active:border-t-0 data-active:border-x-0 data-active:text-primary data-active:font-semibold bg-transparent data-active:bg-transparent shadow-none after:hidden -mb-px"
@@ -49,10 +34,7 @@ function FeedShellContent() {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState<string>("feed")
-  const [activePostId, setActivePostId] = useState<string | null>(null)
-  const [hidden, setHidden] = useState(false)
-  const lastScrollY = useRef(0)
-  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  const hidden = useHideOnScroll()
   const permissions = useOptionalPermissions()
   const user = permissions?.user
 
@@ -73,61 +55,19 @@ function FeedShellContent() {
   // Viewer-scoped liked state: performs the server toggle through the hook.
   const like = usePostLike()
 
-  // Comments for the currently open post dialog.
-  const activeCommentsQuery = usePostComments(activePostId)
-  // Last errorUpdatedAt toasted per post.
-  const reportedErrorAtByPostRef = useRef(new Map<string, number>())
-  const {
-    isError: commentsFailed,
-    errorUpdatedAt: commentsFailedAt,
-    isFetching: commentsFetching,
-  } = activeCommentsQuery
-
-  const addCommentMutation = useCreateComment({
-    onSuccess: () => {
-      toast.success(t("feed.commentPosted"))
-    },
-    onError: (err: unknown) => {
-      if (
-        err instanceof ApiRequestError &&
-        (err.statusCode === 401 || err.code === "UNAUTHORIZED")
-      ) {
-        openAuthDialog("login")
-      } else {
-        toast.error(t("feed.commentFailed"))
-      }
-    },
+  const sentinelRef = useInfiniteSentinel({
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
   })
-
-  // Notifications are personal: only fetch when signed in.
-  const notificationsQuery = useNotifications(user?.id ?? null)
-
-  // "Latest news" is posts from accounts the signed-in user follows.
-  const followingPostsQuery = useFollowingPosts(user?.id ?? null)
-
-  const followingPosts: FeedPost[] = useMemo(
-    () => (followingPostsQuery.data?.items ?? []).map(toFeedPost),
-    [followingPostsQuery.data],
-  )
-
-  const notificationItems: NotificationItem[] = useMemo(() => {
-    return (notificationsQuery.data ?? []).map((notification) => ({
-      id: notification.id,
-      kind: notification.kind,
-      name: notification.actor.name,
-      handle: notification.actor.handle ?? undefined,
-      actorId: notification.actor.id,
-      avatar: notification.actor.avatar ?? "",
-      timestamp: timeAgo(notification.createdAt),
-      postId: notification.postId ?? undefined,
-      excerpt: notification.excerpt ?? undefined,
-    }))
-  }, [notificationsQuery.data])
-
-  const feedComments: FeedComment[] = useMemo(
-    () => (activeCommentsQuery.data ?? []).map(toFeedComment),
-    [activeCommentsQuery.data],
-  )
+  const {
+    activePostId,
+    setActivePostId,
+    comments: feedComments,
+    loadedCount,
+    submitComment,
+  } = usePostCommentThread(user)
+  const { followingPosts, notificationItems } = useFeedActivity(user?.id ?? null)
 
   const activePost = activePosts.find((post) => post.id === activePostId) ?? null
 
@@ -137,110 +77,6 @@ function FeedShellContent() {
       params: { handle: normalizeHandle(handle) },
     })
   }
-
-  // Report each failed comment load once. errorUpdatedAt changes per failed
-  // fetch; while a refetch is running, the cached error is stale.
-  useEffect(() => {
-    if (activePostId === null || !commentsFailed || commentsFetching) return
-    if (reportedErrorAtByPostRef.current.get(activePostId) === commentsFailedAt) {
-      return
-    }
-    reportedErrorAtByPostRef.current.set(activePostId, commentsFailedAt)
-    toast.error(t("feed.commentsLoadFailed"))
-  }, [activePostId, commentsFailed, commentsFailedAt, commentsFetching, t])
-
-  // Header hide on scroll
-  useEffect(() => {
-    let ticking = false
-
-    const onScroll = () => {
-      if (ticking) return
-      ticking = true
-      window.requestAnimationFrame(() => {
-        const y = window.scrollY
-        const direction = y - lastScrollY.current
-        if (Math.abs(direction) > 4) {
-          setHidden(direction > 0)
-        }
-        lastScrollY.current = y
-        ticking = false
-      })
-    }
-
-    window.addEventListener("scroll", onScroll, { passive: true })
-    return () => window.removeEventListener("scroll", onScroll)
-  }, [])
-
-  // Infinite scroll observer for subsequent post batches
-  useEffect(() => {
-    const sentinel = sentinelRef.current
-    if (!sentinel || !hasNextPage || isFetchingNextPage) return
-    if (typeof IntersectionObserver === "undefined") return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          void fetchNextPage()
-        }
-      },
-      { rootMargin: "200px", threshold: 0.1 },
-    )
-
-    observer.observe(sentinel)
-    return () => observer.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
-
-  const submitComment = async (post: FeedPost, text: string) => {
-    if (!user) {
-      openAuthDialog("login")
-      return false
-    }
-    try {
-      await addCommentMutation.mutateAsync({ postId: post.id, text })
-      return true
-    } catch {
-      // The mutation's onError has already reported the failure.
-      return false
-    }
-  }
-
-  const feedList = (
-    <section aria-label={t("nav.feed")} className="flex min-w-0 flex-col gap-4">
-      {isLoading ? (
-        <div data-testid="feed-loading-skeleton" className="flex flex-col gap-4">
-          <Skeleton className="h-64 w-full rounded-2xl" />
-          <Skeleton className="h-64 w-full rounded-2xl" />
-        </div>
-      ) : (
-        activePosts.map((post) => (
-          <FeedPostCard
-            key={post.id}
-            post={post}
-            liked={like.liked(post.id, Boolean(post.liked))}
-            onLikeToggle={() => like.toggle(post.id, Boolean(post.liked))}
-            commentCount={post.stats.comments}
-            onOpenComments={() => setActivePostId(post.id)}
-            onOpenAuthor={handleOpenAuthor}
-          />
-        ))
-      )}
-
-      {isFetchingNextPage ? (
-        <div data-testid="feed-loading-more" className="flex flex-col gap-4">
-          <Skeleton className="h-44 w-full rounded-xl" />
-        </div>
-      ) : null}
-
-      {hasNextPage ? (
-        <div
-          ref={sentinelRef}
-          data-testid="feed-sentinel"
-          aria-hidden="true"
-          className="h-4 w-full"
-        />
-      ) : null}
-    </section>
-  )
 
   return (
     <div className="mx-auto w-full max-w-[1200px]">
@@ -283,7 +119,16 @@ function FeedShellContent() {
               posts={followingPosts.slice(0, 5)}
             />
 
-            {feedList}
+            <FeedList
+              posts={activePosts}
+              isLoading={isLoading}
+              isFetchingNextPage={isFetchingNextPage}
+              hasNextPage={hasNextPage}
+              sentinelRef={sentinelRef}
+              like={like}
+              onOpenComments={setActivePostId}
+              onOpenAuthor={handleOpenAuthor}
+            />
 
             <aside
               aria-hidden="true"
@@ -316,7 +161,7 @@ function FeedShellContent() {
         post={activePost}
         ownerId={user?.id ?? null}
         comments={feedComments}
-        commentCount={activeCommentsQuery.data?.length ?? activePost?.stats.comments ?? 0}
+        commentCount={loadedCount ?? activePost?.stats.comments ?? 0}
         open={activePost !== null}
         onOpenChange={(open) => !open && setActivePostId(null)}
         onSubmitComment={submitComment}

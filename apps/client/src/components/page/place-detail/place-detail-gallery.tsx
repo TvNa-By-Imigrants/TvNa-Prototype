@@ -46,7 +46,9 @@ export function PlaceDetailGallery({
         <AspectRatio ratio={16 / 9} className="overflow-hidden">
           <img
             src={photos[activePhotoIndex]}
-            alt={`${place.name} - photo ${activePhotoIndex + 1}`}
+            alt={t("placeDetail.photoAlt")
+              .replace("{name}", place.name)
+              .replace("{index}", String(activePhotoIndex + 1))}
             className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
           />
         </AspectRatio>
@@ -94,7 +96,7 @@ export function PlaceDetailGallery({
               key={idx}
               type="button"
               onClick={() => setActivePhotoIndex(idx)}
-              aria-label={`Select photo ${idx + 1}`}
+              aria-label={t("placeDetail.selectPhoto").replace("{index}", String(idx + 1))}
               className={cn(
                 "relative aspect-16/9 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition-all",
                 idx === activePhotoIndex
@@ -104,7 +106,7 @@ export function PlaceDetailGallery({
             >
               <img
                 src={photo}
-                alt={`Thumbnail ${idx + 1}`}
+                alt={t("placeDetail.thumbnailAlt").replace("{index}", String(idx + 1))}
                 className="size-full object-cover"
               />
             </button>

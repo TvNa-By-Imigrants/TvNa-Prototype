@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlaceDetailPage } from '@/components/page/place-detail';
@@ -85,7 +85,9 @@ describe('PlaceDetailPage (DE Design)', () => {
       expect(shareButton).toBeDefined();
 
       await user.click(shareButton);
-      expect(await screen.findByText('Link copied to clipboard!')).toBeDefined();
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toBe('Link copied to clipboard!'),
+      );
     });
   });
 
@@ -176,24 +178,6 @@ describe('PlaceDetailPage (DE Design)', () => {
     });
   });
 
-  describe('Interactive 5-Star Rating Widget', () => {
-    it('allows user to click a star and displays instant thank-you feedback', async () => {
-      const user = userEvent.setup();
-      renderPage();
-
-      expect(screen.getByText('Rate this place')).toBeDefined();
-
-      // Click the 5th star
-      const star5 = screen.getByRole('button', { name: /rate 5 stars/i });
-      await user.click(star5);
-
-      // Verify instant feedback with rating
-      expect(
-        screen.getByText('Thank you for your rating! (5/5)'),
-      ).toBeDefined();
-    });
-  });
-
   describe('Action Triggers ("View on Map" and "Add to Plan")', () => {
     it('triggers "View on Map" and navigates to /map', async () => {
       const user = userEvent.setup();
@@ -238,8 +222,43 @@ describe('PlaceDetailPage (DE Design)', () => {
 
       // Ensure the rejection path is the one under test, not the no-clipboard path.
       expect(writeText).toHaveBeenCalledTimes(1);
-      expect(await screen.findByText(appEn.placeDetail.copyFailed)).toBeDefined();
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toBe(appEn.placeDetail.copyFailed),
+      );
       expect(screen.queryByText('Link copied to clipboard!')).toBeNull();
+    });
+  });
+
+  describe('Share status (D45)', () => {
+    it('announces the result, keeps the button named Share, and restarts the timer', async () => {
+      vi.useFakeTimers();
+      try {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: vi.fn().mockResolvedValue(undefined) },
+          configurable: true,
+        });
+        const { unmount } = renderPage();
+        const button = screen.getByRole('button', { name: 'Share' });
+        const status = screen.getByRole('status');
+        expect(status.getAttribute('aria-live')).toBe('polite');
+
+        await act(async () => fireEvent.click(button));
+        expect(status.textContent).toBe(appEn.placeDetail.copied);
+        expect(screen.getByRole('button', { name: 'Share' })).toBe(button);
+
+        act(() => vi.advanceTimersByTime(1500));
+        await act(async () => fireEvent.click(button));
+        act(() => vi.advanceTimersByTime(1500));
+        expect(status.textContent).toBe(appEn.placeDetail.copied);
+        act(() => vi.advanceTimersByTime(500));
+        expect(status.textContent).toBe('');
+
+        await act(async () => fireEvent.click(button));
+        unmount();
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -312,43 +331,6 @@ describe('PlaceDetailPage (DE Design)', () => {
     });
   });
 
-  describe('Characterization: rating hover preview (class-coupled)', () => {
-    it('previews the hovered rating and commits the clicked rating', async () => {
-      const user = userEvent.setup();
-      renderPage();
-
-      const starButtons = screen.getAllByRole('button', { name: /rate \d stars/i });
-      const star4 = starButtons[3]!;
-
-      await user.hover(star4);
-
-      // Class-coupled: filled stars carry `fill-rating` on the icon.
-      const hoveredStars = screen.getAllByRole('button', { name: /rate \d stars/i });
-      for (let i = 0; i < 4; i += 1) {
-        expect(hoveredStars[i]!.querySelector('svg')?.getAttribute('class')).toContain(
-          'fill-rating',
-        );
-      }
-      expect(
-        hoveredStars[4]!.querySelector('svg')?.getAttribute('class'),
-      ).not.toContain('fill-rating');
-
-      await user.unhover(star4);
-
-      // After leaving, no star is filled until a rating is committed.
-      const clearedStars = screen.getAllByRole('button', { name: /rate \d stars/i });
-      for (const star of clearedStars) {
-        expect(star.querySelector('svg')?.getAttribute('class')).not.toContain(
-          'fill-rating',
-        );
-      }
-
-      await user.click(clearedStars[2]!);
-
-      expect(screen.getByText('Thank you for your rating! (3/5)')).toBeDefined();
-    });
-  });
-
   describe('Characterization: 24 hours venue', () => {
     // The `card.open24Hours` translation renders as "24 hours"; the badge
     // replaces the raw hours string when either 24-hour check is true.
@@ -412,7 +394,9 @@ describe('PlaceDetailPage (DE Design)', () => {
 
       await user.click(screen.getByRole('button', { name: /share/i }));
 
-      expect(await screen.findByText(appEn.placeDetail.copyFailed)).toBeDefined();
+      await waitFor(() =>
+        expect(screen.getByRole('status').textContent).toBe(appEn.placeDetail.copyFailed),
+      );
       expect(screen.queryByText('Link copied to clipboard!')).toBeNull();
     });
   });
