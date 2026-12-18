@@ -3,6 +3,7 @@ import { ClockIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import type { Place } from "@repo/contracts"
 import { useLanguage } from "@/i18n"
+import { isOpen24Hours } from "@/lib/place-hours"
 
 const priceLevelDescriptions: Record<string, string> = {
   $: "Budget friendly ($)",
@@ -18,8 +19,7 @@ export type PlaceDetailVenueProps = {
 export function PlaceDetailVenue({ place }: PlaceDetailVenueProps) {
   const { t } = useLanguage()
 
-  const show24Hours =
-    place.is24Hours === true || place.hours?.toLowerCase() === "24 hours"
+  const show24Hours = isOpen24Hours(place)
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-border/80 bg-card p-5 sm:p-6">
