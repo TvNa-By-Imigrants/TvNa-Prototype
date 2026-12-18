@@ -34,7 +34,7 @@ import {
   FeedPostCard,
   PostCommentsDialog,
 } from "./posts"
-import { toFeedComment, timeAgo, type FeedComment } from "./comments"
+import { toFeedComment, timeAgo, type FeedComment } from "@/components/organisms/post-comments"
 import {
   AccountNotifications,
   LatestNews,

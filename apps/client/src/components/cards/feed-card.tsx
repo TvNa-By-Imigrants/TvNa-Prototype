@@ -18,8 +18,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { PostCommentsDialog } from "@/components/page/feed/posts"
-import { toFeedComment, type FeedComment } from "@/components/page/feed/comments"
+import {
+  PostCommentsDialog,
+  toFeedComment,
+  type FeedComment,
+} from "@/components/organisms/post-comments"
 import type { FeedPost } from "@/data"
 import { usePostLike } from "@/features/feed"
 import { normalizeHandle } from "@/types/profile"

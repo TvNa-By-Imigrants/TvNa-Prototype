@@ -7,7 +7,7 @@ import {
   FeedPostCard,
   PostCommentsDialog,
 } from "@/components/page/feed/posts"
-import type { FeedComment } from "@/components/page/feed/comments"
+import type { FeedComment } from "@/components/organisms/post-comments"
 import type { FeedPost } from "@/data"
 import { resetCommentDrafts } from "@/features/feed"
 import { LanguageProvider } from "@/i18n"
