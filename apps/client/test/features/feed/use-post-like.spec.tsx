@@ -146,4 +146,44 @@ describe("usePostLike", () => {
 
     expect(result.current.liked("p1", false)).toBe(false)
   })
+
+  it("keeps a viewer's like across a switch away and back", async () => {
+    permissionsState.user = { id: "user-a" }
+    mockedTogglePostLike.mockResolvedValue({ id: "p9", liked: true, likesCount: 8 })
+    const { result, rerender } = renderHook(() => usePostLike(), { wrapper })
+
+    act(() => {
+      result.current.toggle("p9", false)
+    })
+    await waitFor(() => expect(result.current.likesCount("p9", false, 3)).toBe(8))
+
+    permissionsState.user = { id: "user-b" }
+    rerender()
+    expect(result.current.liked("p9", false)).toBe(false)
+    expect(result.current.likesCount("p9", false, 3)).toBe(3)
+
+    permissionsState.user = { id: "user-a" }
+    rerender()
+    expect(result.current.liked("p9", false)).toBe(true)
+    expect(result.current.likesCount("p9", false, 3)).toBe(8)
+  })
+
+  it("rolls back to the previously confirmed like, not to the server prop", async () => {
+    mockedTogglePostLike
+      .mockResolvedValueOnce({ id: "p10", liked: true, likesCount: 8 })
+      .mockRejectedValueOnce(new Error("boom"))
+    const { result } = renderHook(() => usePostLike(), { wrapper })
+
+    act(() => {
+      result.current.toggle("p10", false)
+    })
+    await waitFor(() => expect(result.current.likesCount("p10", false, 3)).toBe(8))
+    act(() => {
+      result.current.toggle("p10", false)
+    })
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalled())
+
+    expect(result.current.liked("p10", false)).toBe(true)
+    expect(result.current.likesCount("p10", false, 3)).toBe(8)
+  })
 })
