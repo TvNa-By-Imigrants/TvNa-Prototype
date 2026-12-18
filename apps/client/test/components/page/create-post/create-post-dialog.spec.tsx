@@ -502,6 +502,34 @@ describe('CreatePostDialog', () => {
 })
 
 /** Submit the enclosing form the way Enter or a click would. */
+describe('CreatePostDialog title limit characterization (T15)', () => {
+  async function fillForm(title: string) {
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.click(screen.getByLabelText(appEn.createPost.titleLabel))
+    await userEvent_.paste(title)
+    await userEvent_.click(screen.getByLabelText(appEn.createPost.bodyLabel))
+    await userEvent_.paste('Hello BKK1')
+
+    return screen.getByRole('button', { name: appEn.createPost.submit }) as HTMLButtonElement
+  }
+
+  it('disables Post and raises an alert for a 101-character title', async () => {
+    const submit = await fillForm('a'.repeat(101))
+
+    expect(submit.disabled).toBe(true)
+    expect(screen.getByRole('alert')).toBeTruthy()
+  })
+
+  it('accepts a title of exactly 100 characters', async () => {
+    const submit = await fillForm('a'.repeat(100))
+
+    expect(submit.disabled).toBe(false)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
 function fireSubmit() {
   const submit = screen.getByRole('button', { name: appEn.createPost.submit })
   const form = submit.closest('form')

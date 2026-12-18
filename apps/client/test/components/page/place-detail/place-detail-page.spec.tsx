@@ -398,4 +398,20 @@ describe('PlaceDetailPage (DE Design)', () => {
       expect(mobile.getByRole('button', { name: /add to plan/i })).toBeDefined();
     });
   });
+
+  describe('share without a clipboard API characterization (T15)', () => {
+    it('shows copied feedback although nothing was copied [flips in Task 3]', async () => {
+      const user = userEvent.setup();
+      // Defined after setup(), which installs its own clipboard stub.
+      Object.defineProperty(navigator, 'clipboard', {
+        value: undefined,
+        configurable: true,
+      });
+      renderPage();
+
+      await user.click(screen.getByRole('button', { name: /share/i }));
+
+      expect(await screen.findByText('Link copied to clipboard!')).toBeDefined();
+    });
+  });
 });
