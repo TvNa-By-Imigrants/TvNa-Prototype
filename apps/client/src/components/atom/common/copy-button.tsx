@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Copy, Check } from 'lucide-react';
-import { cn } from 'cn';
+import { cn } from '@/lib/utils';
 
 export interface CopyButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
   textToCopy: string;
