@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { FeedShell } from '@/components/page/feed/feed-shell'
 import { LanguageProvider } from '@/i18n'
@@ -448,5 +448,24 @@ describe('Feed characterization (T2 Task 0)', () => {
     await reopenAndSettle(user, queryClient)
 
     expect(mockedToastError).not.toHaveBeenCalled()
+  })
+
+  it('reopening while offline does not repeat a reported failure for the cached error', async () => {
+    const user = userEvent.setup()
+    const queryClient = await loadThenFailRefetch(user)
+
+    // Offline, the refetch on reopen is paused and the cached error remains.
+    onlineManager.setOnline(false)
+    try {
+      await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+      await screen.findByText('First comment text')
+      await waitFor(() =>
+        expect(queryClient.getQueryState(['post-comments', 'post-a'])?.fetchStatus).toBe('paused'),
+      )
+
+      expect(mockedToastError).toHaveBeenCalledTimes(1)
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 })
