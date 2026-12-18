@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { PermissionsProvider, usePermissions } from '@/lib/permissions'
 
 const routerLocation = vi.hoisted(() => ({ pathname: '/' }))
@@ -104,4 +104,52 @@ describe('PermissionsProvider', () => {
     )
     dispatch.mockRestore()
   })
+
+  it.each([
+    ['route change', 'route'],
+    ['refresh', 'refresh'],
+  ])('keeps the user when the %s re-read fails for another reason', async (_, path) => {
+    const me = { id: 'u1', role: 'user', permissions: [] };
+    mockMe(me);
+    let refresh!: () => Promise<void>;
+    function Probe() {
+      const value = usePermissions();
+      refresh = value.refresh;
+      return <span data-testid="user">{value.user?.id ?? 'none'}</span>;
+    }
+    const tree = () => (
+      <PermissionsProvider>
+        <Probe />
+      </PermissionsProvider>
+    );
+    const view = render(tree());
+    await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('u1'));
+
+    const failing = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      text: async () => '',
+    });
+    vi.stubGlobal('fetch', failing);
+    if (path === 'route') {
+      routerLocation.pathname = '/other';
+      view.rerender(tree());
+    } else {
+      await act(() => refresh());
+    }
+    await waitFor(() => expect(failing).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.getByTestId('user').textContent).toBe('u1');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        text: async () => JSON.stringify({ code: 'SESSION_REVOKED' }),
+      }),
+    );
+    await act(() => refresh());
+    expect(screen.getByTestId('user').textContent).toBe('none');
+  });
 })
