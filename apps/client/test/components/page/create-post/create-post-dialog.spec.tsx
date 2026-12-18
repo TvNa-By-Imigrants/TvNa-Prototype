@@ -7,6 +7,7 @@ import type { SessionUser } from '@repo/contracts'
 import { CreatePostDialog, MAX_PHOTO_SIZE_BYTES } from '@/components/page/create-post'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
+import { appKm } from '@/i18n/app-km'
 import { ApiRequestError } from '@/lib/api'
 import { onAuthDialogRequest, takeAuthDialogRequest } from '@/lib/auth-dialog'
 import { createPost } from '@/lib/posts-api'
@@ -527,6 +528,24 @@ describe('CreatePostDialog title limit characterization (T15)', () => {
 
     expect(submit.disabled).toBe(false)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('CreatePostDialog title limit message (D26)', () => {
+  it.each([
+    ['en', appEn],
+    ['km', appKm],
+  ] as const)('explains an over-limit title in %s', async (language, dictionary) => {
+    localStorage.setItem('tvna-language', language)
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.click(screen.getByLabelText(dictionary.createPost.titleLabel))
+    await userEvent_.paste('a'.repeat(101))
+    await userEvent_.click(screen.getByLabelText(dictionary.createPost.bodyLabel))
+    await userEvent_.paste('Hello BKK1')
+
+    expect(screen.getByRole('alert').textContent).toBe(dictionary.createPost.errTitleTooLong)
   })
 })
 

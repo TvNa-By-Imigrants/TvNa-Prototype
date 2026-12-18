@@ -13,6 +13,7 @@ const mockMessages: CreatePostMessages = {
   emptyPost: "Post cannot be empty.",
   invalidUrl: "Please enter a valid URL.",
   locationNameRequired: "Please enter a location name for this link.",
+  titleTooLong: "Title exceeds 100 characters.",
   tooManyPhotos: "You can add up to 4 photos.",
 }
 
@@ -159,5 +160,24 @@ describe("isValidHttpUrl helper", () => {
     expect(isValidHttpUrl("ftp://files.example.com")).toBe(false)
     expect(isValidHttpUrl("javascript:alert(1)")).toBe(false)
     expect(isValidHttpUrl("not-a-url")).toBe(false)
+  })
+})
+
+describe("post title limit (D26)", () => {
+  const schema = createPostFormSchema(mockMessages)
+
+  it("reports the title message past 100 characters", () => {
+    const result = schema.safeParse({ title: "a".repeat(101), body: "Hello" })
+
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      mockMessages.titleTooLong,
+    ])
+  })
+
+  it("trims before measuring the title", () => {
+    const result = schema.safeParse({ title: `  ${"a".repeat(100)}  `, body: "Hello" })
+
+    expect(result.success).toBe(true)
   })
 })

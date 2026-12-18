@@ -263,6 +263,7 @@ export const appEn = {
     tooLarge: "Photos must be under 5MB each.",
     errEmptyBody: "Write something or add a photo before posting.",
     errTooLong: "Keep your caption under 500 characters.",
+    errTitleTooLong: "Keep your title to 100 characters or fewer.",
     locationNameLabel: "Location name",
     locationNamePlaceholder: "Location name (e.g. Russian Market)",
     locationUrlLabel: "Location map link",

@@ -265,6 +265,7 @@ export const appKm: TranslationDictionary = {
     tooLarge: "រូបថតនីមួយៗត្រូវមានទំហំក្រោម 5MB។",
     errEmptyBody: "សរសេរអ្វីមួយ ឬបន្ថែមរូបភាព មុននឹងបង្ហោះ។",
     errTooLong: "សូមរក្សាអត្ថបទឱ្យក្រោម ៥០០ តួអក្សរ។",
+    errTitleTooLong: "សូមរក្សាចំណងជើងឱ្យមិនលើស ១០០ តួអក្សរ។",
     locationNameLabel: "ឈ្មោះទីតាំង",
     locationNamePlaceholder: "ឈ្មោះទីតាំង (ឧ. ផ្សារទួលទំពួង)",
     locationUrlLabel: "តំណភ្ជាប់ផែនទីទីតាំង",

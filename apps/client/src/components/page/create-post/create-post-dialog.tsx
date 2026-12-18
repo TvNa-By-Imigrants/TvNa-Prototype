@@ -103,6 +103,7 @@ export function CreatePostDialog({
     emptyPost: t("createPost.errEmptyBody"),
     invalidUrl: t("createPost.errInvalidUrl"),
     locationNameRequired: t("createPost.errLocationNameRequired"),
+    titleTooLong: t("createPost.errTitleTooLong"),
     tooManyPhotos: t("createPost.tooMany"),
   }
 
