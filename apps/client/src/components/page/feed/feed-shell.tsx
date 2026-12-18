@@ -25,8 +25,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { useLanguage } from "@/i18n"
 import { normalizeHandle } from "@/types/profile"
-import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { isUnauthorizedError } from "@/lib/is-unauthorized"
 import { useOptionalPermissions } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
@@ -88,10 +88,7 @@ function FeedShellContent() {
       toast.success(t("feed.commentPosted"))
     },
     onError: (err: unknown) => {
-      if (
-        err instanceof ApiRequestError &&
-        (err.statusCode === 401 || err.code === "UNAUTHORIZED")
-      ) {
+      if (isUnauthorizedError(err)) {
         openAuthDialog("login")
       } else {
         toast.error(t("feed.commentFailed"))

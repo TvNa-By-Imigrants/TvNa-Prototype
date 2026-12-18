@@ -9,12 +9,9 @@ import {
 } from 'react';
 import { useLocation } from '@tanstack/react-router';
 import type { SessionUser } from '@repo/contracts';
-import {
-  ApiRequestError,
-  apiRequest,
-  AUTH_UNAUTHORIZED_EVENT,
-} from './api';
+import { apiRequest, AUTH_UNAUTHORIZED_EVENT } from './api';
 import { openAuthDialog } from './auth-dialog';
+import { isUnauthorizedError } from './is-unauthorized';
 
 export type { SessionUser };
 
@@ -25,16 +22,6 @@ export interface PermissionsValue {
   has: (permission: string) => boolean;
   /** Re-reads the session. Call after sign-in / sign-up so the header updates. */
   refresh: () => Promise<void>;
-}
-
-/** Any other failure says nothing about the session, so the user is kept. */
-function isSignedOut(error: unknown) {
-  return (
-    error instanceof ApiRequestError &&
-    (error.statusCode === 401 ||
-      error.code === 'UNAUTHORIZED' ||
-      error.code === 'SESSION_REVOKED')
-  );
 }
 
 const PermissionsContext = createContext<PermissionsValue | null>(null);
@@ -52,7 +39,8 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       });
       setUser(data.user);
     } catch (error) {
-      if (isSignedOut(error)) setUser(null);
+      // Any other failure says nothing about the session, so keep the user.
+      if (isUnauthorizedError(error)) setUser(null);
     } finally {
       setIsLoading(false);
     }
@@ -70,7 +58,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
         if (active) setUser(data.user);
       })
       .catch((error: unknown) => {
-        if (active && isSignedOut(error)) setUser(null);
+        if (active && isUnauthorizedError(error)) setUser(null);
       })
       .finally(() => {
         if (active) setIsLoading(false);

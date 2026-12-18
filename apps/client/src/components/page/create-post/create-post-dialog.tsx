@@ -10,8 +10,8 @@ import {
 } from "@/components/ui/dialog"
 import { FieldError } from "@/components/ui/field"
 import { useLanguage } from "@/i18n"
-import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { isUnauthorizedError } from "@/lib/is-unauthorized"
 import { createPost } from "@/lib/posts-api"
 import { cn } from "@/lib/utils"
 import { feedKeys } from "@/features/feed"
@@ -200,10 +200,7 @@ export function CreatePostDialog({
       toast.success(t("createPost.published"), { description: t("createPost.publishedBody") })
       onOpenChange(false)
     } catch (err: unknown) {
-      if (
-        err instanceof ApiRequestError &&
-        (err.statusCode === 401 || err.code === "UNAUTHORIZED")
-      ) {
+      if (isUnauthorizedError(err)) {
         openAuthDialog("login")
       } else {
         toast.error(t("createPost.errPublishFailed"))

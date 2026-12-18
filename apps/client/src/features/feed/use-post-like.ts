@@ -2,8 +2,8 @@ import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { useLanguage } from "@/i18n"
-import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { isUnauthorizedError } from "@/lib/is-unauthorized"
 import { useOptionalPermissions } from "@/lib/permissions"
 import { togglePostLike } from "@/lib/posts-api"
 
@@ -111,10 +111,7 @@ export function usePostLike() {
           }
           return next
         })
-        if (
-          err instanceof ApiRequestError &&
-          (err.statusCode === 401 || err.code === "UNAUTHORIZED")
-        ) {
+        if (isUnauthorizedError(err)) {
           openAuthDialog("login")
         } else {
           toast.error(t("feed.likeFailed"))

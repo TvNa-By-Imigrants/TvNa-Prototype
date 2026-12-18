@@ -24,9 +24,9 @@ import type { FeedPost } from "@/data"
 import { usePostLike } from "@/features/feed"
 import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
-import { ApiRequestError } from "@/lib/api"
 import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { isUnauthorizedError } from "@/lib/is-unauthorized"
 import { createComment, fetchComments } from "@/lib/comments-api"
 import { formatCount } from "@/lib/format-count"
 import { useOptionalPermissions } from "@/lib/permissions"
@@ -113,10 +113,7 @@ export function FeedCard({
         return true
       })
       .catch((err: unknown) => {
-        if (
-          err instanceof ApiRequestError &&
-          (err.statusCode === 401 || err.code === "UNAUTHORIZED")
-        ) {
+        if (isUnauthorizedError(err)) {
           openAuthDialog("login")
           return false
         }
