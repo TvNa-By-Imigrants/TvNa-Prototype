@@ -26,17 +26,10 @@ import { useLanguage } from "@/i18n"
 import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { createComment, fetchComments } from "@/lib/comments-api"
+import { formatCount } from "@/lib/format-count"
 import { useOptionalPermissions } from "@/lib/permissions"
 import { sharePost } from "@/lib/share-post"
 import { cn } from "@/lib/utils"
-
-function formatCount(count: number): string {
-  if (count >= 1000) {
-    const k = count / 1000
-    return `${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}k`
-  }
-  return String(count)
-}
 
 export type FeedCardProps = {
   post: FeedPost

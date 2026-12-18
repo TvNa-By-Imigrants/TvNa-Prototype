@@ -25,7 +25,7 @@ import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
 import { sharePost } from "@/lib/share-post"
 import { cn } from "@/lib/utils"
 
-import { formatCount } from "./format-count"
+import { formatCount } from "@/lib/format-count"
 
 function AuthorLine({
   post,
