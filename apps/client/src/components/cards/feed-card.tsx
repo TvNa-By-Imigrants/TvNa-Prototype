@@ -97,6 +97,7 @@ export function FeedCard({
       .catch(() => {
         setComments([])
         setCommentCount(post.stats.comments)
+        toast.error(t("feed.commentsLoadFailed"))
       })
   }
 

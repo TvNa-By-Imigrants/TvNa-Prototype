@@ -283,14 +283,16 @@ describe("FeedCard comments characterization (T16)", () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  it("falls back to an empty list and the post's count when loading fails", async () => {
+  it("shows an error and keeps the fallback list and count when loading fails", async () => {
     mockedFetchComments.mockRejectedValue(new Error("Network Error"))
     const { commentsButton } = await openCommentsDialog()
 
     await waitFor(() => expect(mockedFetchComments).toHaveBeenCalledWith("p1"))
     expect(await screen.findByText(appEn.feed.noComments)).toBeTruthy()
     expect(commentsButton.textContent).toBe("5")
-    expect(toast.error).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(appEn.feed.commentsLoadFailed),
+    )
   })
 
   it("clears the typed text even when the comment fails", async () => {

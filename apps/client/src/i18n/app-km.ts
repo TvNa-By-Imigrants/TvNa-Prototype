@@ -257,6 +257,7 @@ export const appKm: TranslationDictionary = {
     share: "ចែករំលែក",
     likeFailed: "មិនអាចធ្វើបច្ចុប្បន្នភាពការចូលចិត្តបានទេ។ សូមព្យាយាមម្តងទៀត។",
     commentFailed: "មិនអាចបង្ហោះមតិយោបល់របស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀត។",
+    commentsLoadFailed: "មិនអាចផ្ទុកមតិយោបល់បានទេ។ សូមព្យាយាមម្តងទៀត។",
     seeAll: "មើលទាំងអស់",
   },
   createPost: {
