@@ -17,6 +17,7 @@ import {
 import { DEFAULT_ROLE, isKnownRole } from '../../auth/rbac.ts';
 import { COOKIE_CACHE_MAX_AGE } from '../../auth-options.ts';
 import { domainError, type DomainError } from '../../domain/shared/errors.ts';
+import { parseDbTimestamp } from '../../domain/shared/timestamps.ts';
 import { SessionRevocationService } from '../auth/session-revocation.service.ts';
 import type { CreateUserInput, UpdateUserInput } from './users.schemas.ts';
 
@@ -70,7 +71,7 @@ type UserRow = {
   location: string | null;
   followers_count: number;
   following_count: number;
-  created_at: Date;
+  created_at: Date | string;
 };
 
 type UserProfileRow = Pick<
@@ -101,7 +102,7 @@ function toPublicUser(row: UserRow): PublicUser {
     image: row.image,
     bio: row.bio,
     location: row.location,
-    createdAt: row.created_at,
+    createdAt: parseDbTimestamp(row.created_at),
   };
 }
 
@@ -117,7 +118,7 @@ function toUserProfile(row: UserProfileRow): UserProfile {
     location: row.location,
     followersCount: Number(row.followers_count ?? 0),
     followingCount: Number(row.following_count ?? 0),
-    createdAt: row.created_at,
+    createdAt: parseDbTimestamp(row.created_at),
   };
 }
 
