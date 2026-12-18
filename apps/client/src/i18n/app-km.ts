@@ -106,6 +106,7 @@ export const appKm: TranslationDictionary = {
     back: "ត្រឡប់ក្រោយ",
     share: "ចែករំលែក",
     copied: "បានចម្លងតំណភ្ជាប់!",
+    copyFailed: "មិនអាចចម្លងតំណភ្ជាប់បានទេ",
     viewOnMap: "មើលលើផែនទី",
     addToPlan: "ដាក់ចូលផែនការ",
     addedToPlan: "បានដាក់ចូលផែនការ",

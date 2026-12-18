@@ -104,6 +104,7 @@ export const appEn = {
     back: "Back",
     share: "Share",
     copied: "Link copied to clipboard!",
+    copyFailed: "Couldn't copy the link",
     viewOnMap: "View on Map",
     addToPlan: "Add to Plan",
     addedToPlan: "Added to Plan",

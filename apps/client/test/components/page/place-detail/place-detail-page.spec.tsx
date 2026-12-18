@@ -225,7 +225,7 @@ describe('PlaceDetailPage (DE Design)', () => {
   });
 
   describe('Characterization: share failure (D21)', () => {
-    it('shows copied feedback even when the clipboard write rejects (current behavior; D21)', async () => {
+    it('shows copy-failed feedback when the clipboard write rejects (D21)', async () => {
       const user = userEvent.setup();
       const writeText = vi.fn().mockRejectedValue(new Error('denied'));
       Object.defineProperty(navigator, 'clipboard', {
@@ -238,7 +238,8 @@ describe('PlaceDetailPage (DE Design)', () => {
 
       // Ensure the rejection path is the one under test, not the no-clipboard path.
       expect(writeText).toHaveBeenCalledTimes(1);
-      expect(await screen.findByText('Link copied to clipboard!')).toBeDefined();
+      expect(await screen.findByText(appEn.placeDetail.copyFailed)).toBeDefined();
+      expect(screen.queryByText('Link copied to clipboard!')).toBeNull();
     });
   });
 
@@ -400,7 +401,7 @@ describe('PlaceDetailPage (DE Design)', () => {
   });
 
   describe('share without a clipboard API characterization (T15)', () => {
-    it('shows copied feedback although nothing was copied [flips in Task 3]', async () => {
+    it('shows copy-failed feedback because nothing was copied', async () => {
       const user = userEvent.setup();
       // Defined after setup(), which installs its own clipboard stub.
       Object.defineProperty(navigator, 'clipboard', {
@@ -411,7 +412,8 @@ describe('PlaceDetailPage (DE Design)', () => {
 
       await user.click(screen.getByRole('button', { name: /share/i }));
 
-      expect(await screen.findByText('Link copied to clipboard!')).toBeDefined();
+      expect(await screen.findByText(appEn.placeDetail.copyFailed)).toBeDefined();
+      expect(screen.queryByText('Link copied to clipboard!')).toBeNull();
     });
   });
 });
