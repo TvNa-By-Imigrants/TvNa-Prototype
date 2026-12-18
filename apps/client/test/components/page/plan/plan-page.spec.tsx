@@ -439,7 +439,7 @@ describe('PlanPage', () => {
       .toBeDefined();
   });
 
-  it('shows server field validation errors when saving fails', async () => {
+  it('shows a localized message, not server field text, on validation errors', async () => {
     localStorage.setItem(
       'tvna.plan.stops',
       JSON.stringify([{ ...stopOne, startTime: '11:00', endTime: '10:00' }]),
@@ -459,12 +459,16 @@ describe('PlanPage', () => {
     await user.type(screen.getByLabelText(/plan name/i), 'Invalid schedule');
     await user.click(screen.getByRole('button', { name: /save plan/i }));
 
-    const alerts = await screen.findAllByRole('alert');
     expect(
-      alerts.some((alert) =>
-        alert.textContent?.includes('End time must be after start time'),
+      await screen.findByText(
+        'Please check your details and try again.',
       ),
-    ).toBe(true);
+    ).toBeDefined();
+    expect(screen.queryByText('Validation failed')).toBeNull();
+    // Only the client-side inline check still says this; the server copy is gone.
+    expect(
+      screen.getAllByText('End time must be after start time'),
+    ).toHaveLength(1);
   });
 
   it('redirects guests to sign-in with the planner as their return URL', async () => {
@@ -660,7 +664,10 @@ describe('PlanPage', () => {
       await user.type(screen.getByLabelText(/plan name/i), 'Doomed plan');
       await user.click(screen.getByRole('button', { name: /save plan/i }));
 
-      expect(await screen.findByText('Save failed')).toBeDefined();
+      expect(
+        await screen.findByText(/unable to save this plan/i),
+      ).toBeDefined();
+      expect(screen.queryByText('Save failed')).toBeNull();
       expect(
         screen.queryByText(/plan saved to your account/i),
       ).toBeNull();
@@ -676,6 +683,59 @@ describe('PlanPage', () => {
       expect(
         screen.queryByText(/saved any plans yet/i),
       ).toBeNull();
+    });
+
+    it('shows a localized message by code when loading plans fails', async () => {
+      mockedFetchPlans.mockRejectedValue(
+        new ApiRequestError('Too many requests from server', 'RATE_LIMITED', 429),
+      );
+      renderPlanPage();
+
+      expect(
+        await screen.findByText(/too many requests\. please wait/i),
+      ).toBeDefined();
+      expect(screen.queryByText('Too many requests from server')).toBeNull();
+    });
+
+    it('shows the fallback message when opening a saved plan fails', async () => {
+      mockedFetchPlans.mockResolvedValue({ plans: [savedPlan] });
+      mockedFetchPlanById.mockRejectedValue(new Error('Open exploded'));
+      const user = userEvent.setup();
+      renderPlanPage();
+
+      await screen.findByRole('option', { name: 'Weekend food tour' });
+      await user.selectOptions(
+        screen.getByLabelText(/select a saved plan/i),
+        'plan-1',
+      );
+      await user.click(screen.getByRole('button', { name: /open plan/i }));
+
+      expect(
+        await screen.findByText(/unable to open this plan/i),
+      ).toBeDefined();
+      expect(screen.queryByText('Open exploded')).toBeNull();
+    });
+
+    it('shows a localized message by code when deleting a saved plan fails', async () => {
+      mockedFetchPlans.mockResolvedValue({ plans: [savedPlan] });
+      mockedDeletePlan.mockRejectedValue(
+        new ApiRequestError('Delete denied by server', 'FORBIDDEN', 403),
+      );
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPlanPage();
+
+      await screen.findByRole('option', { name: 'Weekend food tour' });
+      await user.selectOptions(
+        screen.getByLabelText(/select a saved plan/i),
+        'plan-1',
+      );
+      await user.click(screen.getByRole('button', { name: /delete plan/i }));
+
+      expect(
+        await screen.findByText(/don't have permission/i),
+      ).toBeDefined();
+      expect(screen.queryByText('Delete denied by server')).toBeNull();
     });
 
     it('reorders stops with an actual keyboard drag', async () => {

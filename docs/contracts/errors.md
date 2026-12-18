@@ -43,6 +43,9 @@ never include a stack trace; their message is replaced with a generic one.
 | `FORBIDDEN` | 403 | Authenticated but lacking permission |
 | `NOT_FOUND` | 404 | Generic missing resource |
 | `USER_NOT_FOUND` | 404 | Unknown user id |
+| `PLACE_NOT_FOUND` | 404 | Unknown place id |
+| `POST_NOT_FOUND` | 404 | Unknown post id |
+| `COMMENT_NOT_FOUND` | 404 | Unknown comment id |
 | `CONFLICT` | 409 | Generic conflict |
 | `EMAIL_TAKEN` | 409 | Email already exists |
 | `RATE_LIMITED` | 429 | Too many requests |
@@ -53,3 +56,5 @@ never include a stack trace; their message is replaced with a generic one.
 The canonical code list lives in `@repo/contracts` (`ERROR_CODES`). Treat the
 HTTP status as a coarse category and switch on `code` for client behavior and
 localized copy. Never parse or display server `message` text as a stable key.
+The client maps codes to translation keys in
+`apps/client/src/lib/error-message.ts`.

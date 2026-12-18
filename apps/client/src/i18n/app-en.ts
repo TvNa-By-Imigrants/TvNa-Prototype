@@ -135,6 +135,17 @@ export const appEn = {
     loading: "Loading place…",
     error: "Could not load this place.",
   },
+  errors: {
+    invalidRequest: "Please check your details and try again.",
+    signInRequired: "Please sign in again to continue.",
+    forbidden: "You don't have permission to do that.",
+    notFound: "We couldn't find what you were looking for. It may have been removed.",
+    placeUnavailable: "This place is no longer available.",
+    conflict: "This change conflicts with newer data. Refresh and try again.",
+    rateLimited: "Too many requests. Please wait a moment and try again.",
+    unavailable: "This service is temporarily unavailable. Please try again later.",
+    generic: "Something went wrong. Please try again.",
+  },
   planPage: {
     badge: "Your itinerary",
     title: "My Plan",
