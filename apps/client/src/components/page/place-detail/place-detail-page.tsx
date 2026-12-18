@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { ArrowLeftIcon, CheckIcon, Share2Icon, SparklesIcon, XIcon } from "lucide-react"
 
@@ -42,6 +42,17 @@ export function PlaceDetailPage({
   const [isAddedToPlan, setIsAddedToPlan] = useState(false)
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "failed">("idle")
 
+  const shareResetRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clearTimeout(shareResetRef.current)
+    }
+  }, [])
+
   const handleShare = async () => {
     try {
       // A missing clipboard API (insecure origin) throws here and counts as a failure.
@@ -50,7 +61,10 @@ export function PlaceDetailPage({
     } catch {
       setShareStatus("failed")
     }
-    setTimeout(() => setShareStatus("idle"), 2000)
+    // The clipboard write may settle after the page is gone.
+    if (!mountedRef.current) return
+    clearTimeout(shareResetRef.current)
+    shareResetRef.current = setTimeout(() => setShareStatus("idle"), 2000)
   }
 
   const handleViewOnMap = () => {
@@ -114,12 +128,12 @@ export function PlaceDetailPage({
             {shareStatus === "copied" ? (
               <>
                 <CheckIcon className="size-3.5 text-success" aria-hidden="true" />
-                <span className="text-xs text-success">{t("placeDetail.copied")}</span>
+                <span aria-hidden="true" className="text-xs text-success">{t("placeDetail.copied")}</span>
               </>
             ) : shareStatus === "failed" ? (
               <>
                 <XIcon className="size-3.5 text-destructive" aria-hidden="true" />
-                <span className="text-xs text-destructive">{t("placeDetail.copyFailed")}</span>
+                <span aria-hidden="true" className="text-xs text-destructive">{t("placeDetail.copyFailed")}</span>
               </>
             ) : (
               <>
@@ -128,6 +142,14 @@ export function PlaceDetailPage({
               </>
             )}
           </Button>
+          {/* Outside the button so its name stays "Share" and the change is announced. */}
+          <span role="status" aria-live="polite" className="sr-only">
+            {shareStatus === "copied"
+              ? t("placeDetail.copied")
+              : shareStatus === "failed"
+                ? t("placeDetail.copyFailed")
+                : ""}
+          </span>
         </div>
       </nav>
 
