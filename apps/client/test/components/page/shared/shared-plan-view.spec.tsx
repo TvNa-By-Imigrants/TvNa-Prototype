@@ -52,6 +52,7 @@ describe('SharedPlanView', () => {
       isLoading: false,
       has: () => false,
     refresh: vi.fn(),
+    clear: vi.fn(),
     });
   });
 
@@ -79,6 +80,7 @@ describe('SharedPlanView', () => {
       isLoading: false,
       has: () => false,
     refresh: vi.fn(),
+    clear: vi.fn(),
     });
     renderGuest();
     expect(screen.queryByText(/want your own plan/i)).toBeNull();

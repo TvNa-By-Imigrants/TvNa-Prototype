@@ -64,6 +64,7 @@ vi.mock('@/lib/permissions', () => ({
     isLoading: false,
     has: () => false,
     refresh,
+    clear: vi.fn(),
   }),
 }))
 

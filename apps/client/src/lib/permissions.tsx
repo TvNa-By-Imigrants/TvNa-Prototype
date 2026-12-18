@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -22,6 +23,11 @@ export interface PermissionsValue {
   has: (permission: string) => boolean;
   /** Re-reads the session. Call after sign-in / sign-up so the header updates. */
   refresh: () => Promise<void>;
+  /**
+   * Drops the user without asking the server. Call on explicit sign-out, so a
+   * failing or late `/api/me` cannot keep or restore them.
+   */
+  clear: () => void;
 }
 
 const PermissionsContext = createContext<PermissionsValue | null>(null);
@@ -30,14 +36,22 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Bumped by clear(); an answer to an earlier request is then ignored.
+  const sessionRef = useRef(0);
+
+  const clear = useCallback(() => {
+    sessionRef.current += 1;
+    setUser(null);
+  }, []);
 
   const refresh = useCallback(async () => {
+    const session = sessionRef.current;
     setIsLoading(true);
     try {
       const data = await apiRequest<{ user: SessionUser }>('/api/me', {
         redirectOnUnauthorized: false,
       });
-      setUser(data.user);
+      if (session === sessionRef.current) setUser(data.user);
     } catch (error) {
       // Any other failure says nothing about the session, so keep the user.
       if (isUnauthorizedError(error)) setUser(null);
@@ -48,6 +62,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    const session = sessionRef.current;
 
     setIsLoading(true);
 
@@ -55,7 +70,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       redirectOnUnauthorized: false,
     })
       .then((data) => {
-        if (active) setUser(data.user);
+        if (active && session === sessionRef.current) setUser(data.user);
       })
       .catch((error: unknown) => {
         if (active && isUnauthorizedError(error)) setUser(null);
@@ -73,14 +88,14 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     // A dead session asks for the dialog instead of reloading into a page, so
     // the user keeps their place (and the trip stops held in memory).
     const onUnauthorized = () => {
-      setUser(null);
+      clear();
       openAuthDialog('login');
     };
     window.addEventListener(AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
     return () => {
       window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, onUnauthorized);
     };
-  }, []);
+  }, [clear]);
 
   const value = useMemo<PermissionsValue>(() => {
     const permissions = user?.permissions ?? [];
@@ -90,8 +105,9 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       isLoading,
       has: (permission: string) => permissions.includes(permission),
       refresh,
+      clear,
     };
-  }, [user, isLoading, refresh]);
+  }, [user, isLoading, refresh, clear]);
 
   return (
     <PermissionsContext.Provider value={value}>
