@@ -28,7 +28,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { SharePlanModal } from "@/components/molecules"
 import { useLanguage } from "@/i18n"
 import { usePlan } from "@/lib/plan-context"
-import { ApiRequestError } from "@/lib/api"
+import { errorMessageKey } from "@/lib/error-message"
 import {
   useDeletePlan,
   useOpenPlan,
@@ -59,12 +59,8 @@ export function PlanPage() {
   const [saveSuccess, setSaveSuccess] = useState(false)
 
   const plansQuery = usePlans(Boolean(user) && !isAuthLoading)
-  // A query error with an empty message would otherwise read as an empty
-  // saved-plan list; normalize it to the localized fallback.
   const plansError = plansQuery.isError
-    ? plansQuery.error instanceof Error && plansQuery.error.message
-      ? plansQuery.error.message
-      : t("planPage.loadError")
+    ? t(errorMessageKey(plansQuery.error) ?? "planPage.loadError")
     : null
 
   const saveMutation = useSavePlan({
@@ -77,17 +73,7 @@ export function PlanPage() {
       setSaveSuccess(true)
     },
     onError: (error) => {
-      const fieldErrors =
-        error instanceof ApiRequestError
-          ? error.errors?.map((issue) => issue.message)
-          : undefined
-      setSaveError(
-        fieldErrors?.length
-          ? [...new Set(fieldErrors)].join(" ")
-          : error instanceof Error
-            ? error.message
-            : t("planPage.saveError"),
-      )
+      setSaveError(t(errorMessageKey(error) ?? "planPage.saveError"))
       setSaveSuccess(false)
     },
   })
@@ -102,9 +88,7 @@ export function PlanPage() {
       setSaveSuccess(false)
     },
     onError: (error) => {
-      setSaveError(
-        error instanceof Error ? error.message : t("planPage.loadError"),
-      )
+      setSaveError(t(errorMessageKey(error) ?? "planPage.loadError"))
       setSaveSuccess(false)
     },
   })
@@ -121,9 +105,7 @@ export function PlanPage() {
       setSaveSuccess(false)
     },
     onError: (error) => {
-      setSaveError(
-        error instanceof Error ? error.message : t("planPage.deleteError"),
-      )
+      setSaveError(t(errorMessageKey(error) ?? "planPage.deleteError"))
     },
   })
 
