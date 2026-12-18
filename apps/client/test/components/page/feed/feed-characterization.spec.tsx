@@ -641,3 +641,101 @@ describe('FeedShell comment draft (T19)', () => {
     expect(send().disabled).toBe(false)
   })
 })
+
+describe('FeedShell comment draft ownership (T19)', () => {
+  const openName = `${appEn.feed.postDetails}: Post A title`
+  const input = () => screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder)
+  const send = () => screen.getByRole<HTMLButtonElement>('button', { name: appEn.feed.submitComment })
+
+  function renderAs(userId: string | null) {
+    permissionsState.user = userId ? { id: userId } : null
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = () => (
+      <QueryClientProvider client={queryClient}>
+        <LanguageProvider>
+          <FeedShell />
+        </LanguageProvider>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(tree())
+    // The same mounted FeedShell sees the new session.
+    return (next: string | null) => {
+      permissionsState.user = next ? { id: next } : null
+      rerender(tree())
+    }
+  }
+
+  async function openPost(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: openName }))
+  }
+
+  async function closeDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+
+  async function draftAfter(
+    user: ReturnType<typeof userEvent.setup>,
+    switchTo: (next: string | null) => void,
+    ...sessions: (string | null)[]
+  ) {
+    await closeDialog(user)
+    for (const session of sessions) act(() => switchTo(session))
+    await openPost(user)
+    return input().value
+  }
+
+  it("never shows one user's draft to another", async () => {
+    const user = userEvent.setup()
+    const switchTo = renderAs('user-a')
+    await openPost(user)
+    await user.type(input(), 'From A')
+
+    expect(await draftAfter(user, switchTo, null)).toBe('')
+    expect(await draftAfter(user, switchTo, 'user-b')).toBe('')
+  })
+
+  it('keeps text typed while signed out after signing in', async () => {
+    const user = userEvent.setup()
+    const switchTo = renderAs(null)
+    await openPost(user)
+    await user.type(input(), 'Typed signed out')
+
+    expect(await draftAfter(user, switchTo, 'user-a')).toBe('Typed signed out')
+    // Once adopted it belongs to that user only.
+    expect(await draftAfter(user, switchTo, null)).toBe('')
+    expect(await draftAfter(user, switchTo, 'user-b')).toBe('')
+  })
+
+  it("restores a user's draft after the session ends and they sign in again", async () => {
+    const user = userEvent.setup()
+    const switchTo = renderAs('user-a')
+    await openPost(user)
+    await user.type(input(), 'From A')
+
+    expect(await draftAfter(user, switchTo, null, 'user-a')).toBe('From A')
+  })
+
+  it("keeps one user's pending request and late result away from another's draft", async () => {
+    let resolveComment!: (value: typeof commentFixture) => void
+    mockedCreateComment.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveComment = resolve }),
+    )
+    const user = userEvent.setup()
+    const switchTo = renderAs('user-a')
+    await openPost(user)
+    await user.type(input(), 'Same words')
+    await user.click(send())
+    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalled())
+
+    expect(await draftAfter(user, switchTo, 'user-b')).toBe('')
+    await user.type(input(), 'Same words')
+    expect(send().disabled).toBe(false)
+
+    await act(async () => resolveComment(commentFixture))
+    await waitFor(() => expect(mockedToastSuccess).toHaveBeenCalled())
+    expect(input().value).toBe('Same words')
+
+    expect(await draftAfter(user, switchTo, 'user-a')).toBe('')
+  })
+})

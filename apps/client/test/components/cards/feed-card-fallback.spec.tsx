@@ -358,3 +358,55 @@ describe("FeedCard comment draft (T19)", () => {
     expect(draft()).toBe("Nice!")
   })
 })
+
+describe("FeedCard comment draft ownership (T19)", () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  beforeEach(() => {
+    localStorage.setItem("tvna-language", "en")
+    vi.clearAllMocks()
+    mockedFetchComments.mockResolvedValue([existingComment])
+  })
+
+  const sessionOf = (id: string | null): PermissionsValue | null =>
+    id ? { ...signedInPermissions, user: { ...signedInPermissions.user!, id } } : null
+
+  async function typeThenSwitch(first: string | null, ...next: (string | null)[]) {
+    mockedPermissions.mockReturnValue(sessionOf(first))
+    const tree = () => (
+      <LanguageProvider>
+        <FeedCard post={post} />
+      </LanguageProvider>
+    )
+    const { rerender } = render(tree())
+    const user = userEvent.setup()
+    const open = () => user.click(screen.getByRole("button", { name: appEn.card.comments }))
+    const input = () =>
+      screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder)
+
+    await open()
+    await user.type(input(), "My words")
+    await user.click(screen.getByRole("button", { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    for (const id of next) {
+      mockedPermissions.mockReturnValue(sessionOf(id))
+      rerender(tree())
+    }
+    await open()
+    return input().value
+  }
+
+  it("never shows one user's draft to another", async () => {
+    expect(await typeThenSwitch("u1", null, "u2")).toBe("")
+  })
+
+  it("keeps text typed while signed out after signing in", async () => {
+    expect(await typeThenSwitch(null, "u1")).toBe("My words")
+  })
+
+  it("restores a user's draft after the session ends and they sign in again", async () => {
+    expect(await typeThenSwitch("u1", null, "u1")).toBe("My words")
+  })
+})

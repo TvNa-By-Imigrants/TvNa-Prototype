@@ -270,6 +270,7 @@ export function FeedCard({
 
       <PostCommentsDialog
         post={commentsOpen ? post : null}
+        ownerId={user?.id ?? null}
         comments={comments}
         commentCount={commentCount}
         open={commentsOpen}

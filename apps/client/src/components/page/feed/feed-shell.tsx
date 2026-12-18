@@ -314,6 +314,7 @@ function FeedShellContent() {
 
       <PostCommentsDialog
         post={activePost}
+        ownerId={user?.id ?? null}
         comments={feedComments}
         commentCount={activeCommentsQuery.data?.length ?? activePost?.stats.comments ?? 0}
         open={activePost !== null}

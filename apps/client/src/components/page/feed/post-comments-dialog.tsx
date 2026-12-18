@@ -79,8 +79,20 @@ function CommentRow({
   )
 }
 
+/** Moves text typed while signed out to the user who has now signed in. */
+function adoptSignedOutDrafts(drafts: Record<string, string>, ownerId: string) {
+  const next: Record<string, string> = {}
+  const adopted: Record<string, string> = {}
+  for (const [key, text] of Object.entries(drafts)) {
+    if (!key.startsWith(":")) next[key] = text
+    else if (text) adopted[`${ownerId}${key}`] = text
+  }
+  return { ...next, ...adopted }
+}
+
 export function PostCommentsDialog({
   post,
+  ownerId,
   comments,
   commentCount,
   open,
@@ -88,17 +100,20 @@ export function PostCommentsDialog({
   onSubmitComment,
 }: {
   post: FeedPost | null
+  /** Signed-in user's id, or null. Drafts are private to their owner. */
+  ownerId: string | null
   comments: FeedComment[]
   commentCount: number
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Resolves true once the comment is posted. Must never reject. */
+  /** Resolves true once the comment is posted; otherwise the draft is kept. */
   onSubmitComment: (post: FeedPost, text: string) => Promise<boolean>
 }) {
   const { t } = useLanguage()
-  // Unsent text and in-flight submits, both keyed by post id.
+  // Unsent text and in-flight submits, keyed by "ownerId:postId". The owner is
+  // empty while signed out.
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [pendingPostIds, setPendingPostIds] = useState<ReadonlySet<string>>(new Set())
+  const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set())
   const pendingRef = useRef(new Set<string>())
   const commentsEndRef = useRef<HTMLDivElement>(null)
   const commentInputRef = useRef<HTMLInputElement>(null)
@@ -107,32 +122,39 @@ export function PostCommentsDialog({
     if (open) commentsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [comments.length, open])
 
+  // Adjusted during render so the signed-out draft never flashes empty.
+  if (ownerId && Object.keys(drafts).some((key) => key.startsWith(":"))) {
+    setDrafts(adoptSignedOutDrafts(drafts, ownerId))
+  }
+
   if (!post) return null
 
-  const commentText = drafts[post.id] ?? ""
-  const pending = pendingPostIds.has(post.id)
+  const draftKey = `${ownerId ?? ""}:${post.id}`
+  const commentText = drafts[draftKey] ?? ""
+  const pending = pendingKeys.has(draftKey)
 
   const setCommentText = (next: string) => {
-    setDrafts((current) => ({ ...current, [post.id]: next }))
+    setDrafts((current) => ({ ...current, [draftKey]: next }))
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const text = commentText.trim()
-    const postId = post.id
     // The ref also blocks a repeat submit that arrives before the re-render.
-    if (!text || pendingRef.current.has(postId)) return
-    pendingRef.current.add(postId)
-    setPendingPostIds(new Set(pendingRef.current))
-    void onSubmitComment(post, text).then((posted) => {
-      pendingRef.current.delete(postId)
-      setPendingPostIds(new Set(pendingRef.current))
-      if (!posted) return
-      // Keep anything typed while the request was in flight.
-      setDrafts((current) =>
-        current[postId]?.trim() === text ? { ...current, [postId]: "" } : current,
-      )
-    })
+    if (!text || pendingRef.current.has(draftKey)) return
+    pendingRef.current.add(draftKey)
+    setPendingKeys(new Set(pendingRef.current))
+    void onSubmitComment(post, text)
+      .catch(() => false)
+      .then((posted) => {
+        pendingRef.current.delete(draftKey)
+        setPendingKeys(new Set(pendingRef.current))
+        if (!posted) return
+        // Keep anything typed while the request was in flight.
+        setDrafts((current) =>
+          current[draftKey]?.trim() === text ? { ...current, [draftKey]: "" } : current,
+        )
+      })
   }
 
   const replyTo = (author: string) => {
