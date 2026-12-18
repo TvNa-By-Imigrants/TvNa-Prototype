@@ -9,6 +9,7 @@ import {
 import { ERROR_CODES } from '../../common/errors/codes.ts';
 import { domainError, type DomainError } from '../shared/errors.ts';
 import { err, ok, type Result } from '../shared/result.ts';
+import { toIso } from '../shared/timestamps.ts';
 
 export type NotificationJoinRow = {
   id: string;
@@ -22,10 +23,6 @@ export type NotificationJoinRow = {
   actor_avatar: string | null;
   actor_handle: string | null;
 };
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 export function mapNotificationRow(
   row: NotificationJoinRow,

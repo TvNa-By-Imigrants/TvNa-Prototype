@@ -2,6 +2,7 @@ import { planSchema, type Plan } from '@repo/contracts';
 import { ERROR_CODES } from '../../common/errors/codes.ts';
 import { domainError, type DomainError } from '../shared/errors.ts';
 import { err, ok, type Result } from '../shared/result.ts';
+import { toIso } from '../shared/timestamps.ts';
 
 export type PlanJoinRow = {
   plan_id: string;
@@ -22,10 +23,6 @@ export type PlanJoinRow = {
   place_lat: number | string | null;
   place_lng: number | string | null;
 };
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 export function mapPlanRows(rows: PlanJoinRow[]): Result<Plan[], DomainError> {
   const plans = new Map<string, Plan>();

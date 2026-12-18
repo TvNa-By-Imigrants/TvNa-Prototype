@@ -7,6 +7,7 @@ import {
 import { ERROR_CODES } from '../../common/errors/codes.ts';
 import { domainError, type DomainError } from '../shared/errors.ts';
 import { err, ok, type Result } from '../shared/result.ts';
+import { toIso } from '../shared/timestamps.ts';
 
 export type PostJoinRow = {
   id: string;
@@ -31,10 +32,6 @@ export type PostJoinRow = {
   author_role: string | null;
   liked_by_user?: boolean | number | null;
 };
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 export function computeLikeToggle(
   currentLikesCount: number,
