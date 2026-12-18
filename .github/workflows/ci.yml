@@ -21,6 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: node scripts/dead-code-audit.mjs
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
