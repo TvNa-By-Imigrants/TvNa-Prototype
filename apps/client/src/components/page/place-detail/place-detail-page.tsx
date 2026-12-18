@@ -89,7 +89,7 @@ export function PlaceDetailPage({
     >
       {/* 1. Top Navigation Bar */}
       <nav
-        aria-label="Place navigation"
+        aria-label={t("placeDetail.navLabel")}
         className="flex items-center justify-between gap-3 border-b border-border/80 pb-4"
       >
         <Button

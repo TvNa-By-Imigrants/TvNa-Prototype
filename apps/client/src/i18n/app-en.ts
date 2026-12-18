@@ -5,6 +5,8 @@ export const appEn = {
     plan: "Plan",
     map: "Map",
     feed: "Feed",
+    primaryLabel: "Primary",
+    mobileLabel: "Mobile",
   },
   auth: {
     loginTitle: "Welcome back",
@@ -101,6 +103,10 @@ export const appEn = {
     retry: "Try again",
   },
   placeDetail: {
+    navLabel: "Place navigation",
+    selectPhoto: "Select photo {index}",
+    photoAlt: "{name} - photo {index}",
+    thumbnailAlt: "Thumbnail {index}",
     back: "Back",
     share: "Share",
     copied: "Link copied to clipboard!",

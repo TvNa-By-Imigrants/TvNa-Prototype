@@ -7,6 +7,8 @@ export const appKm: TranslationDictionary = {
     plan: "ផែនការ",
     map: "ផែនទី",
     feed: "ហ្វីត",
+    primaryLabel: "ម៉ឺនុយចម្បង",
+    mobileLabel: "ម៉ឺនុយទូរស័ព្ទ",
   },
   auth: {
     loginTitle: "សូមស្វាគមន៍ត្រឡប់មកវិញ",
@@ -103,6 +105,10 @@ export const appKm: TranslationDictionary = {
     retry: "ព្យាយាមម្តងទៀត",
   },
   placeDetail: {
+    navLabel: "ការរុករកកន្លែង",
+    selectPhoto: "ជ្រើសរូបថតទី {index}",
+    photoAlt: "{name} - រូបថតទី {index}",
+    thumbnailAlt: "រូបតូចទី {index}",
     back: "ត្រឡប់ក្រោយ",
     share: "ចែករំលែក",
     copied: "បានចម្លងតំណភ្ជាប់!",
