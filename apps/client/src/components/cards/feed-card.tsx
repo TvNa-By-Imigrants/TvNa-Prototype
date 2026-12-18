@@ -7,6 +7,7 @@ import {
   Share2Icon,
   ThumbsUpIcon,
 } from "lucide-react"
+import { toast } from "sonner"
 
 import { AspectRatio } from "@/components/ui/aspect-ratio"
 import { Button } from "@/components/ui/button"
@@ -23,6 +24,7 @@ import type { FeedPost } from "@/data"
 import { usePostLike } from "@/features/feed"
 import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
+import { ApiRequestError } from "@/lib/api"
 import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
 import { openAuthDialog } from "@/lib/auth-dialog"
 import { createComment, fetchComments } from "@/lib/comments-api"
@@ -108,7 +110,16 @@ export function FeedCard({
         setComments((current) => [...current, toFeedComment(comment)])
         setCommentCount((current) => current + 1)
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        if (
+          err instanceof ApiRequestError &&
+          (err.statusCode === 401 || err.code === "UNAUTHORIZED")
+        ) {
+          openAuthDialog("login")
+          return
+        }
+        toast.error(t("feed.commentFailed"))
+      })
   }
 
   const handleComment = (event: React.MouseEvent<HTMLButtonElement>) => {

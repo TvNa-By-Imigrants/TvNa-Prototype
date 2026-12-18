@@ -253,22 +253,24 @@ describe("FeedCard comments characterization (T16)", () => {
     expect(mockedCreateComment).not.toHaveBeenCalled()
   })
 
-  it("leaves the list and count unchanged and stays silent when a comment fails", async () => {
+  it("leaves the list and count unchanged and shows an error when a comment fails", async () => {
     mockedCreateComment.mockRejectedValue(new Error("Network Error"))
     const { user, commentsButton } = await openCommentsDialog()
     await screen.findByText("First comment text")
 
     await submitText(user, "Nice!")
 
-    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(appEn.feed.commentFailed),
+    )
+    expect(toast.error).not.toHaveBeenCalledWith(appEn.feed.likeFailed)
     expect(screen.queryByText("Nice!")).toBeNull()
     expect(screen.getByText("First comment text")).toBeTruthy()
     expect(commentsButton.textContent).toBe("1")
-    expect(toast.error).not.toHaveBeenCalled()
     expect(mockedOpenAuth).not.toHaveBeenCalled()
   })
 
-  it("does not open the login dialog when a comment fails with 401", async () => {
+  it("opens the login dialog when a comment fails with 401", async () => {
     mockedCreateComment.mockRejectedValue(
       new ApiRequestError("Unauthorized", "UNAUTHORIZED", 401),
     )
@@ -277,8 +279,8 @@ describe("FeedCard comments characterization (T16)", () => {
 
     await submitText(user, "Nice!")
 
-    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalled())
-    expect(mockedOpenAuth).not.toHaveBeenCalled()
+    await waitFor(() => expect(mockedOpenAuth).toHaveBeenCalledWith("login"))
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it("falls back to an empty list and the post's count when loading fails", async () => {
