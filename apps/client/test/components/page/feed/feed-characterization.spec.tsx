@@ -328,4 +328,24 @@ describe('Feed characterization (T2 Task 0)', () => {
     // (post-a), not the active post at completion time (post-b).
     expect(commentKeys).toEqual([['post-comments', 'post-a']])
   })
+
+  it('a failed comment load shows the empty list with the post comment count', async () => {
+    const user = userEvent.setup()
+    mockedFetchPosts.mockResolvedValue(pageOf([postB]))
+    mockedFetchComments.mockRejectedValue(new Error('Network Error'))
+
+    const { queryClient } = renderFeed()
+    await screen.findByText('Post B title')
+
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post B title` }))
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['post-comments', 'post-b'])?.status).toBe('error'),
+    )
+
+    expect(screen.getByText(appEn.feed.noComments)).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: `${appEn.feed.comments} (${postB.stats.comments})` }),
+    ).toBeTruthy()
+    expect(mockedToastError).not.toHaveBeenCalled()
+  })
 })
