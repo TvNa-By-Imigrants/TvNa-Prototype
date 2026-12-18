@@ -186,4 +186,29 @@ describe("usePostLike", () => {
     expect(result.current.liked("p10", false)).toBe(true)
     expect(result.current.likesCount("p10", false, 3)).toBe(8)
   })
+
+  it("shares a like between two surfaces, for the same viewer only", async () => {
+    permissionsState.user = { id: "user-a" }
+    mockedTogglePostLike.mockResolvedValue({ id: "p11", liked: true, likesCount: 4 })
+    const feed = renderHook(() => usePostLike(), { wrapper })
+    const home = renderHook(() => usePostLike(), { wrapper })
+
+    act(() => {
+      feed.result.current.toggle("p11", false)
+      // The second surface cannot double-toggle while the first is in flight.
+      home.result.current.toggle("p11", false)
+    })
+
+    expect(home.result.current.liked("p11", false)).toBe(true)
+    await waitFor(() => expect(home.result.current.likesCount("p11", false, 3)).toBe(4))
+    expect(mockedTogglePostLike).toHaveBeenCalledTimes(1)
+
+    // A surface mounted later sees it too.
+    const profile = renderHook(() => usePostLike(), { wrapper })
+    expect(profile.result.current.liked("p11", false)).toBe(true)
+
+    permissionsState.user = { id: "user-b" }
+    profile.rerender()
+    expect(profile.result.current.liked("p11", false)).toBe(false)
+  })
 })

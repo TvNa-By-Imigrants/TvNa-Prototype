@@ -214,6 +214,11 @@ function FeedShellContent() {
             key={post.id}
             post={post}
             liked={like.liked(post.id, Boolean(post.liked))}
+            likesCount={like.likesCount(
+              post.id,
+              Boolean(post.liked),
+              post.stats.likes,
+            )}
             onLikeToggle={() => like.toggle(post.id, Boolean(post.liked))}
             commentCount={post.stats.comments}
             onOpenComments={() => setActivePostId(post.id)}
