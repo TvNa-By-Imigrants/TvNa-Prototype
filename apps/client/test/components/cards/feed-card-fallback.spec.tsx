@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { FeedCard } from "@/components/cards/feed-card"
 import type { FeedPost } from "@/data"
+import { resetCommentDrafts } from "@/features/feed"
 import { LanguageProvider } from "@/i18n"
 import { appEn } from "@/i18n/app-en"
 import { ApiRequestError } from "@/lib/api"
@@ -65,6 +66,8 @@ function renderCard() {
     </LanguageProvider>,
   )
 }
+
+beforeEach(() => resetCommentDrafts())
 
 describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
   beforeEach(() => {

@@ -9,6 +9,7 @@ import {
 } from "@/components/page/feed/posts"
 import type { FeedComment } from "@/components/page/feed/comments"
 import type { FeedPost } from "@/data"
+import { resetCommentDrafts } from "@/features/feed"
 import { LanguageProvider } from "@/i18n"
 
 vi.mock("sonner", () => ({
@@ -49,6 +50,8 @@ const mockComments: FeedComment[] = [
     textKm: "ទេសភាពស្អាតណាស់!",
   },
 ]
+
+beforeEach(() => resetCommentDrafts())
 
 describe("FeedPostCard & PostCommentsDialog", () => {
   const originalNavigator = { ...globalThis.navigator }

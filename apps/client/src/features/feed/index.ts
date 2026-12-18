@@ -6,3 +6,12 @@ export { useNotifications } from "./use-notifications"
 export { useFollowingPosts } from "./use-following-posts"
 export { useHomeFeed } from "./use-home-feed"
 export { usePostLike } from "./use-post-like"
+export {
+  adoptSignedOutDrafts,
+  commentDraftKey,
+  finishCommentSubmit,
+  resetCommentDrafts,
+  setCommentDraft,
+  startCommentSubmit,
+  useCommentDrafts,
+} from "./comment-draft-store"

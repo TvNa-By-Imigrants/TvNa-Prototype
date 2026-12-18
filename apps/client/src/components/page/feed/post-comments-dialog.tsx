@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react"
 import {
   BadgeCheckIcon,
   HeartIcon,
@@ -22,6 +28,14 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import type { FeedPost } from "@/data"
+import {
+  adoptSignedOutDrafts,
+  commentDraftKey,
+  finishCommentSubmit,
+  setCommentDraft,
+  startCommentSubmit,
+  useCommentDrafts,
+} from "@/features/feed"
 import { useLanguage } from "@/i18n"
 import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
 import { cn } from "@/lib/utils"
@@ -79,17 +93,6 @@ function CommentRow({
   )
 }
 
-/** Moves text typed while signed out to the user who has now signed in. */
-function adoptSignedOutDrafts(drafts: Record<string, string>, ownerId: string) {
-  const next: Record<string, string> = {}
-  const adopted: Record<string, string> = {}
-  for (const [key, text] of Object.entries(drafts)) {
-    if (!key.startsWith(":")) next[key] = text
-    else if (text) adopted[`${ownerId}${key}`] = text
-  }
-  return { ...next, ...adopted }
-}
-
 export function PostCommentsDialog({
   post,
   ownerId,
@@ -110,11 +113,7 @@ export function PostCommentsDialog({
   onSubmitComment: (post: FeedPost, text: string) => Promise<boolean>
 }) {
   const { t } = useLanguage()
-  // Unsent text and in-flight submits, keyed by "ownerId:postId". The owner is
-  // empty while signed out.
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set())
-  const pendingRef = useRef(new Set<string>())
+  const { drafts, pending: pendingKeys } = useCommentDrafts()
   const commentsEndRef = useRef<HTMLDivElement>(null)
   const commentInputRef = useRef<HTMLInputElement>(null)
 
@@ -122,39 +121,27 @@ export function PostCommentsDialog({
     if (open) commentsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [comments.length, open])
 
-  // Adjusted during render so the signed-out draft never flashes empty.
-  if (ownerId && Object.keys(drafts).some((key) => key.startsWith(":"))) {
-    setDrafts(adoptSignedOutDrafts(drafts, ownerId))
-  }
+  // A layout effect, so the signed-out draft never paints as empty.
+  useLayoutEffect(() => {
+    if (ownerId) adoptSignedOutDrafts(ownerId)
+  }, [ownerId])
 
   if (!post) return null
 
-  const draftKey = `${ownerId ?? ""}:${post.id}`
+  const draftKey = commentDraftKey(ownerId, post.id)
   const commentText = drafts[draftKey] ?? ""
   const pending = pendingKeys.has(draftKey)
 
-  const setCommentText = (next: string) => {
-    setDrafts((current) => ({ ...current, [draftKey]: next }))
-  }
+  const setCommentText = (next: string) => setCommentDraft(draftKey, next)
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const text = commentText.trim()
-    // The ref also blocks a repeat submit that arrives before the re-render.
-    if (!text || pendingRef.current.has(draftKey)) return
-    pendingRef.current.add(draftKey)
-    setPendingKeys(new Set(pendingRef.current))
+    // The store check also blocks a repeat submit that arrives before the re-render.
+    if (!text || !startCommentSubmit(draftKey)) return
     void onSubmitComment(post, text)
       .catch(() => false)
-      .then((posted) => {
-        pendingRef.current.delete(draftKey)
-        setPendingKeys(new Set(pendingRef.current))
-        if (!posted) return
-        // Keep anything typed while the request was in flight.
-        setDrafts((current) =>
-          current[draftKey]?.trim() === text ? { ...current, [draftKey]: "" } : current,
-        )
-      })
+      .then((posted) => finishCommentSubmit(draftKey, text, posted))
   }
 
   const replyTo = (author: string) => {

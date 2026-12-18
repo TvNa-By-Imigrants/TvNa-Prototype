@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { FeedShell } from '@/components/page/feed/feed-shell'
+import { resetCommentDrafts } from '@/features/feed'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
 import { ApiRequestError } from '@/lib/api'
@@ -174,6 +175,8 @@ beforeAll(() => {
   // jsdom does not implement scrollIntoView, used by the comments dialog.
   Element.prototype.scrollIntoView = vi.fn()
 })
+
+beforeEach(() => resetCommentDrafts())
 
 describe('Feed characterization (T2 Task 0)', () => {
   it('stops fetching when the last page is reached and does not render the scroll sentinel', async () => {
