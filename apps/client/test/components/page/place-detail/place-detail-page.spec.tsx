@@ -437,4 +437,20 @@ describe('PlaceDetailPage price level characterization (T15)', () => {
       unmount();
     }
   });
+
+  it('PD3: shows the Khmer description for each price level', () => {
+    localStorage.setItem('tvna-language', 'km');
+    const descriptions = [
+      ['$', 'តម្លៃសមរម្យ ($)'],
+      ['$$', 'តម្លៃមធ្យម ($$)'],
+      ['$$$', 'តម្លៃខ្ពស់ ($$$)'],
+      ['$$$$', 'ប្រណីត ($$$$)'],
+    ] as const;
+
+    for (const [priceLevel, description] of descriptions) {
+      const { unmount } = renderPage({ place: { ...mockPlace, priceLevel } });
+      expect(screen.getByText(description)).toBeDefined();
+      unmount();
+    }
+  });
 });

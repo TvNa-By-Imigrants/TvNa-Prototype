@@ -121,6 +121,10 @@ export const appEn = {
     coordinates: "Coordinates",
     rateThisPlace: "Rate this place",
     thankYouForRating: "Thank you for your rating!",
+    priceBudget: "Budget friendly ($)",
+    priceModerate: "Moderate ($$)",
+    priceUpscale: "Upscale ($$$)",
+    priceLuxury: "Luxury ($$$$)",
   },
   mapPage: {
     title: "Map",

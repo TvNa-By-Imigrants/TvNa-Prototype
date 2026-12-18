@@ -123,6 +123,10 @@ export const appKm: TranslationDictionary = {
     coordinates: "កូអរដោនេ",
     rateThisPlace: "វាយតម្លៃកន្លែងនេះ",
     thankYouForRating: "សូមអរគុណសម្រាប់ការវាយតម្លៃរបស់អ្នក!",
+    priceBudget: "តម្លៃសមរម្យ ($)",
+    priceModerate: "តម្លៃមធ្យម ($$)",
+    priceUpscale: "តម្លៃខ្ពស់ ($$$)",
+    priceLuxury: "ប្រណីត ($$$$)",
   },
   mapPage: {
     title: "ផែនទី",

@@ -1,15 +1,15 @@
 import { ClockIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import type { Place } from "@repo/contracts"
-import { useLanguage } from "@/i18n"
+import type { Place, PriceLevel } from "@repo/contracts"
+import { useLanguage, type TranslationKey } from "@/i18n"
 import { isOpen24Hours } from "@/lib/place-hours"
 
-const priceLevelDescriptions: Record<string, string> = {
-  $: "Budget friendly ($)",
-  $$: "Moderate ($$)",
-  $$$: "Upscale ($$$)",
-  $$$$: "Luxury ($$$$)",
+const priceLevelKeys: Record<PriceLevel, TranslationKey> = {
+  $: "placeDetail.priceBudget",
+  $$: "placeDetail.priceModerate",
+  $$$: "placeDetail.priceUpscale",
+  $$$$: "placeDetail.priceLuxury",
 }
 
 export type PlaceDetailVenueProps = {
@@ -52,7 +52,9 @@ export function PlaceDetailVenue({ place }: PlaceDetailVenueProps) {
             <div className="flex flex-col gap-1">
               <span className="font-semibold text-foreground">{t("placeDetail.priceLevel")}</span>
               <span className="font-medium text-foreground">
-                {priceLevelDescriptions[place.priceLevel] ?? place.priceLevel}
+                {priceLevelKeys[place.priceLevel]
+                  ? t(priceLevelKeys[place.priceLevel])
+                  : place.priceLevel}
               </span>
             </div>
           </div>
