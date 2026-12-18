@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { FeedCard } from "@/components/cards/feed-card"
 import type { FeedPost } from "@/data"
+import { CommentDraftHandover, resetCommentDrafts } from "@/features/feed"
 import { LanguageProvider } from "@/i18n"
 import { appEn } from "@/i18n/app-en"
 import { ApiRequestError } from "@/lib/api"
@@ -65,6 +66,8 @@ function renderCard() {
     </LanguageProvider>,
   )
 }
+
+beforeEach(() => resetCommentDrafts())
 
 describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
   beforeEach(() => {
@@ -295,16 +298,119 @@ describe("FeedCard comments characterization (T16)", () => {
     )
   })
 
-  it("clears the typed text even when the comment fails", async () => {
+  it("keeps the typed text when the comment fails", async () => {
     mockedCreateComment.mockRejectedValue(new Error("Network Error"))
     const { user } = await openCommentsDialog()
     await screen.findByText("First comment text")
 
     await submitText(user, "Nice!")
 
-    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalled())
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(
       screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder).value,
-    ).toBe("")
+    ).toBe("Nice!")
+  })
+})
+
+describe("FeedCard comment draft (T19)", () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  beforeEach(() => {
+    localStorage.setItem("tvna-language", "en")
+    vi.clearAllMocks()
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    mockedFetchComments.mockResolvedValue([existingComment])
+  })
+
+  const draft = () =>
+    screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder).value
+
+  it("clears the input after a successful comment", async () => {
+    mockedCreateComment.mockResolvedValue({ ...existingComment, id: "c2", text: "Nice!" })
+    const { user } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    expect(await screen.findByText("Nice!")).toBeTruthy()
+    expect(draft()).toBe("")
+  })
+
+  it("keeps the input on a signed-out submit", async () => {
+    mockedPermissions.mockReturnValue(null)
+    const { user } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    expect(draft()).toBe("Nice!")
+  })
+
+  it("keeps the input when a comment fails with 401", async () => {
+    mockedCreateComment.mockRejectedValue(
+      new ApiRequestError("Unauthorized", "UNAUTHORIZED", 401),
+    )
+    const { user } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    await waitFor(() => expect(mockedOpenAuth).toHaveBeenCalledWith("login"))
+    expect(draft()).toBe("Nice!")
+  })
+})
+
+describe("FeedCard comment draft ownership (T19)", () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  beforeEach(() => {
+    localStorage.setItem("tvna-language", "en")
+    vi.clearAllMocks()
+    mockedFetchComments.mockResolvedValue([existingComment])
+  })
+
+  const sessionOf = (id: string | null): PermissionsValue | null =>
+    id ? { ...signedInPermissions, user: { ...signedInPermissions.user!, id } } : null
+
+  async function typeThenSwitch(first: string | null, ...next: (string | null)[]) {
+    mockedPermissions.mockReturnValue(sessionOf(first))
+    const tree = () => (
+      <LanguageProvider>
+        <CommentDraftHandover />
+        <FeedCard post={post} />
+      </LanguageProvider>
+    )
+    const { rerender } = render(tree())
+    const user = userEvent.setup()
+    const open = () => user.click(screen.getByRole("button", { name: appEn.card.comments }))
+    const input = () =>
+      screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder)
+
+    await open()
+    await user.type(input(), "My words")
+    await user.click(screen.getByRole("button", { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    for (const id of next) {
+      mockedPermissions.mockReturnValue(sessionOf(id))
+      rerender(tree())
+    }
+    await open()
+    return input().value
+  }
+
+  it("never shows one user's draft to another", async () => {
+    expect(await typeThenSwitch("u1", null, "u2")).toBe("")
+  })
+
+  it("keeps text typed while signed out after signing in", async () => {
+    expect(await typeThenSwitch(null, "u1")).toBe("My words")
+  })
+
+  it("restores a user's draft after the session ends and they sign in again", async () => {
+    expect(await typeThenSwitch("u1", null, "u1")).toBe("My words")
   })
 })

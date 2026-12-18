@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 
@@ -9,6 +9,7 @@ import {
 } from "@/components/page/feed/posts"
 import type { FeedComment } from "@/components/page/feed/comments"
 import type { FeedPost } from "@/data"
+import { resetCommentDrafts } from "@/features/feed"
 import { LanguageProvider } from "@/i18n"
 
 vi.mock("sonner", () => ({
@@ -49,6 +50,8 @@ const mockComments: FeedComment[] = [
     textKm: "ទេសភាពស្អាតណាស់!",
   },
 ]
+
+beforeEach(() => resetCommentDrafts())
 
 describe("FeedPostCard & PostCommentsDialog", () => {
   const originalNavigator = { ...globalThis.navigator }
@@ -216,12 +219,13 @@ describe("FeedPostCard & PostCommentsDialog", () => {
 
   it("renders comments dialog and handles submitting a comment", async () => {
     const user = userEvent.setup()
-    const onSubmitComment = vi.fn()
+    const onSubmitComment = vi.fn().mockResolvedValue(true)
 
     render(
       <LanguageProvider>
         <PostCommentsDialog
           post={mockPost}
+          ownerId={null}
           comments={mockComments}
           commentCount={1}
           open={true}
@@ -241,6 +245,33 @@ describe("FeedPostCard & PostCommentsDialog", () => {
     await user.click(submitBtn)
 
     expect(onSubmitComment).toHaveBeenCalledWith(mockPost, "Looks amazing!")
+  })
+
+  it("keeps the text and re-enables Send when the submit callback rejects", async () => {
+    const user = userEvent.setup()
+    const onSubmitComment = vi.fn().mockRejectedValue(new Error("boom"))
+
+    render(
+      <LanguageProvider>
+        <PostCommentsDialog
+          post={mockPost}
+          ownerId="u1"
+          comments={mockComments}
+          commentCount={1}
+          open={true}
+          onOpenChange={vi.fn()}
+          onSubmitComment={onSubmitComment}
+        />
+      </LanguageProvider>,
+    )
+
+    const input = screen.getByPlaceholderText<HTMLInputElement>(/write a comment/i)
+    await user.type(input, "Looks amazing!")
+    const submitBtn = screen.getByRole<HTMLButtonElement>("button", { name: /^post$/i })
+    await user.click(submitBtn)
+
+    await waitFor(() => expect(submitBtn.disabled).toBe(false))
+    expect(input.value).toBe("Looks amazing!")
   })
 })
 

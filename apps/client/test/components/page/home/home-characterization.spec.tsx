@@ -5,10 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { PaginatedPlaces, PaginatedPosts, Place, Post } from "@repo/contracts"
 
 import { HomeView } from "@/components/page/home"
+import { CommentDraftHandover, resetCommentDrafts } from "@/features/feed"
 import { LanguageProvider } from "@/i18n"
+import { appEn } from "@/i18n/app-en"
 import { PermissionsProvider, usePermissions } from "@/lib/permissions"
 import { PlanProvider } from "@/lib/plan-context"
 import { apiRequest } from "@/lib/api"
+import { createComment, fetchComments } from "@/lib/comments-api"
 import { fetchPlaces } from "@/lib/places-api"
 import { fetchPosts } from "@/lib/posts-api"
 
@@ -44,6 +47,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
 }))
 
+vi.mock("@/lib/comments-api", () => ({ createComment: vi.fn(), fetchComments: vi.fn() }))
 vi.mock("@/lib/places-api", () => ({ fetchPlaces: vi.fn() }))
 vi.mock("@/lib/posts-api", () => ({
   fetchPosts: vi.fn(),
@@ -132,6 +136,7 @@ function renderHome() {
       <LanguageProvider>
         <PermissionsProvider>
           <PlanProvider>
+            <CommentDraftHandover />
             <SessionRefreshControl />
             <HomeView />
           </PlanProvider>
@@ -244,5 +249,137 @@ describe("HomeView characterization (T3 Task 0)", () => {
     expect(await screen.findByText("user-1")).toBeTruthy()
     await waitFor(() => expect(mockedFetchPosts).toHaveBeenCalledTimes(1))
     expect(mockedFetchPosts).toHaveBeenCalledWith({ page: 1, limit: 4 })
+  })
+})
+
+describe("HomeView comment drafts across card remounts (T19)", () => {
+  const member = (id: string): MockSessionUser => ({
+    id,
+    name: id,
+    email: `${id}@example.com`,
+    role: "user",
+    permissions: [],
+  })
+
+  beforeEach(() => {
+    resetCommentDrafts()
+    localStorage.setItem("tvna-language", "en")
+    Element.prototype.scrollIntoView = vi.fn()
+    sessionState.me = null
+    sessionState.holdSession = false
+    sessionState.releaseSession = null
+    mockedFetchPlaces.mockReset().mockResolvedValue(placesPage([]))
+    mockedFetchPosts.mockReset().mockResolvedValue(postsPage([makePost(1), makePost(2)]))
+    vi.mocked(fetchComments).mockReset().mockResolvedValue([])
+    vi.mocked(createComment).mockReset()
+  })
+
+  const input = () => screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder)
+  const send = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: appEn.feed.submitComment })
+
+  async function openCard(user: ReturnType<typeof userEvent.setup>, index = 0) {
+    await screen.findByText("Post 2")
+    await user.click(screen.getAllByRole("button", { name: appEn.card.comments })[index]!)
+  }
+
+  async function closeDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  }
+
+  async function changeSession(
+    user: ReturnType<typeof userEvent.setup>,
+    next: MockSessionUser | null,
+  ) {
+    sessionState.me = next
+    await user.click(screen.getByRole("button", { name: "Refresh session" }))
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(next?.id ?? "guest"),
+    )
+  }
+
+  async function expireSession() {
+    act(() => {
+      window.dispatchEvent(new Event("auth:unauthorized"))
+    })
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("guest"))
+  }
+
+  it("keeps text typed while signed out after signing in", async () => {
+    const user = userEvent.setup()
+    renderHome()
+    for (const index of [0, 1]) {
+      await openCard(user, index)
+      await user.type(input(), `Guest words ${index}`)
+      await closeDialog(user)
+    }
+
+    await changeSession(user, member("user-1"))
+
+    for (const index of [0, 1]) {
+      await openCard(user, index)
+      expect(input().value).toBe(`Guest words ${index}`)
+      await closeDialog(user)
+    }
+  })
+
+  it("keeps a draft through session expiry and re-login, hidden from others", async () => {
+    sessionState.me = member("user-1")
+    const user = userEvent.setup()
+    renderHome()
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("user-1"))
+    await openCard(user)
+    await user.type(input(), "My words")
+    await closeDialog(user)
+
+    await expireSession()
+    await openCard(user)
+    expect(input().value).toBe("")
+    await closeDialog(user)
+
+    await changeSession(user, member("user-2"))
+    await openCard(user)
+    expect(input().value).toBe("")
+    await closeDialog(user)
+
+    await changeSession(user, member("user-1"))
+    await openCard(user)
+    expect(input().value).toBe("My words")
+  })
+
+  it("keeps a submit pending across a remount and then clears its draft", async () => {
+    let resolveComment!: () => void
+    vi.mocked(createComment).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveComment = () =>
+            resolve({
+              id: "c1",
+              postId: "post-1",
+              text: "My words",
+              author: { id: "user-1", name: "user-1", avatar: null },
+              createdAt: "2026-01-01T00:00:00Z",
+            })
+        }),
+    )
+    sessionState.me = member("user-1")
+    const user = userEvent.setup()
+    renderHome()
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("user-1"))
+    await openCard(user)
+    await user.type(input(), "My words")
+    await user.click(send())
+    await closeDialog(user)
+
+    await expireSession()
+    await changeSession(user, member("user-1"))
+    await openCard(user)
+    expect(input().value).toBe("My words")
+    expect(send().disabled).toBe(true)
+
+    await act(async () => resolveComment())
+    await waitFor(() => expect(input().value).toBe(""))
+    expect(createComment).toHaveBeenCalledTimes(1)
   })
 })

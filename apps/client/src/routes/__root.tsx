@@ -1,6 +1,7 @@
 import { createRootRoute, Outlet, ScrollRestoration } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import { Toaster } from 'sonner'
+import { CommentDraftHandover } from '@/features/feed'
 import { LanguageProvider } from '@/i18n'
 import { PermissionsProvider } from '@/lib/permissions'
 import { PlanProvider } from '@/lib/plan-context'
@@ -12,6 +13,7 @@ function RootLayout() {
   return (
     <LanguageProvider>
       <PermissionsProvider>
+        <CommentDraftHandover />
         <PlanProvider>
           <ProfileProvider>
             <ScrollRestoration />

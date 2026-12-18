@@ -22,6 +22,13 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import type { FeedPost } from "@/data"
+import {
+  commentDraftKey,
+  finishCommentSubmit,
+  setCommentDraft,
+  startCommentSubmit,
+  useCommentDrafts,
+} from "@/features/feed"
 import { useLanguage } from "@/i18n"
 import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
 import { cn } from "@/lib/utils"
@@ -81,6 +88,7 @@ function CommentRow({
 
 export function PostCommentsDialog({
   post,
+  ownerId,
   comments,
   commentCount,
   open,
@@ -88,14 +96,17 @@ export function PostCommentsDialog({
   onSubmitComment,
 }: {
   post: FeedPost | null
+  /** Signed-in user's id, or null. Drafts are private to their owner. */
+  ownerId: string | null
   comments: FeedComment[]
   commentCount: number
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSubmitComment: (post: FeedPost, text: string) => void
+  /** Resolves true once the comment is posted; otherwise the draft is kept. */
+  onSubmitComment: (post: FeedPost, text: string) => Promise<boolean>
 }) {
   const { t } = useLanguage()
-  const [commentText, setCommentText] = useState("")
+  const { drafts, pending: pendingKeys } = useCommentDrafts()
   const commentsEndRef = useRef<HTMLDivElement>(null)
   const commentInputRef = useRef<HTMLInputElement>(null)
 
@@ -105,16 +116,24 @@ export function PostCommentsDialog({
 
   if (!post) return null
 
+  const draftKey = commentDraftKey(ownerId, post.id)
+  const commentText = drafts[draftKey] ?? ""
+  const pending = pendingKeys.has(draftKey)
+
+  const setCommentText = (next: string) => setCommentDraft(draftKey, next)
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const text = commentText.trim()
-    if (!text) return
-    onSubmitComment(post, text)
-    setCommentText("")
+    // The store check also blocks a repeat submit that arrives before the re-render.
+    if (!text || !startCommentSubmit(draftKey)) return
+    void onSubmitComment(post, text)
+      .catch(() => false)
+      .then((posted) => finishCommentSubmit(draftKey, text, posted))
   }
 
   const replyTo = (author: string) => {
-    setCommentText((current) => `${current ? `${current} ` : ""}@${author} `)
+    setCommentText(`${commentText ? `${commentText} ` : ""}@${author} `)
     commentInputRef.current?.focus()
   }
 
@@ -261,7 +280,7 @@ export function PostCommentsDialog({
               className="h-11 min-w-0 bg-background text-base"
               autoComplete="off"
             />
-            <Button type="submit" disabled={!commentText.trim()} className="min-h-11">
+            <Button type="submit" disabled={pending || !commentText.trim()} className="min-h-11">
               <SendIcon data-icon="inline-start" />
               <span className="hidden sm:inline">{t("feed.submitComment")}</span>
             </Button>

@@ -1,9 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { FeedShell } from '@/components/page/feed/feed-shell'
+import { CommentDraftHandover, resetCommentDrafts } from '@/features/feed'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
 import { ApiRequestError } from '@/lib/api'
@@ -174,6 +175,8 @@ beforeAll(() => {
   // jsdom does not implement scrollIntoView, used by the comments dialog.
   Element.prototype.scrollIntoView = vi.fn()
 })
+
+beforeEach(() => resetCommentDrafts())
 
 describe('Feed characterization (T2 Task 0)', () => {
   it('stops fetching when the last page is reached and does not render the scroll sentinel', async () => {
@@ -467,5 +470,276 @@ describe('Feed characterization (T2 Task 0)', () => {
     } finally {
       onlineManager.setOnline(true)
     }
+  })
+})
+
+describe('FeedShell comment draft (T19)', () => {
+  const openName = (title: string) => `${appEn.feed.postDetails}: ${title}`
+  const input = () => screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder)
+  const send = () => screen.getByRole<HTMLButtonElement>('button', { name: appEn.feed.submitComment })
+
+  async function openPost(user: ReturnType<typeof userEvent.setup>, title: string) {
+    // hidden: true also reaches the card behind an open dialog.
+    await user.click(await screen.findByRole('button', { name: openName(title), hidden: true }))
+  }
+
+  async function closeDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+
+  it('clears the input after a successful comment', async () => {
+    permissionsState.user = { id: 'user-1' }
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+
+    await user.type(input(), 'Nice!')
+    await user.click(send())
+
+    await waitFor(() => expect(mockedToastSuccess).toHaveBeenCalled())
+    expect(input().value).toBe('')
+  })
+
+  it('keeps the input on a signed-out submit', async () => {
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+
+    await user.type(input(), 'Nice!')
+    await user.click(send())
+
+    expect(mockedOpenAuthDialog).toHaveBeenCalledWith('login')
+    expect(mockedCreateComment).not.toHaveBeenCalled()
+    expect(input().value).toBe('Nice!')
+  })
+
+  it.each([
+    ['a network error', new Error('Network Error')],
+    ['a 401', new ApiRequestError('Unauthorized', 'UNAUTHORIZED', 401)],
+  ])('keeps the input when posting fails with %s', async (_label, error) => {
+    permissionsState.user = { id: 'user-1' }
+    mockedCreateComment.mockRejectedValueOnce(error)
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+
+    await user.type(input(), 'Nice!')
+    await user.click(send())
+
+    await waitFor(() => expect(send().disabled).toBe(false))
+    expect(input().value).toBe('Nice!')
+    expect(mockedToastError.mock.calls.length + mockedOpenAuthDialog.mock.calls.length).toBe(1)
+  })
+
+  it('keeps each unsent draft with its own post', async () => {
+    mockedFetchPosts.mockResolvedValue(pageOf([postA, postB]))
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+    await user.type(input(), 'For A')
+    await closeDialog(user)
+
+    await openPost(user, 'Post B title')
+    expect(input().value).toBe('')
+
+    await closeDialog(user)
+    await openPost(user, 'Post A title')
+    expect(input().value).toBe('For A')
+  })
+
+  function deferComment() {
+    const request = {} as {
+      resolve: (value: typeof commentFixture) => void
+      reject: (reason: Error) => void
+    }
+    mockedCreateComment.mockImplementationOnce(
+      () => new Promise((resolve, reject) => Object.assign(request, { resolve, reject })),
+    )
+    return request
+  }
+
+  async function submitPending(user: ReturnType<typeof userEvent.setup>) {
+    permissionsState.user = { id: 'user-1' }
+    mockedFetchPosts.mockResolvedValue(pageOf([postA, postB]))
+    const request = deferComment()
+    renderFeed()
+    await openPost(user, 'Post A title')
+    await user.type(input(), 'For A')
+    await user.click(send())
+    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalledTimes(1))
+    return request
+  }
+
+  it('disables Send while pending and ignores a repeat submit', async () => {
+    const user = userEvent.setup()
+    const request = await submitPending(user)
+
+    expect(send().disabled).toBe(true)
+    expect(input().disabled).toBe(false)
+    fireEvent.submit(input().closest('form')!)
+    expect(mockedCreateComment).toHaveBeenCalledTimes(1)
+
+    await act(async () => request.resolve(commentFixture))
+    await waitFor(() => expect(input().value).toBe(''))
+  })
+
+  it('posts once when the form is submitted twice before re-rendering', async () => {
+    permissionsState.user = { id: 'user-1' }
+    deferComment()
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+    await user.type(input(), 'Nice!')
+    const form = input().closest('form')!
+
+    act(() => {
+      fireEvent.submit(form)
+      fireEvent.submit(form)
+    })
+
+    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalled())
+    expect(mockedCreateComment).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps text typed while the request is pending', async () => {
+    const user = userEvent.setup()
+    const request = await submitPending(user)
+    await user.type(input(), ' and more')
+
+    await act(async () => request.resolve(commentFixture))
+
+    await waitFor(() => expect(send().disabled).toBe(false))
+    expect(input().value).toBe('For A and more')
+  })
+
+  it("clears only the submitted post's draft after switching posts", async () => {
+    const user = userEvent.setup()
+    const request = await submitPending(user)
+    await closeDialog(user)
+    await openPost(user, 'Post B title')
+    await user.type(input(), 'For A')
+    // Post B is not blocked by post A's request.
+    expect(send().disabled).toBe(false)
+
+    await act(async () => request.resolve(commentFixture))
+    await waitFor(() => expect(mockedToastSuccess).toHaveBeenCalled())
+    expect(input().value).toBe('For A')
+
+    await closeDialog(user)
+    await openPost(user, 'Post A title')
+    expect(input().value).toBe('')
+  })
+
+  it('keeps the draft when the request fails after the dialog was closed', async () => {
+    const user = userEvent.setup()
+    const request = await submitPending(user)
+    await closeDialog(user)
+
+    await act(async () => request.reject(new Error('Network Error')))
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledWith(appEn.feed.commentFailed))
+
+    await openPost(user, 'Post A title')
+    expect(input().value).toBe('For A')
+    expect(send().disabled).toBe(false)
+  })
+})
+
+describe('FeedShell comment draft ownership (T19)', () => {
+  const openName = `${appEn.feed.postDetails}: Post A title`
+  const input = () => screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder)
+  const send = () => screen.getByRole<HTMLButtonElement>('button', { name: appEn.feed.submitComment })
+
+  function renderAs(userId: string | null) {
+    permissionsState.user = userId ? { id: userId } : null
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = () => (
+      <QueryClientProvider client={queryClient}>
+        <LanguageProvider>
+          <CommentDraftHandover />
+          <FeedShell />
+        </LanguageProvider>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(tree())
+    // The same mounted FeedShell sees the new session.
+    return (next: string | null) => {
+      permissionsState.user = next ? { id: next } : null
+      rerender(tree())
+    }
+  }
+
+  async function openPost(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: openName }))
+  }
+
+  async function closeDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+
+  async function draftAfter(
+    user: ReturnType<typeof userEvent.setup>,
+    switchTo: (next: string | null) => void,
+    ...sessions: (string | null)[]
+  ) {
+    await closeDialog(user)
+    for (const session of sessions) act(() => switchTo(session))
+    await openPost(user)
+    return input().value
+  }
+
+  it("never shows one user's draft to another", async () => {
+    const user = userEvent.setup()
+    const switchTo = renderAs('user-a')
+    await openPost(user)
+    await user.type(input(), 'From A')
+
+    expect(await draftAfter(user, switchTo, null)).toBe('')
+    expect(await draftAfter(user, switchTo, 'user-b')).toBe('')
+  })
+
+  it('keeps text typed while signed out after signing in', async () => {
+    const user = userEvent.setup()
+    const switchTo = renderAs(null)
+    await openPost(user)
+    await user.type(input(), 'Typed signed out')
+
+    expect(await draftAfter(user, switchTo, 'user-a')).toBe('Typed signed out')
+    // Once adopted it belongs to that user only.
+    expect(await draftAfter(user, switchTo, null)).toBe('')
+    expect(await draftAfter(user, switchTo, 'user-b')).toBe('')
+  })
+
+  it("restores a user's draft after the session ends and they sign in again", async () => {
+    const user = userEvent.setup()
+    const switchTo = renderAs('user-a')
+    await openPost(user)
+    await user.type(input(), 'From A')
+
+    expect(await draftAfter(user, switchTo, null, 'user-a')).toBe('From A')
+  })
+
+  it("keeps one user's pending request and late result away from another's draft", async () => {
+    let resolveComment!: (value: typeof commentFixture) => void
+    mockedCreateComment.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveComment = resolve }),
+    )
+    const user = userEvent.setup()
+    const switchTo = renderAs('user-a')
+    await openPost(user)
+    await user.type(input(), 'Same words')
+    await user.click(send())
+    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalled())
+
+    expect(await draftAfter(user, switchTo, 'user-b')).toBe('')
+    await user.type(input(), 'Same words')
+    expect(send().disabled).toBe(false)
+
+    await act(async () => resolveComment(commentFixture))
+    await waitFor(() => expect(mockedToastSuccess).toHaveBeenCalled())
+    expect(input().value).toBe('Same words')
+
+    expect(await draftAfter(user, switchTo, 'user-a')).toBe('')
   })
 })
