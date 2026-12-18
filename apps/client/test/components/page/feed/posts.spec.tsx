@@ -216,7 +216,7 @@ describe("FeedPostCard & PostCommentsDialog", () => {
 
   it("renders comments dialog and handles submitting a comment", async () => {
     const user = userEvent.setup()
-    const onSubmitComment = vi.fn()
+    const onSubmitComment = vi.fn().mockResolvedValue(true)
 
     render(
       <LanguageProvider>

@@ -498,7 +498,7 @@ describe('FeedShell comment draft (T19)', () => {
     expect(input().value).toBe('')
   })
 
-  it('clears the input on a signed-out submit', async () => {
+  it('keeps the input on a signed-out submit', async () => {
     const user = userEvent.setup()
     renderFeed()
     await openPost(user, 'Post A title')
@@ -508,10 +508,28 @@ describe('FeedShell comment draft (T19)', () => {
 
     expect(mockedOpenAuthDialog).toHaveBeenCalledWith('login')
     expect(mockedCreateComment).not.toHaveBeenCalled()
-    expect(input().value).toBe('')
+    expect(input().value).toBe('Nice!')
   })
 
-  it('carries an unsent draft over to another post', async () => {
+  it.each([
+    ['a network error', new Error('Network Error')],
+    ['a 401', new ApiRequestError('Unauthorized', 'UNAUTHORIZED', 401)],
+  ])('keeps the input when posting fails with %s', async (_label, error) => {
+    permissionsState.user = { id: 'user-1' }
+    mockedCreateComment.mockRejectedValueOnce(error)
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+
+    await user.type(input(), 'Nice!')
+    await user.click(send())
+
+    await waitFor(() => expect(send().disabled).toBe(false))
+    expect(input().value).toBe('Nice!')
+    expect(mockedToastError.mock.calls.length + mockedOpenAuthDialog.mock.calls.length).toBe(1)
+  })
+
+  it('keeps each unsent draft with its own post', async () => {
     mockedFetchPosts.mockResolvedValue(pageOf([postA, postB]))
     const user = userEvent.setup()
     renderFeed()
@@ -520,7 +538,10 @@ describe('FeedShell comment draft (T19)', () => {
     await closeDialog(user)
 
     await openPost(user, 'Post B title')
+    expect(input().value).toBe('')
 
+    await closeDialog(user)
+    await openPost(user, 'Post A title')
     expect(input().value).toBe('For A')
   })
 })

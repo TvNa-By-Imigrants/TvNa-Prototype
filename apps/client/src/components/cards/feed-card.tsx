@@ -101,15 +101,16 @@ export function FeedCard({
       })
   }
 
-  const submitComment = (_post: FeedPost, text: string) => {
+  const submitComment = (_post: FeedPost, text: string): Promise<boolean> => {
     if (!user) {
       openAuthDialog("login")
-      return
+      return Promise.resolve(false)
     }
-    createComment(post.id, text)
+    return createComment(post.id, text)
       .then((comment) => {
         setComments((current) => [...current, toFeedComment(comment)])
         setCommentCount((current) => current + 1)
+        return true
       })
       .catch((err: unknown) => {
         if (
@@ -117,9 +118,10 @@ export function FeedCard({
           (err.statusCode === 401 || err.code === "UNAUTHORIZED")
         ) {
           openAuthDialog("login")
-          return
+          return false
         }
         toast.error(t("feed.commentFailed"))
+        return false
       })
   }
 

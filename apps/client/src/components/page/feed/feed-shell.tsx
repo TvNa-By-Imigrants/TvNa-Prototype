@@ -190,12 +190,18 @@ function FeedShellContent() {
     return () => observer.disconnect()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
-  const submitComment = (post: FeedPost, text: string) => {
+  const submitComment = async (post: FeedPost, text: string) => {
     if (!user) {
       openAuthDialog("login")
-      return
+      return false
     }
-    addCommentMutation.mutate({ postId: post.id, text })
+    try {
+      await addCommentMutation.mutateAsync({ postId: post.id, text })
+      return true
+    } catch {
+      // The mutation's onError has already reported the failure.
+      return false
+    }
   }
 
   const feedList = (

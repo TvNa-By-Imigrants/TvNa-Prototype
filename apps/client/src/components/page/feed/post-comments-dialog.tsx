@@ -92,10 +92,14 @@ export function PostCommentsDialog({
   commentCount: number
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSubmitComment: (post: FeedPost, text: string) => void
+  /** Resolves true once the comment is posted. Must never reject. */
+  onSubmitComment: (post: FeedPost, text: string) => Promise<boolean>
 }) {
   const { t } = useLanguage()
-  const [commentText, setCommentText] = useState("")
+  // Unsent text and in-flight submits, both keyed by post id.
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [pendingPostIds, setPendingPostIds] = useState<ReadonlySet<string>>(new Set())
+  const pendingRef = useRef(new Set<string>())
   const commentsEndRef = useRef<HTMLDivElement>(null)
   const commentInputRef = useRef<HTMLInputElement>(null)
 
@@ -105,16 +109,34 @@ export function PostCommentsDialog({
 
   if (!post) return null
 
+  const commentText = drafts[post.id] ?? ""
+  const pending = pendingPostIds.has(post.id)
+
+  const setCommentText = (next: string) => {
+    setDrafts((current) => ({ ...current, [post.id]: next }))
+  }
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const text = commentText.trim()
-    if (!text) return
-    onSubmitComment(post, text)
-    setCommentText("")
+    const postId = post.id
+    // The ref also blocks a repeat submit that arrives before the re-render.
+    if (!text || pendingRef.current.has(postId)) return
+    pendingRef.current.add(postId)
+    setPendingPostIds(new Set(pendingRef.current))
+    void onSubmitComment(post, text).then((posted) => {
+      pendingRef.current.delete(postId)
+      setPendingPostIds(new Set(pendingRef.current))
+      if (!posted) return
+      // Keep anything typed while the request was in flight.
+      setDrafts((current) =>
+        current[postId]?.trim() === text ? { ...current, [postId]: "" } : current,
+      )
+    })
   }
 
   const replyTo = (author: string) => {
-    setCommentText((current) => `${current ? `${current} ` : ""}@${author} `)
+    setCommentText(`${commentText ? `${commentText} ` : ""}@${author} `)
     commentInputRef.current?.focus()
   }
 
@@ -261,7 +283,7 @@ export function PostCommentsDialog({
               className="h-11 min-w-0 bg-background text-base"
               autoComplete="off"
             />
-            <Button type="submit" disabled={!commentText.trim()} className="min-h-11">
+            <Button type="submit" disabled={pending || !commentText.trim()} className="min-h-11">
               <SendIcon data-icon="inline-start" />
               <span className="hidden sm:inline">{t("feed.submitComment")}</span>
             </Button>

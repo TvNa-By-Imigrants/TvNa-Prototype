@@ -295,17 +295,17 @@ describe("FeedCard comments characterization (T16)", () => {
     )
   })
 
-  it("clears the typed text even when the comment fails", async () => {
+  it("keeps the typed text when the comment fails", async () => {
     mockedCreateComment.mockRejectedValue(new Error("Network Error"))
     const { user } = await openCommentsDialog()
     await screen.findByText("First comment text")
 
     await submitText(user, "Nice!")
 
-    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalled())
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(
       screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder).value,
-    ).toBe("")
+    ).toBe("Nice!")
   })
 })
 
@@ -335,13 +335,26 @@ describe("FeedCard comment draft (T19)", () => {
     expect(draft()).toBe("")
   })
 
-  it("clears the input on a signed-out submit", async () => {
+  it("keeps the input on a signed-out submit", async () => {
     mockedPermissions.mockReturnValue(null)
     const { user } = await openCommentsDialog()
     await screen.findByText("First comment text")
 
     await submitText(user, "Nice!")
 
-    expect(draft()).toBe("")
+    expect(draft()).toBe("Nice!")
+  })
+
+  it("keeps the input when a comment fails with 401", async () => {
+    mockedCreateComment.mockRejectedValue(
+      new ApiRequestError("Unauthorized", "UNAUTHORIZED", 401),
+    )
+    const { user } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    await waitFor(() => expect(mockedOpenAuth).toHaveBeenCalledWith("login"))
+    expect(draft()).toBe("Nice!")
   })
 })
