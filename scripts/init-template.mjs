@@ -68,7 +68,7 @@ async function collectAnswers() {
   const promptFor = (question, fallback) =>
     `${question}${fallback ? ` (${fallback})` : ''}: `;
 
-  output.write('\nScaffold a new project from ts-fullstack-template\n\n');
+  output.write('\nScaffold a new project from the TvNa codebase\n\n');
   output.write(promptFor(questions[0].text, questions[0].fallback));
 
   for await (const line of rl) {
@@ -123,39 +123,26 @@ async function main() {
 
   await replaceInTree(ORIGINAL_SCOPE + '/', scope + '/');
 
-  for (const file of [
-    'package.json',
-    'apps/client/package.json',
-    'apps/server/package.json',
-    'packages/contracts/package.json',
-  ]) {
-    await replaceAllInFile(
-      path.join(root, file),
-      '"name": "ts-fullstack-template"',
-      `"name": "${projectName}"`,
-    );
-  }
+  const renames = [
+    ['package.json', '"name": "tvna-fullstack"', `"name": "${projectName}"`],
+    ['package-lock.json', '"name": "tvna-fullstack"', `"name": "${projectName}"`],
+    ['apps/client/index.html', '<title>TvNa</title>', `<title>${appName}</title>`],
+    [
+      'apps/server/src/auth-options.ts',
+      "env.appName || 'TvNa'",
+      `env.appName || '${appName}'`,
+    ],
+    ['.env.example', 'APP_NAME=TvNa', `APP_NAME=${appName}`],
+    ['docker-compose.yml', '${APP_NAME:-TvNa}', `\${APP_NAME:-${appName}}`],
+    ['docker-compose.prod.yml', '${APP_NAME:-TvNa}', `\${APP_NAME:-${appName}}`],
+    ['README.md', '# TvNa', `# ${appName}`],
+  ];
 
-  await replaceAllInFile(
-    path.join(root, 'apps/client/index.html'),
-    '<title>Fullstack Template</title>',
-    `<title>${appName}</title>`,
-  );
-  await replaceAllInFile(
-    path.join(root, 'apps/server/src/auth-options.ts'),
-    "env.appName || 'Fullstack Template'",
-    `env.appName || '${appName}'`,
-  );
-  await replaceAllInFile(
-    path.join(root, '.env.example'),
-    'APP_NAME=Fullstack Template',
-    `APP_NAME=${appName}`,
-  );
-  await replaceAllInFile(
-    path.join(root, 'README.md'),
-    '# Fullstack TypeScript Template',
-    `# ${appName}`,
-  );
+  for (const [file, from, to] of renames) {
+    if (!(await replaceAllInFile(path.join(root, file), from, to))) {
+      console.warn(`Not found in ${file}: ${from}`);
+    }
+  }
 
   if (resetGit) {
     console.log('Resetting git history…');
