@@ -255,6 +255,7 @@ export const appEn = {
     share: "Share",
     likeFailed: "Could not update like status. Please try again.",
     commentFailed: "Could not post your comment. Please try again.",
+    commentsLoadFailed: "Could not load comments. Please try again.",
     seeAll: "See all",
   },
   createPost: {

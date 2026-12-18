@@ -1,12 +1,14 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { FeedCard } from "@/components/cards/feed-card"
 import type { FeedPost } from "@/data"
 import { LanguageProvider } from "@/i18n"
+import { appEn } from "@/i18n/app-en"
 import { ApiRequestError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { createComment, fetchComments } from "@/lib/comments-api"
 import { useOptionalPermissions, type PermissionsValue } from "@/lib/permissions"
 import { togglePostLike } from "@/lib/posts-api"
 import { toast } from "sonner"
@@ -28,6 +30,8 @@ vi.mock("sonner", () => ({
 const mockedPermissions = vi.mocked(useOptionalPermissions)
 const mockedOpenAuth = vi.mocked(openAuthDialog)
 const mockedToggle = vi.mocked(togglePostLike)
+const mockedFetchComments = vi.mocked(fetchComments)
+const mockedCreateComment = vi.mocked(createComment)
 
 const post: FeedPost = {
   id: "p1",
@@ -175,5 +179,132 @@ describe("FeedCard fallback characterization (T3 Task 0, D14)", () => {
     )
 
     expect(likeButton.getAttribute("aria-pressed")).toBe("true")
+  })
+})
+
+const existingComment = {
+  id: "c1",
+  postId: "p1",
+  text: "First comment text",
+  author: { id: "u2", name: "Sok", avatar: null },
+  createdAt: "2026-01-01T00:00:00.000Z",
+}
+
+async function openCommentsDialog() {
+  const user = userEvent.setup()
+  renderCard()
+  const commentsButton = screen.getByRole("button", { name: appEn.card.comments })
+  await user.click(commentsButton)
+  return { user, commentsButton }
+}
+
+async function submitText(user: ReturnType<typeof userEvent.setup>, text: string) {
+  await user.type(screen.getByLabelText(appEn.feed.commentPlaceholder), text)
+  await user.click(screen.getByRole("button", { name: appEn.feed.submitComment }))
+}
+
+describe("FeedCard comments characterization (T16)", () => {
+  beforeAll(() => {
+    // jsdom does not implement scrollIntoView, used by the comments dialog.
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  beforeEach(() => {
+    localStorage.setItem("tvna-language", "en")
+    vi.clearAllMocks()
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    mockedFetchComments.mockResolvedValue([existingComment])
+  })
+
+  it("fetches comments on open and shows them with their count", async () => {
+    const { commentsButton } = await openCommentsDialog()
+
+    expect(await screen.findByText("First comment text")).toBeTruthy()
+    expect(mockedFetchComments).toHaveBeenCalledWith("p1")
+    expect(commentsButton.textContent).toBe("1")
+  })
+
+  it("appends a successful comment and increments the count without a toast", async () => {
+    mockedCreateComment.mockResolvedValue({
+      ...existingComment,
+      id: "c2",
+      text: "Nice!",
+    })
+    const { user, commentsButton } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    expect(await screen.findByText("Nice!")).toBeTruthy()
+    expect(mockedCreateComment).toHaveBeenCalledWith("p1", "Nice!")
+    expect(commentsButton.textContent).toBe("2")
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it("opens the login dialog for a signed-out comment without calling the API", async () => {
+    mockedPermissions.mockReturnValue(null)
+    const { user } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    expect(mockedOpenAuth).toHaveBeenCalledWith("login")
+    expect(mockedCreateComment).not.toHaveBeenCalled()
+  })
+
+  it("leaves the list and count unchanged and shows an error when a comment fails", async () => {
+    mockedCreateComment.mockRejectedValue(new Error("Network Error"))
+    const { user, commentsButton } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(appEn.feed.commentFailed),
+    )
+    expect(toast.error).not.toHaveBeenCalledWith(appEn.feed.likeFailed)
+    expect(screen.queryByText("Nice!")).toBeNull()
+    expect(screen.getByText("First comment text")).toBeTruthy()
+    expect(commentsButton.textContent).toBe("1")
+    expect(mockedOpenAuth).not.toHaveBeenCalled()
+  })
+
+  it("opens the login dialog when a comment fails with 401", async () => {
+    mockedCreateComment.mockRejectedValue(
+      new ApiRequestError("Unauthorized", "UNAUTHORIZED", 401),
+    )
+    const { user } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    await waitFor(() => expect(mockedOpenAuth).toHaveBeenCalledWith("login"))
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it("shows an error and keeps the fallback list and count when loading fails", async () => {
+    mockedFetchComments.mockRejectedValue(new Error("Network Error"))
+    const { commentsButton } = await openCommentsDialog()
+
+    await waitFor(() => expect(mockedFetchComments).toHaveBeenCalledWith("p1"))
+    expect(await screen.findByText(appEn.feed.noComments)).toBeTruthy()
+    expect(commentsButton.textContent).toBe("5")
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(appEn.feed.commentsLoadFailed),
+    )
+  })
+
+  it("clears the typed text even when the comment fails", async () => {
+    mockedCreateComment.mockRejectedValue(new Error("Network Error"))
+    const { user } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalled())
+    expect(
+      screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder).value,
+    ).toBe("")
   })
 })
