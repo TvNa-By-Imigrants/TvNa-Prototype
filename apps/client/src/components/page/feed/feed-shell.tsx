@@ -75,6 +75,10 @@ function FeedShellContent() {
 
   // Comments for the currently open post dialog.
   const activeCommentsQuery = usePostComments(activePostId)
+  const {
+    isError: commentsFailed,
+    errorUpdatedAt: commentsFailedAt,
+  } = activeCommentsQuery
 
   const addCommentMutation = useCreateComment({
     onSuccess: () => {
@@ -130,6 +134,13 @@ function FeedShellContent() {
       params: { handle: normalizeHandle(handle) },
     })
   }
+
+  // Report each failed comment load; errorUpdatedAt changes per failed fetch.
+  useEffect(() => {
+    if (activePostId !== null && commentsFailed) {
+      toast.error(t("feed.commentsLoadFailed"))
+    }
+  }, [activePostId, commentsFailed, commentsFailedAt, t])
 
   // Header hide on scroll
   useEffect(() => {

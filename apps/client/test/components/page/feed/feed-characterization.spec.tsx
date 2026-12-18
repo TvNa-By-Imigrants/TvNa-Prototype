@@ -329,7 +329,7 @@ describe('Feed characterization (T2 Task 0)', () => {
     expect(commentKeys).toEqual([['post-comments', 'post-a']])
   })
 
-  it('a failed comment load shows the empty list with the post comment count', async () => {
+  it('a failed comment load reports once and keeps the empty list with the post comment count', async () => {
     const user = userEvent.setup()
     mockedFetchPosts.mockResolvedValue(pageOf([postB]))
     mockedFetchComments.mockRejectedValue(new Error('Network Error'))
@@ -346,6 +346,39 @@ describe('Feed characterization (T2 Task 0)', () => {
     expect(
       screen.getByRole('heading', { name: `${appEn.feed.comments} (${postB.stats.comments})` }),
     ).toBeTruthy()
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledTimes(1))
+    expect(mockedToastError).toHaveBeenCalledWith(appEn.feed.commentsLoadFailed)
+  })
+
+  it('reopening a post after a failed comment load reports only the new failure', async () => {
+    const user = userEvent.setup()
+    mockedFetchComments.mockRejectedValue(new Error('Network Error'))
+
+    renderFeed()
+    await screen.findByText('Post A title')
+    const openName = `${appEn.feed.postDetails}: Post A title`
+
+    await user.click(screen.getByRole('button', { name: openName }))
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledTimes(1))
+
+    await user.click(screen.getByRole('button', { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mockedToastError).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: openName }))
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledTimes(2))
+    expect(mockedFetchComments).toHaveBeenCalledTimes(2)
+    expect(mockedToastError).toHaveBeenLastCalledWith(appEn.feed.commentsLoadFailed)
+  })
+
+  it('a successful comment load reports no error', async () => {
+    const user = userEvent.setup()
+
+    renderFeed()
+    await screen.findByText('Post A title')
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+
+    expect(await screen.findByText('First comment text')).toBeTruthy()
     expect(mockedToastError).not.toHaveBeenCalled()
   })
 })
