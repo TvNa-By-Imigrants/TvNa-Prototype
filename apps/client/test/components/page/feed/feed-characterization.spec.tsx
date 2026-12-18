@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { FeedShell } from '@/components/page/feed/feed-shell'
 import { LanguageProvider } from '@/i18n'
@@ -327,5 +327,145 @@ describe('Feed characterization (T2 Task 0)', () => {
     // After extraction, the mutation invalidates the submitted post's key
     // (post-a), not the active post at completion time (post-b).
     expect(commentKeys).toEqual([['post-comments', 'post-a']])
+  })
+
+  it('a failed comment load reports once and keeps the empty list with the post comment count', async () => {
+    const user = userEvent.setup()
+    mockedFetchPosts.mockResolvedValue(pageOf([postB]))
+    mockedFetchComments.mockRejectedValue(new Error('Network Error'))
+
+    const { queryClient } = renderFeed()
+    await screen.findByText('Post B title')
+
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post B title` }))
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['post-comments', 'post-b'])?.status).toBe('error'),
+    )
+
+    expect(screen.getByText(appEn.feed.noComments)).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: `${appEn.feed.comments} (${postB.stats.comments})` }),
+    ).toBeTruthy()
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledTimes(1))
+    expect(mockedToastError).toHaveBeenCalledWith(appEn.feed.commentsLoadFailed)
+  })
+
+  it('reopening a post after a failed comment load reports only the new failure', async () => {
+    const user = userEvent.setup()
+    mockedFetchComments.mockRejectedValue(new Error('Network Error'))
+
+    renderFeed()
+    await screen.findByText('Post A title')
+    const openName = `${appEn.feed.postDetails}: Post A title`
+
+    await user.click(screen.getByRole('button', { name: openName }))
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledTimes(1))
+
+    await user.click(screen.getByRole('button', { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mockedToastError).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: openName }))
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledTimes(2))
+    expect(mockedFetchComments).toHaveBeenCalledTimes(2)
+    expect(mockedToastError).toHaveBeenLastCalledWith(appEn.feed.commentsLoadFailed)
+  })
+
+  it('a successful comment load reports no error', async () => {
+    const user = userEvent.setup()
+
+    renderFeed()
+    await screen.findByText('Post A title')
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+
+    expect(await screen.findByText('First comment text')).toBeTruthy()
+    expect(mockedToastError).not.toHaveBeenCalled()
+  })
+
+  async function loadThenFailRefetch(user: ReturnType<typeof userEvent.setup>) {
+    const { queryClient } = renderFeed()
+    await screen.findByText('Post A title')
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+    await screen.findByText('First comment text')
+
+    mockedFetchComments.mockRejectedValueOnce(new Error('Network Error'))
+    await act(() => queryClient.refetchQueries({ queryKey: ['post-comments', 'post-a'] }))
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledTimes(1))
+
+    await user.click(screen.getByRole('button', { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    return queryClient
+  }
+
+  async function reopenAndSettle(
+    user: ReturnType<typeof userEvent.setup>,
+    queryClient: QueryClient,
+  ) {
+    await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+    await waitFor(() => expect(mockedFetchComments).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+  }
+
+  it('reopening with cached comments does not repeat a reported failure when the refetch succeeds', async () => {
+    const user = userEvent.setup()
+    const queryClient = await loadThenFailRefetch(user)
+
+    await reopenAndSettle(user, queryClient)
+
+    expect(mockedToastError).toHaveBeenCalledTimes(1)
+  })
+
+  it('reopening with cached comments reports only the new failure when the refetch fails', async () => {
+    const user = userEvent.setup()
+    const queryClient = await loadThenFailRefetch(user)
+
+    mockedFetchComments.mockRejectedValueOnce(new Error('Network Error'))
+    await reopenAndSettle(user, queryClient)
+
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledTimes(2))
+  })
+
+  it('does not report a failure that settled after close when reopening refetches successfully', async () => {
+    const user = userEvent.setup()
+    const { queryClient } = renderFeed()
+    await screen.findByText('Post A title')
+    const openName = `${appEn.feed.postDetails}: Post A title`
+    await user.click(screen.getByRole('button', { name: openName }))
+    await screen.findByText('First comment text')
+
+    let rejectRefetch!: (reason: Error) => void
+    mockedFetchComments.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectRefetch = reject }),
+    )
+    act(() => {
+      void queryClient.refetchQueries({ queryKey: ['post-comments', 'post-a'] })
+    })
+    await user.click(screen.getByRole('button', { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await act(async () => rejectRefetch(new Error('Network Error')))
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+    await reopenAndSettle(user, queryClient)
+
+    expect(mockedToastError).not.toHaveBeenCalled()
+  })
+
+  it('reopening while offline does not repeat a reported failure for the cached error', async () => {
+    const user = userEvent.setup()
+    const queryClient = await loadThenFailRefetch(user)
+
+    // Offline, the refetch on reopen is paused and the cached error remains.
+    onlineManager.setOnline(false)
+    try {
+      await user.click(screen.getByRole('button', { name: `${appEn.feed.postDetails}: Post A title` }))
+      await screen.findByText('First comment text')
+      await waitFor(() =>
+        expect(queryClient.getQueryState(['post-comments', 'post-a'])?.fetchStatus).toBe('paused'),
+      )
+
+      expect(mockedToastError).toHaveBeenCalledTimes(1)
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 })

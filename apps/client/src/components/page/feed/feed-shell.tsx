@@ -75,6 +75,13 @@ function FeedShellContent() {
 
   // Comments for the currently open post dialog.
   const activeCommentsQuery = usePostComments(activePostId)
+  // Last errorUpdatedAt toasted per post.
+  const reportedErrorAtByPostRef = useRef(new Map<string, number>())
+  const {
+    isError: commentsFailed,
+    errorUpdatedAt: commentsFailedAt,
+    isFetching: commentsFetching,
+  } = activeCommentsQuery
 
   const addCommentMutation = useCreateComment({
     onSuccess: () => {
@@ -130,6 +137,17 @@ function FeedShellContent() {
       params: { handle: normalizeHandle(handle) },
     })
   }
+
+  // Report each failed comment load once. errorUpdatedAt changes per failed
+  // fetch; while a refetch is running, the cached error is stale.
+  useEffect(() => {
+    if (activePostId === null || !commentsFailed || commentsFetching) return
+    if (reportedErrorAtByPostRef.current.get(activePostId) === commentsFailedAt) {
+      return
+    }
+    reportedErrorAtByPostRef.current.set(activePostId, commentsFailedAt)
+    toast.error(t("feed.commentsLoadFailed"))
+  }, [activePostId, commentsFailed, commentsFailedAt, commentsFetching, t])
 
   // Header hide on scroll
   useEffect(() => {
