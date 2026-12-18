@@ -308,3 +308,40 @@ describe("FeedCard comments characterization (T16)", () => {
     ).toBe("")
   })
 })
+
+describe("FeedCard comment draft (T19)", () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  beforeEach(() => {
+    localStorage.setItem("tvna-language", "en")
+    vi.clearAllMocks()
+    mockedPermissions.mockReturnValue(signedInPermissions)
+    mockedFetchComments.mockResolvedValue([existingComment])
+  })
+
+  const draft = () =>
+    screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder).value
+
+  it("clears the input after a successful comment", async () => {
+    mockedCreateComment.mockResolvedValue({ ...existingComment, id: "c2", text: "Nice!" })
+    const { user } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    expect(await screen.findByText("Nice!")).toBeTruthy()
+    expect(draft()).toBe("")
+  })
+
+  it("clears the input on a signed-out submit", async () => {
+    mockedPermissions.mockReturnValue(null)
+    const { user } = await openCommentsDialog()
+    await screen.findByText("First comment text")
+
+    await submitText(user, "Nice!")
+
+    expect(draft()).toBe("")
+  })
+})

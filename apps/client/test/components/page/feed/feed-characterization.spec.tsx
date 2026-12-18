@@ -469,3 +469,58 @@ describe('Feed characterization (T2 Task 0)', () => {
     }
   })
 })
+
+describe('FeedShell comment draft (T19)', () => {
+  const openName = (title: string) => `${appEn.feed.postDetails}: ${title}`
+  const input = () => screen.getByLabelText<HTMLInputElement>(appEn.feed.commentPlaceholder)
+  const send = () => screen.getByRole<HTMLButtonElement>('button', { name: appEn.feed.submitComment })
+
+  async function openPost(user: ReturnType<typeof userEvent.setup>, title: string) {
+    // hidden: true also reaches the card behind an open dialog.
+    await user.click(await screen.findByRole('button', { name: openName(title), hidden: true }))
+  }
+
+  async function closeDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: appEn.feed.closeModal }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+
+  it('clears the input after a successful comment', async () => {
+    permissionsState.user = { id: 'user-1' }
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+
+    await user.type(input(), 'Nice!')
+    await user.click(send())
+
+    await waitFor(() => expect(mockedToastSuccess).toHaveBeenCalled())
+    expect(input().value).toBe('')
+  })
+
+  it('clears the input on a signed-out submit', async () => {
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+
+    await user.type(input(), 'Nice!')
+    await user.click(send())
+
+    expect(mockedOpenAuthDialog).toHaveBeenCalledWith('login')
+    expect(mockedCreateComment).not.toHaveBeenCalled()
+    expect(input().value).toBe('')
+  })
+
+  it('carries an unsent draft over to another post', async () => {
+    mockedFetchPosts.mockResolvedValue(pageOf([postA, postB]))
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+    await user.type(input(), 'For A')
+    await closeDialog(user)
+
+    await openPost(user, 'Post B title')
+
+    expect(input().value).toBe('For A')
+  })
+})
