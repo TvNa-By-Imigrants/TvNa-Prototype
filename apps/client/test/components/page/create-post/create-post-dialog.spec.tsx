@@ -38,7 +38,7 @@ const user = {
 
 const noop = () => {}
 
-function renderDialog(onPublished = vi.fn(), onOpenChange: (open: boolean) => void = noop) {
+function renderDialog(onOpenChange: (open: boolean) => void = noop) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -50,7 +50,6 @@ function renderDialog(onPublished = vi.fn(), onOpenChange: (open: boolean) => vo
           open={open}
           onOpenChange={onOpenChange}
           user={user}
-          onPublished={onPublished}
         />
       </LanguageProvider>
     </QueryClientProvider>
@@ -58,7 +57,6 @@ function renderDialog(onPublished = vi.fn(), onOpenChange: (open: boolean) => vo
 
   const view = render(tree(true))
   return {
-    onPublished,
     rerender: (open: boolean) => view.rerender(tree(open)),
     unmount: view.unmount,
   }
@@ -136,7 +134,7 @@ describe('CreatePostDialog', () => {
 
   it('disables Post past the limit and explains why', async () => {
     const userEvent_ = userEvent.setup()
-    const { onPublished } = renderDialog()
+    renderDialog()
     const body = screen.getByLabelText(appEn.createPost.bodyLabel)
 
     await userEvent_.click(body)
@@ -147,16 +145,16 @@ describe('CreatePostDialog', () => {
     expect(screen.getByText(appEn.createPost.errTooLong)).toBeTruthy()
 
     fireSubmit()
-    expect(onPublished).not.toHaveBeenCalled()
+    expect(mockedCreatePost).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
   })
 
   it('says nothing to post yet, and Post stays disabled', async () => {
-    const { onPublished } = renderDialog()
+    renderDialog()
 
     fireSubmit()
 
-    expect(onPublished).not.toHaveBeenCalled()
+    expect(mockedCreatePost).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
     expect(
       (screen.getByRole('button', { name: appEn.createPost.submit }) as HTMLButtonElement)
@@ -234,14 +232,14 @@ describe('CreatePostDialog', () => {
 
   it('publishes the post with optional title and resets the draft', async () => {
     const userEvent_ = userEvent.setup()
-    const { onPublished } = renderDialog()
+    renderDialog()
 
     await userEvent_.type(screen.getByLabelText(appEn.createPost.titleLabel), 'Evening stroll')
     await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), '  Walking along Koh Norea  ')
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
 
-    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
-    expect(onPublished.mock.calls[0][0]).toMatchObject({
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
       title: 'Evening stroll',
       body: 'Walking along Koh Norea',
       location: null,
@@ -259,12 +257,12 @@ describe('CreatePostDialog', () => {
       .mockReturnValue(invalidation.promise)
 
     try {
-      const { onPublished } = renderDialog(vi.fn(), onOpenChange)
+      renderDialog(onOpenChange)
 
       await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Hello feed')
       await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
 
-      await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
 
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['community-posts'] })
       // Dialog stays open and no success feedback until invalidation resolves.
@@ -284,7 +282,7 @@ describe('CreatePostDialog', () => {
 
   it('allows filling location name and custom URL and submits both', async () => {
     const userEvent_ = userEvent.setup()
-    const { onPublished } = renderDialog()
+    renderDialog()
 
     await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Thrifting fun')
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
@@ -297,8 +295,8 @@ describe('CreatePostDialog', () => {
 
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
 
-    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
-    expect(onPublished.mock.calls[0][0]).toMatchObject({
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
       body: 'Thrifting fun',
       location: 'Russian Market (TTP)',
       locationUrl: 'https://maps.google.com/?q=Russian+Market',
@@ -340,7 +338,7 @@ describe('CreatePostDialog', () => {
 
   it('clears the location and can publish without it', async () => {
     const userEvent_ = userEvent.setup()
-    const { onPublished } = renderDialog()
+    renderDialog()
 
     await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Quick stop')
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.locationButton }))
@@ -353,8 +351,8 @@ describe('CreatePostDialog', () => {
 
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
 
-    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
-    expect(onPublished.mock.calls[0][0]).toMatchObject({
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
       body: 'Quick stop',
       location: null,
       locationUrl: null,
@@ -412,7 +410,7 @@ describe('CreatePostDialog', () => {
 
   it('removes a collapsed location chip and publishes without a location', async () => {
     const userEvent_ = userEvent.setup()
-    const { onPublished } = renderDialog()
+    renderDialog()
 
     await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Chip stop')
     const locationButton = screen.getByRole('button', { name: appEn.createPost.locationButton })
@@ -429,8 +427,8 @@ describe('CreatePostDialog', () => {
 
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
 
-    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
-    expect(onPublished.mock.calls[0][0]).toMatchObject({
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
       body: 'Chip stop',
       location: null,
       locationUrl: null,
@@ -489,7 +487,7 @@ describe('CreatePostDialog', () => {
     const onOpenChange = vi.fn()
     mockedCreatePost.mockRejectedValueOnce(new Error('gateway down'))
 
-    renderDialog(vi.fn(), onOpenChange)
+    renderDialog(onOpenChange)
     await userEvent_.type(screen.getByLabelText(appEn.createPost.bodyLabel), 'Try again')
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
 

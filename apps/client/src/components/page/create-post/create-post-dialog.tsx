@@ -37,26 +37,16 @@ import { CreatePostPhotoField } from "./create-post-photo-field"
 /** Re-exported for backward compatibility and test convenience. */
 export const isValidUrl = isValidHttpUrl
 
-export type CreatePostInput = {
-  title?: string
-  body: string
-  photos: Photo[]
-  location: string | null
-  locationUrl?: string | null
-}
-
 export type CreatePostDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   user: SessionUser
-  onPublished?: (input: CreatePostInput) => void
 }
 
 export function CreatePostDialog({
   open,
   onOpenChange,
   user,
-  onPublished,
 }: CreatePostDialogProps) {
   const { language, t } = useLanguage()
   const isKm = language === "km"
@@ -184,14 +174,6 @@ export function CreatePostDialog({
         description: parsed.data.body.trim(),
         photos: uploadedPhotoUrls,
         image: uploadedPhotoUrls[0] ?? "",
-        location: parsed.data.location || null,
-        locationUrl: parsed.data.locationUrl || null,
-      })
-
-      onPublished?.({
-        title: parsed.data.title || undefined,
-        body: parsed.data.body.trim(),
-        photos: parsed.data.photos,
         location: parsed.data.location || null,
         locationUrl: parsed.data.locationUrl || null,
       })
