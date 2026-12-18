@@ -678,6 +678,54 @@ describe('PlanPage', () => {
       ).toBeNull();
     });
 
+    it('shows the server message when loading plans fails', async () => {
+      mockedFetchPlans.mockRejectedValue(
+        new ApiRequestError('Too many requests from server', 'RATE_LIMITED', 429),
+      );
+      renderPlanPage();
+
+      expect(
+        await screen.findByText('Too many requests from server'),
+      ).toBeDefined();
+    });
+
+    it('shows the error message when opening a saved plan fails', async () => {
+      mockedFetchPlans.mockResolvedValue({ plans: [savedPlan] });
+      mockedFetchPlanById.mockRejectedValue(new Error('Open exploded'));
+      const user = userEvent.setup();
+      renderPlanPage();
+
+      await screen.findByRole('option', { name: 'Weekend food tour' });
+      await user.selectOptions(
+        screen.getByLabelText(/select a saved plan/i),
+        'plan-1',
+      );
+      await user.click(screen.getByRole('button', { name: /open plan/i }));
+
+      expect(await screen.findByText('Open exploded')).toBeDefined();
+    });
+
+    it('shows the server message when deleting a saved plan fails', async () => {
+      mockedFetchPlans.mockResolvedValue({ plans: [savedPlan] });
+      mockedDeletePlan.mockRejectedValue(
+        new ApiRequestError('Delete denied by server', 'FORBIDDEN', 403),
+      );
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPlanPage();
+
+      await screen.findByRole('option', { name: 'Weekend food tour' });
+      await user.selectOptions(
+        screen.getByLabelText(/select a saved plan/i),
+        'plan-1',
+      );
+      await user.click(screen.getByRole('button', { name: /delete plan/i }));
+
+      expect(
+        await screen.findByText('Delete denied by server'),
+      ).toBeDefined();
+    });
+
     it('reorders stops with an actual keyboard drag', async () => {
       localStorage.setItem(
         'tvna.plan.stops',
