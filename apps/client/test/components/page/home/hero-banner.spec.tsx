@@ -71,11 +71,43 @@ describe('HeroBanner labels characterization (T15)', () => {
     expect(screen.getByRole('group', { name: 'Slide 1 of 5' })).toBeTruthy()
   })
 
-  it('HB2: shows the Khmer partner tagline in English mode', () => {
+  it('HB2: shows the English partner tagline in English mode', () => {
+    renderBanner()
+
+    expect(screen.getByText(appEn.discovery.taglineTsutaya)).toBeTruthy()
+    expect(screen.queryByText(appKm.discovery.taglineTsutaya)).toBeNull()
+  })
+
+  it('HB3: labels the carousel, its controls and slides in Khmer', () => {
+    localStorage.setItem('tvna-language', 'km')
     renderBanner()
 
     expect(
-      screen.getByText('ហាងសៀវភៅ និងកាហ្វេ សម្រាប់អាន និងធ្វើការយ៉ាងស្ងប់ស្ងាត់'),
-    ).toBeTruthy()
+      screen
+        .getByRole('region', { name: appKm.discovery.carouselLabel })
+        .getAttribute('aria-roledescription'),
+    ).toBe(appKm.discovery.carouselRole)
+    expect(screen.getByRole('button', { name: 'ស្លាយមុន' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'ស្លាយបន្ទាប់' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'ទៅស្លាយទី 1' })).toBeTruthy()
+    expect(
+      screen
+        .getByRole('group', { name: 'ស្លាយទី 1 នៃ 5' })
+        .getAttribute('aria-roledescription'),
+    ).toBe(appKm.discovery.slideRole)
+  })
+
+  it('HB4: keeps the Khmer partner taglines in Khmer mode', () => {
+    localStorage.setItem('tvna-language', 'km')
+    renderBanner()
+
+    for (const tagline of [
+      'ហាងសៀវភៅ និងកាហ្វេ សម្រាប់អាន និងធ្វើការយ៉ាងស្ងប់ស្ងាត់',
+      'ស៊ុបក្ដៅរសជាតិដើមដ៏ឈ្ងុយឆ្ងាញ់នៅ Fun Mall',
+      'សួនកម្សាន្តធម្មជាតិ និងកាហ្វេមាត់ទឹកដ៏ត្រជាក់',
+      'កន្លែងកម្សាន្តចាប់តុក្កតា និងហ្គេមប្លែកៗ',
+    ]) {
+      expect(screen.getByText(tagline)).toBeTruthy()
+    }
   })
 })
