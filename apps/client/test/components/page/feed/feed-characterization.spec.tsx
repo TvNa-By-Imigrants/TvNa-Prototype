@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -543,5 +543,101 @@ describe('FeedShell comment draft (T19)', () => {
     await closeDialog(user)
     await openPost(user, 'Post A title')
     expect(input().value).toBe('For A')
+  })
+
+  function deferComment() {
+    const request = {} as {
+      resolve: (value: typeof commentFixture) => void
+      reject: (reason: Error) => void
+    }
+    mockedCreateComment.mockImplementationOnce(
+      () => new Promise((resolve, reject) => Object.assign(request, { resolve, reject })),
+    )
+    return request
+  }
+
+  async function submitPending(user: ReturnType<typeof userEvent.setup>) {
+    permissionsState.user = { id: 'user-1' }
+    mockedFetchPosts.mockResolvedValue(pageOf([postA, postB]))
+    const request = deferComment()
+    renderFeed()
+    await openPost(user, 'Post A title')
+    await user.type(input(), 'For A')
+    await user.click(send())
+    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalledTimes(1))
+    return request
+  }
+
+  it('disables Send while pending and ignores a repeat submit', async () => {
+    const user = userEvent.setup()
+    const request = await submitPending(user)
+
+    expect(send().disabled).toBe(true)
+    expect(input().disabled).toBe(false)
+    fireEvent.submit(input().closest('form')!)
+    expect(mockedCreateComment).toHaveBeenCalledTimes(1)
+
+    await act(async () => request.resolve(commentFixture))
+    await waitFor(() => expect(input().value).toBe(''))
+  })
+
+  it('posts once when the form is submitted twice before re-rendering', async () => {
+    permissionsState.user = { id: 'user-1' }
+    deferComment()
+    const user = userEvent.setup()
+    renderFeed()
+    await openPost(user, 'Post A title')
+    await user.type(input(), 'Nice!')
+    const form = input().closest('form')!
+
+    act(() => {
+      fireEvent.submit(form)
+      fireEvent.submit(form)
+    })
+
+    await waitFor(() => expect(mockedCreateComment).toHaveBeenCalled())
+    expect(mockedCreateComment).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps text typed while the request is pending', async () => {
+    const user = userEvent.setup()
+    const request = await submitPending(user)
+    await user.type(input(), ' and more')
+
+    await act(async () => request.resolve(commentFixture))
+
+    await waitFor(() => expect(send().disabled).toBe(false))
+    expect(input().value).toBe('For A and more')
+  })
+
+  it("clears only the submitted post's draft after switching posts", async () => {
+    const user = userEvent.setup()
+    const request = await submitPending(user)
+    await closeDialog(user)
+    await openPost(user, 'Post B title')
+    await user.type(input(), 'For A')
+    // Post B is not blocked by post A's request.
+    expect(send().disabled).toBe(false)
+
+    await act(async () => request.resolve(commentFixture))
+    await waitFor(() => expect(mockedToastSuccess).toHaveBeenCalled())
+    expect(input().value).toBe('For A')
+
+    await closeDialog(user)
+    await openPost(user, 'Post A title')
+    expect(input().value).toBe('')
+  })
+
+  it('keeps the draft when the request fails after the dialog was closed', async () => {
+    const user = userEvent.setup()
+    const request = await submitPending(user)
+    await closeDialog(user)
+
+    await act(async () => request.reject(new Error('Network Error')))
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledWith(appEn.feed.commentFailed))
+
+    await openPost(user, 'Post A title')
+    expect(input().value).toBe('For A')
+    expect(send().disabled).toBe(false)
   })
 })
