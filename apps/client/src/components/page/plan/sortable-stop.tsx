@@ -51,7 +51,9 @@ export function SortableStop({
   const startHasError = validation?.issues.some(
     (issue) =>
       issue.type === "error" &&
-      (issue.code === "OUT_OF_SEQUENCE" || issue.code === "END_BEFORE_START"),
+      (issue.code === "OUT_OF_SEQUENCE" ||
+        issue.code === "END_BEFORE_START" ||
+        issue.code === "START_REQUIRED"),
   )
   const endHasError = validation?.issues.some(
     (issue) => issue.type === "error" && issue.code === "END_BEFORE_START",

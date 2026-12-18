@@ -127,6 +127,7 @@ export function PlanPage() {
   const validationMessages: ValidationMessages = useMemo(
     () => ({
       endBeforeStart: t("planPage.endBeforeStart"),
+      startRequired: t("planPage.startRequired"),
       outOfSequence: (prevName) =>
         t("planPage.outOfSequence").replace("{prevName}", prevName),
       timeOverlap: (prevName) =>

@@ -187,6 +187,7 @@ export const appKm: TranslationDictionary = {
     tags: "ស្លាក",
     scheduleConflict: "មានបញ្ហាជាន់ម៉ោងគ្នាក្នុងកាលវិភាគ",
     endBeforeStart: "ម៉ោងបញ្ចប់ត្រូវតែក្រោយម៉ោងចាប់ផ្ដើម",
+    startRequired: "សូមបញ្ចូលម៉ោងចាប់ផ្ដើមសម្រាប់ម៉ោងបញ្ចប់នេះ",
     outOfSequence: "លំដាប់ម៉ោងមិនត្រឹមត្រូវ: មុន {prevName}",
     timeOverlap: "ជាន់ម៉ោងគ្នា: ជាន់គ្នាជាមួយ {prevName}",
   },

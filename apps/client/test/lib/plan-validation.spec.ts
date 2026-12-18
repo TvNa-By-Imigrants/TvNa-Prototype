@@ -109,4 +109,10 @@ describe("plan-validation", () => {
       expect(validation["stop-2"]?.issues.some((i) => i.code === "TIME_OVERLAP")).toBe(true)
     })
   })
+
+  it("flags an end time without a start time", () => {
+    const result = validatePlanStops([{ ...baseStop1, endTime: "10:00" }])
+    expect(result["stop-1"]?.issues.map((i) => i.code)).toEqual(["START_REQUIRED"])
+    expect(result["stop-1"]?.hasError).toBe(true)
+  })
 })

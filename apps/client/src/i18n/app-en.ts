@@ -185,6 +185,7 @@ export const appEn = {
     tags: "Tags",
     scheduleConflict: "Schedule conflicts detected",
     endBeforeStart: "End time must be after start time",
+    startRequired: "Add a start time for this end time",
     outOfSequence: "Scheduled out of sequence: occurs before {prevName}",
     timeOverlap: "Time overlap: overlaps with {prevName}",
   },
