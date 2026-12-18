@@ -240,6 +240,7 @@ export const appKm: TranslationDictionary = {
     reply: "ឆ្លើយតប",
     share: "ចែករំលែក",
     likeFailed: "មិនអាចធ្វើបច្ចុប្បន្នភាពការចូលចិត្តបានទេ។ សូមព្យាយាមម្តងទៀត។",
+    commentFailed: "មិនអាចបង្ហោះមតិយោបល់របស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀត។",
     seeAll: "មើលទាំងអស់",
   },
   createPost: {
