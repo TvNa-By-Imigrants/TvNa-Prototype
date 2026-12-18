@@ -9,6 +9,7 @@ export type CreatePostMessages = {
   emptyPost: string
   invalidUrl: string
   locationNameRequired: string
+  titleTooLong: string
   tooManyPhotos: string
 }
 
@@ -37,7 +38,7 @@ export function createPostFormSchema(messages: CreatePostMessages) {
       title: z
         .string()
         .trim()
-        .max(TITLE_MAX_LENGTH)
+        .max(TITLE_MAX_LENGTH, messages.titleTooLong)
         .optional()
         .or(z.literal("")),
       body: z

@@ -7,6 +7,7 @@ import type { SessionUser } from '@repo/contracts'
 import { CreatePostDialog, MAX_PHOTO_SIZE_BYTES } from '@/components/page/create-post'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
+import { appKm } from '@/i18n/app-km'
 import { ApiRequestError } from '@/lib/api'
 import { onAuthDialogRequest, takeAuthDialogRequest } from '@/lib/auth-dialog'
 import { createPost } from '@/lib/posts-api'
@@ -502,6 +503,52 @@ describe('CreatePostDialog', () => {
 })
 
 /** Submit the enclosing form the way Enter or a click would. */
+describe('CreatePostDialog title limit characterization (T15)', () => {
+  async function fillForm(title: string) {
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.click(screen.getByLabelText(appEn.createPost.titleLabel))
+    await userEvent_.paste(title)
+    await userEvent_.click(screen.getByLabelText(appEn.createPost.bodyLabel))
+    await userEvent_.paste('Hello BKK1')
+
+    return screen.getByRole('button', { name: appEn.createPost.submit }) as HTMLButtonElement
+  }
+
+  it('disables Post and raises an alert for a 101-character title', async () => {
+    const submit = await fillForm('a'.repeat(101))
+
+    expect(submit.disabled).toBe(true)
+    expect(screen.getByRole('alert')).toBeTruthy()
+  })
+
+  it('accepts a title of exactly 100 characters', async () => {
+    const submit = await fillForm('a'.repeat(100))
+
+    expect(submit.disabled).toBe(false)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('CreatePostDialog title limit message (D26)', () => {
+  it.each([
+    ['en', appEn],
+    ['km', appKm],
+  ] as const)('explains an over-limit title in %s', async (language, dictionary) => {
+    localStorage.setItem('tvna-language', language)
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.click(screen.getByLabelText(dictionary.createPost.titleLabel))
+    await userEvent_.paste('a'.repeat(101))
+    await userEvent_.click(screen.getByLabelText(dictionary.createPost.bodyLabel))
+    await userEvent_.paste('Hello BKK1')
+
+    expect(screen.getByRole('alert').textContent).toBe(dictionary.createPost.errTitleTooLong)
+  })
+})
+
 function fireSubmit() {
   const submit = screen.getByRole('button', { name: appEn.createPost.submit })
   const form = submit.closest('form')

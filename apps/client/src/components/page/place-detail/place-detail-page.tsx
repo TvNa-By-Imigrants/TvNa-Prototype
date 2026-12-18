@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { ArrowLeftIcon, CheckIcon, Share2Icon, SparklesIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, Share2Icon, SparklesIcon, XIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -40,19 +40,17 @@ export function PlaceDetailPage({
   const navigate = useNavigate()
 
   const [isAddedToPlan, setIsAddedToPlan] = useState(false)
-  const [isCopied, setIsCopied] = useState(false)
+  const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "failed">("idle")
 
   const handleShare = async () => {
     try {
-      if (typeof window !== "undefined" && navigator?.clipboard) {
-        await navigator.clipboard.writeText(window.location.href)
-      }
-      setIsCopied(true)
-      setTimeout(() => setIsCopied(false), 2000)
+      // A missing clipboard API (insecure origin) throws here and counts as a failure.
+      await navigator.clipboard.writeText(window.location.href)
+      setShareStatus("copied")
     } catch {
-      setIsCopied(true)
-      setTimeout(() => setIsCopied(false), 2000)
+      setShareStatus("failed")
     }
+    setTimeout(() => setShareStatus("idle"), 2000)
   }
 
   const handleViewOnMap = () => {
@@ -113,10 +111,15 @@ export function PlaceDetailPage({
             className="gap-1.5 rounded-full"
             aria-label={t("placeDetail.share")}
           >
-            {isCopied ? (
+            {shareStatus === "copied" ? (
               <>
                 <CheckIcon className="size-3.5 text-success" aria-hidden="true" />
                 <span className="text-xs text-success">{t("placeDetail.copied")}</span>
+              </>
+            ) : shareStatus === "failed" ? (
+              <>
+                <XIcon className="size-3.5 text-destructive" aria-hidden="true" />
+                <span className="text-xs text-destructive">{t("placeDetail.copyFailed")}</span>
               </>
             ) : (
               <>

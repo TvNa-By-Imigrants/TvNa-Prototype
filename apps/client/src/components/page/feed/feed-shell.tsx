@@ -87,7 +87,7 @@ function FeedShellContent() {
       ) {
         openAuthDialog("login")
       } else {
-        toast.error(t("feed.likeFailed"))
+        toast.error(t("feed.commentFailed"))
       }
     },
   })

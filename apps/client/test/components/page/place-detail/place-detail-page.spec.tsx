@@ -225,7 +225,7 @@ describe('PlaceDetailPage (DE Design)', () => {
   });
 
   describe('Characterization: share failure (D21)', () => {
-    it('shows copied feedback even when the clipboard write rejects (current behavior; D21)', async () => {
+    it('shows copy-failed feedback when the clipboard write rejects (D21)', async () => {
       const user = userEvent.setup();
       const writeText = vi.fn().mockRejectedValue(new Error('denied'));
       Object.defineProperty(navigator, 'clipboard', {
@@ -238,7 +238,8 @@ describe('PlaceDetailPage (DE Design)', () => {
 
       // Ensure the rejection path is the one under test, not the no-clipboard path.
       expect(writeText).toHaveBeenCalledTimes(1);
-      expect(await screen.findByText('Link copied to clipboard!')).toBeDefined();
+      expect(await screen.findByText(appEn.placeDetail.copyFailed)).toBeDefined();
+      expect(screen.queryByText('Link copied to clipboard!')).toBeNull();
     });
   });
 
@@ -397,5 +398,59 @@ describe('PlaceDetailPage (DE Design)', () => {
       expect(mobile.getByRole('button', { name: /view on map/i })).toBeDefined();
       expect(mobile.getByRole('button', { name: /add to plan/i })).toBeDefined();
     });
+  });
+
+  describe('share without a clipboard API characterization (T15)', () => {
+    it('shows copy-failed feedback because nothing was copied', async () => {
+      const user = userEvent.setup();
+      // Defined after setup(), which installs its own clipboard stub.
+      Object.defineProperty(navigator, 'clipboard', {
+        value: undefined,
+        configurable: true,
+      });
+      renderPage();
+
+      await user.click(screen.getByRole('button', { name: /share/i }));
+
+      expect(await screen.findByText(appEn.placeDetail.copyFailed)).toBeDefined();
+      expect(screen.queryByText('Link copied to clipboard!')).toBeNull();
+    });
+  });
+});
+
+describe('PlaceDetailPage price level characterization (T15)', () => {
+  beforeEach(() => {
+    localStorage.setItem('tvna-language', 'en');
+  });
+
+  it('PD2: shows the English description for each price level', () => {
+    const descriptions = [
+      ['$', 'Budget friendly ($)'],
+      ['$$', 'Moderate ($$)'],
+      ['$$$', 'Upscale ($$$)'],
+      ['$$$$', 'Luxury ($$$$)'],
+    ] as const;
+
+    for (const [priceLevel, description] of descriptions) {
+      const { unmount } = renderPage({ place: { ...mockPlace, priceLevel } });
+      expect(screen.getByText(description)).toBeDefined();
+      unmount();
+    }
+  });
+
+  it('PD3: shows the Khmer description for each price level', () => {
+    localStorage.setItem('tvna-language', 'km');
+    const descriptions = [
+      ['$', 'តម្លៃសមរម្យ ($)'],
+      ['$$', 'តម្លៃមធ្យម ($$)'],
+      ['$$$', 'តម្លៃខ្ពស់ ($$$)'],
+      ['$$$$', 'ប្រណីត ($$$$)'],
+    ] as const;
+
+    for (const [priceLevel, description] of descriptions) {
+      const { unmount } = renderPage({ place: { ...mockPlace, priceLevel } });
+      expect(screen.getByText(description)).toBeDefined();
+      unmount();
+    }
   });
 });

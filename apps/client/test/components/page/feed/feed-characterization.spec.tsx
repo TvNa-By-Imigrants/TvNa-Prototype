@@ -235,7 +235,8 @@ describe('Feed characterization (T2 Task 0)', () => {
     await user.type(screen.getByLabelText(appEn.feed.commentPlaceholder), 'Nice!')
     await user.click(screen.getByRole('button', { name: appEn.feed.submitComment }))
 
-    await waitFor(() => expect(mockedToastError).toHaveBeenCalledWith(appEn.feed.likeFailed))
+    await waitFor(() => expect(mockedToastError).toHaveBeenCalledWith(appEn.feed.commentFailed))
+    expect(mockedToastError).not.toHaveBeenCalledWith(appEn.feed.likeFailed)
     expect(invalidateSpy).not.toHaveBeenCalled()
   })
 
