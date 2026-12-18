@@ -125,8 +125,6 @@ export const appEn = {
     about: "About",
     verifiedVenue: "Verified Venue",
     coordinates: "Coordinates",
-    rateThisPlace: "Rate this place",
-    thankYouForRating: "Thank you for your rating!",
     priceBudget: "Budget friendly ($)",
     priceModerate: "Moderate ($$)",
     priceUpscale: "Upscale ($$$)",

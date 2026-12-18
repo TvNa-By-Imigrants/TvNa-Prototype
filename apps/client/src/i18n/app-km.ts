@@ -127,8 +127,6 @@ export const appKm: TranslationDictionary = {
     about: "អំពីកន្លែងនេះ",
     verifiedVenue: "ទីតាំងបានផ្ទៀងផ្ទាត់",
     coordinates: "កូអរដោនេ",
-    rateThisPlace: "វាយតម្លៃកន្លែងនេះ",
-    thankYouForRating: "សូមអរគុណសម្រាប់ការវាយតម្លៃរបស់អ្នក!",
     priceBudget: "តម្លៃសមរម្យ ($)",
     priceModerate: "តម្លៃមធ្យម ($$)",
     priceUpscale: "តម្លៃខ្ពស់ ($$$)",

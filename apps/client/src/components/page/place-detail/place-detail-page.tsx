@@ -12,7 +12,6 @@ import { PlaceDetailGallery } from "./place-detail-gallery"
 import { PlaceDetailHeader } from "./place-detail-header"
 import { PlaceDetailLocation } from "./place-detail-location"
 import { PlaceDetailMobileCta } from "./place-detail-mobile-cta"
-import { PlaceDetailRating } from "./place-detail-rating"
 import { PlaceDetailVenue } from "./place-detail-venue"
 
 export type PlaceDetailPageProps = {
@@ -174,9 +173,6 @@ export function PlaceDetailPage({
               </p>
             </section>
           )}
-
-          {/* Interactive Rating Widget (5-star mockup with instant feedback) */}
-          <PlaceDetailRating />
 
           {/* Venue Details: Operating Hours, Price, Tags */}
           <PlaceDetailVenue place={place} />
