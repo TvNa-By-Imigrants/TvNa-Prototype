@@ -21,7 +21,7 @@ import {
   DEFAULT_PLAN_TAGS,
   type StopValidationResult,
 } from "@/lib/plan-validation"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 const TAG_I18N_MAP = {
   visit: "category.visit",

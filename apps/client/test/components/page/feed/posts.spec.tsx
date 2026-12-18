@@ -243,3 +243,26 @@ describe("FeedPostCard & PostCommentsDialog", () => {
     expect(onSubmitComment).toHaveBeenCalledWith(mockPost, "Looks amazing!")
   })
 })
+
+describe("FeedPostCard count formatting characterization (T14)", () => {
+  beforeEach(() => {
+    localStorage.setItem("tvna-language", "en")
+    vi.clearAllMocks()
+  })
+
+  it("abbreviates counts of 1000 and above with a k suffix", () => {
+    render(
+      <LanguageProvider>
+        <FeedPostCard
+          post={{ ...mockPost, stats: { ...mockPost.stats, likes: 1500, comments: 1000 } }}
+          commentCount={1000}
+          liked={false}
+          onOpenComments={vi.fn()}
+        />
+      </LanguageProvider>,
+    )
+
+    expect(screen.getByText("1.5k")).toBeTruthy()
+    expect(screen.getByText("1k")).toBeTruthy()
+  })
+})

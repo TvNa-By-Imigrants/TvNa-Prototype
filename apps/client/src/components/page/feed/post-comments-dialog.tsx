@@ -27,7 +27,7 @@ import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
 import { cn } from "@/lib/utils"
 
 import type { FeedComment } from "./comments"
-import { formatCount } from "./format-count"
+import { formatCount } from "@/lib/format-count"
 
 function CommentRow({
   comment,

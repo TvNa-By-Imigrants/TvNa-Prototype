@@ -180,3 +180,36 @@ describe('FeedCard', () => {
     expect(toast.success).toHaveBeenCalledWith('Post link copied to clipboard')
   })
 })
+
+describe('FeedCard count formatting characterization (T14)', () => {
+  beforeEach(() => {
+    localStorage.setItem('tvna-language', 'en')
+    vi.clearAllMocks()
+  })
+
+  it('abbreviates counts of 1000 and above with a k suffix', () => {
+    render(
+      <LanguageProvider>
+        <FeedCard
+          post={{ ...mockPost, stats: { ...mockPost.stats, likes: 1500, comments: 1000 } }}
+        />
+      </LanguageProvider>,
+    )
+
+    expect(screen.getByText('1.5k')).toBeTruthy()
+    expect(screen.getByText('1k')).toBeTruthy()
+  })
+
+  it('renders counts below 1000 as plain numbers', () => {
+    render(
+      <LanguageProvider>
+        <FeedCard
+          post={{ ...mockPost, stats: { ...mockPost.stats, likes: 999, comments: 0 } }}
+        />
+      </LanguageProvider>,
+    )
+
+    expect(screen.getByText('999')).toBeTruthy()
+    expect(screen.getByText('0')).toBeTruthy()
+  })
+})

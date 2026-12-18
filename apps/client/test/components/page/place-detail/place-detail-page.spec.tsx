@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlaceDetailPage } from '@/components/page/place-detail';
 import { LanguageProvider } from '@/i18n';
+import { appEn } from '@/i18n/app-en';
 import type { Place } from '@repo/contracts';
 
 const mockNavigate = vi.fn();
@@ -360,6 +361,28 @@ describe('PlaceDetailPage (DE Design)', () => {
       renderPage({ place: { ...mockPlace, is24Hours: false, hours: '24 hours' } });
 
       expect(screen.getByText('24 hours')).toBeDefined();
+    });
+  });
+
+  describe('Characterization: 24 hours venue (T14)', () => {
+    it('matches "24 HOURS" case-insensitively and shows the badge instead of the raw text', () => {
+      renderPage({ place: { ...mockPlace, is24Hours: false, hours: '24 HOURS' } });
+
+      expect(screen.getByText(appEn.card.open24Hours)).toBeDefined();
+      expect(screen.queryByText('24 HOURS')).toBeNull();
+    });
+
+    it('shows no 24 hours badge for ordinary opening hours', () => {
+      renderPage({ place: { ...mockPlace, is24Hours: false } });
+
+      expect(screen.queryByText(appEn.card.open24Hours)).toBeNull();
+    });
+
+    it('shows a dash in the Hours block when hours is undefined', () => {
+      renderPage({ place: { ...mockPlace, is24Hours: false, hours: undefined } });
+
+      const hoursBlock = screen.getByText(appEn.placeDetail.hours).parentElement as HTMLElement;
+      expect(within(hoursBlock).getByText('-')).toBeDefined();
     });
   });
 
