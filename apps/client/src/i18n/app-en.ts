@@ -197,13 +197,6 @@ export const appEn = {
     signIn: "Sign in",
     signUp: "Sign up",
   },
-  notBuilt: {
-    badge: "Under Construction",
-    title: "Haven't been built yet",
-    description: "This page hasn't been built yet. We are actively working on it! You can explore our places or return to the home page.",
-    backHome: "Back to Home",
-    explorePlaces: "Explore Places",
-  },
   notFound: {
     badge: "404 Not Found",
     title: "Page Not Found",
