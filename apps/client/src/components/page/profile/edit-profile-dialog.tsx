@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouterState } from "@tanstack/react-router"
-import { ImageIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
+import { PhotoUpload } from "@/components/molecules/form/photo-upload"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -78,7 +78,6 @@ export function EditProfileDialog({
   const [saving, setSaving] = useState(false)
   const [avatarRemoved, setAvatarRemoved] = useState(false)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const uploadControllerRef = useRef<AbortController | null>(null)
 
   // Seed from the profile every time it opens, so Cancel leaves nothing behind.
@@ -118,21 +117,6 @@ export function EditProfileDialog({
       delete next[key]
       return next
     })
-  }
-
-  const pickPhoto = (file: File | undefined) => {
-    if (!file) return
-    if (
-      file.type !== "image/jpeg" &&
-      file.type !== "image/png" &&
-      file.type !== "image/webp"
-    ) {
-      toast.error(t("profile.photoInvalid"))
-      return
-    }
-    setAvatarRemoved(false)
-    setAvatarFile(file)
-    setValues((prev) => ({ ...prev, avatar: URL.createObjectURL(file) }))
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -227,61 +211,35 @@ export function EditProfileDialog({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="flex items-center gap-3">
-              {values.avatar ? (
-                <img
-                  src={values.avatar}
-                  alt={t("profile.photoPreview")}
-                  className="size-11 shrink-0 rounded-full object-cover ring-1 ring-border"
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground"
-                >
-                  {values.name.charAt(0)}
-                </span>
-              )}
-              <div className="flex min-w-0 flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-1">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    aria-label={t("profile.changePhoto")}
-                    className="hidden"
-                    onChange={(event) => {
-                      pickPhoto(event.target.files?.[0])
-                      event.target.value = ""
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
+            <div className="flex flex-col gap-1">
+              <PhotoUpload
+                file={avatarFile}
+                previewSrc={values.avatar}
+                fallback={
+                  <span
+                    aria-hidden="true"
+                    className="text-sm font-semibold text-secondary-foreground"
                   >
-                    <ImageIcon aria-hidden="true" className="size-4" />
-                    {t("profile.changePhoto")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setAvatarRemoved(true)
-                      setAvatarFile(null)
-                      setValues((prev) => ({ ...prev, avatar: undefined }))
-                    }}
-                  >
-                    <Trash2Icon aria-hidden="true" className="size-4" />
-                    {t("profile.removePhoto")}
-                  </Button>
-                </div>
-                <p className={cn("text-xs text-muted-foreground", language === "km" && "leading-relaxed")}>
-                  {t("profile.photoHint")}
-                </p>
-              </div>
+                    {values.name.charAt(0)}
+                  </span>
+                }
+                showRemove
+                disabled={saving}
+                loading={saving && Boolean(avatarFile)}
+                onFileChange={(file) => {
+                  if (!file) {
+                    setAvatarRemoved(true)
+                    setAvatarFile(null)
+                    setValues((prev) => ({ ...prev, avatar: undefined }))
+                    return
+                  }
+                  setAvatarRemoved(false)
+                  setAvatarFile(file)
+                }}
+              />
+              <p className={cn("text-xs text-muted-foreground", language === "km" && "leading-relaxed")}>
+                {t("profile.photoHint")}
+              </p>
             </div>
 
             <FieldGroup className="gap-3">

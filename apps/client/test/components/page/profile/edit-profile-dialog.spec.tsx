@@ -191,7 +191,7 @@ describe('EditProfileDialog', () => {
     const { container } = renderDialog()
     const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
 
-    expect(input.accept).toBe('image/jpeg,image/png,image/webp')
+    expect(input.accept).toBe('image/png,image/jpeg,image/webp')
     expect(container.querySelector('input[type="url"]')).toBeNull()
     expect(screen.getByText(appEn.profile.photoHint)).toBeTruthy()
     fireEvent.change(input, {

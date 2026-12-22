@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ImageIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,9 @@ const ACCEPT = "image/png,image/jpeg,image/webp"
 
 export type PhotoUploadProps = {
   file?: File | null
+  previewSrc?: string | null
+  fallback?: ReactNode
+  showRemove?: boolean
   onFileChange: (file: File | null) => void
   loading?: boolean
   error?: string | null
@@ -20,6 +23,9 @@ export type PhotoUploadProps = {
 /** Presentation-only picker: the parent owns upload timing and purpose. */
 export function PhotoUpload({
   file = null,
+  previewSrc = null,
+  fallback,
+  showRemove = Boolean(file || previewSrc),
   onFileChange,
   loading = false,
   error,
@@ -42,6 +48,7 @@ export function PhotoUpload({
   }, [file])
 
   const shownError = error ?? localError
+  const shownPreview = previewUrl ?? previewSrc
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -67,14 +74,14 @@ export function PhotoUpload({
 
       <div className="flex items-center gap-3">
         <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary text-secondary-foreground ring-1 ring-border">
-          {previewUrl ? (
+          {shownPreview ? (
             <img
-              src={previewUrl}
+              src={shownPreview}
               alt={t("profile.photoPreview")}
               className="size-full object-cover"
             />
           ) : (
-            <ImageIcon aria-hidden="true" className="size-4" />
+            (fallback ?? <ImageIcon aria-hidden="true" className="size-4" />)
           )}
           {loading ? (
             <span className="absolute inset-0 flex items-center justify-center bg-background/70 text-[10px]">
@@ -93,7 +100,7 @@ export function PhotoUpload({
           {file ? t("profile.changePhoto") : t("createPost.photoButton")}
         </Button>
 
-        {file ? (
+        {showRemove ? (
           <Button
             type="button"
             variant="ghost"
