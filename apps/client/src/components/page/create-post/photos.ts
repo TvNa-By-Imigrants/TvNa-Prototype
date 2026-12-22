@@ -1,10 +1,8 @@
 /** Accepted image types. Mirrors the `accept` attribute on the file input. */
 export const PHOTO_TYPES = ["image/png", "image/jpeg", "image/webp"] as const
 
-export const PHOTO_LIMIT = 4
-
-/** Maximum photo file size: 5MB. */
-export const MAX_PHOTO_SIZE_BYTES = 5 * 1024 * 1024
+export const PHOTO_LIMIT = 10
+export const PHOTO_UPLOAD_CONCURRENCY = 3
 
 export type Photo = {
   id: string
@@ -14,7 +12,13 @@ export type Photo = {
   objectUrl?: boolean
 }
 
-export type AddPhotosError = "unsupported" | "too-many" | "too-large" | null
+export type PhotoUploadState = {
+  status: "uploading" | "verified" | "failed" | "cancelled"
+  secureUrl?: string
+  uploadReceipt?: string
+}
+
+export type AddPhotosError = "unsupported" | "too-many" | null
 
 export type AddPhotosResult = {
   photos: Photo[]
@@ -48,10 +52,6 @@ export function addPhotos(
     return { photos: current, error: "unsupported" }
   }
 
-  if (files.some((file) => file.size > MAX_PHOTO_SIZE_BYTES)) {
-    return { photos: current, error: "too-large" }
-  }
-
   if (current.length >= PHOTO_LIMIT) {
     return { photos: current, error: "too-many" }
   }
@@ -75,25 +75,4 @@ export function releasePhotos(photos: readonly Photo[]): void {
   for (const photo of photos) {
     if (photo.objectUrl) URL.revokeObjectURL(photo.src)
   }
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
-    reader.onerror = () => reject(reader.error ?? new Error("Failed to read file"))
-    reader.readAsDataURL(file)
-  })
-}
-
-/**
- * Converts picked photos to data URLs for submission. Photos without a backing
- * file (e.g. seeded paths in tests) are passed through unchanged.
- */
-export async function uploadPhotos(photos: readonly Photo[]): Promise<string[]> {
-  const urls: string[] = []
-  for (const photo of photos) {
-    urls.push(photo.file ? await fileToDataUrl(photo.file) : photo.src)
-  }
-  return urls
 }

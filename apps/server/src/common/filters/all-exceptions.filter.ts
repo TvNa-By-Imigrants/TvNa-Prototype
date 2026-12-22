@@ -1,6 +1,10 @@
 import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import {
+  redactRequestUrl,
+  redactSensitiveText,
+} from '../logging/redaction.ts';
 
 export interface NormalizedError {
   statusCode: number;
@@ -16,8 +20,9 @@ const HTTP_CODE_NAMES: Record<number, string> = {
   [HttpStatus.NOT_FOUND]: 'NOT_FOUND',
   [HttpStatus.CONFLICT]: 'CONFLICT',
   [HttpStatus.UNPROCESSABLE_ENTITY]: 'UNPROCESSABLE_ENTITY',
-  [HttpStatus.TOO_MANY_REQUESTS]: 'TOO_MANY_REQUESTS',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'RATE_LIMITED',
   [HttpStatus.INTERNAL_SERVER_ERROR]: 'INTERNAL_SERVER_ERROR',
+  [HttpStatus.BAD_GATEWAY]: 'UPSTREAM_UNAVAILABLE',
 };
 
 // 23505 = unique_violation, 23503 = foreign_key_violation, 23001 = restrict_violation.
@@ -106,6 +111,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const normalized = normalizeException(exception);
     const isServerError = normalized.statusCode >= 500;
+    const safeMessage = redactSensitiveText(normalized.message);
     const isAuthError =
       normalized.statusCode === HttpStatus.UNAUTHORIZED ||
       normalized.statusCode === HttpStatus.FORBIDDEN;
@@ -120,20 +126,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
         traceId,
         userId,
         method: request?.method,
-        path: request?.url,
+        path: request?.url ? redactRequestUrl(request.url) : request?.url,
         statusCode: normalized.statusCode,
         code: normalized.code,
-        message: normalized.message,
+        message: safeMessage,
       }),
     );
 
     void response.status(normalized.statusCode).send({
       statusCode: normalized.statusCode,
       code: normalized.code,
-      message: isServerError ? 'Internal server error' : normalized.message,
+      message: isServerError ? 'Internal server error' : safeMessage,
       ...(normalized.errors ? { errors: normalized.errors } : {}),
       timestamp: new Date().toISOString(),
-      path: request?.url,
+      path: request?.url ? redactRequestUrl(request.url) : request?.url,
       traceId,
     });
   }

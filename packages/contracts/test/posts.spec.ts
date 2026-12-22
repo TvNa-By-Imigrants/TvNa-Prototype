@@ -10,6 +10,10 @@ import {
   postsQuerySchema,
 } from '../src/index.ts';
 
+function cloudinaryPhoto(index: number): string {
+  return `https://res.cloudinary.com/demo/image/upload/v123/photos/p${index}.webp`;
+}
+
 const validPost = {
   id: 'post-1',
   userId: 'user-1',
@@ -114,9 +118,65 @@ describe('posts contract', () => {
 
   it('validates create post input with only photos', () => {
     const result = createPostInputSchema.safeParse({
-      photos: ['https://example.com/photo1.webp'],
+      photos: [cloudinaryPhoto(1)],
+      photoUploadReceipts: ['receipt-1'],
+      image: cloudinaryPhoto(1),
     });
     expect(result.success).toBe(true);
+  });
+
+  it('accepts exactly ten verified photos', () => {
+    const photos = Array.from({ length: 10 }, (_, index) =>
+      cloudinaryPhoto(index + 1),
+    );
+    const result = createPostInputSchema.safeParse({
+      photos,
+      photoUploadReceipts: photos.map((_, index) => `receipt-${index}`),
+      image: photos[0],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects eleven photos', () => {
+    const photos = Array.from({ length: 11 }, (_, index) =>
+      cloudinaryPhoto(index + 1),
+    );
+    const result = createPostInputSchema.safeParse({
+      photos,
+      photoUploadReceipts: photos.map((_, index) => `receipt-${index}`),
+      image: photos[0],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('requires one receipt per photo', () => {
+    const result = createPostInputSchema.safeParse({
+      photos: [cloudinaryPhoto(1), cloudinaryPhoto(2)],
+      photoUploadReceipts: ['receipt-1'],
+      image: cloudinaryPhoto(1),
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('requires the image to match the first photo', () => {
+    const result = createPostInputSchema.safeParse({
+      photos: [cloudinaryPhoto(1), cloudinaryPhoto(2)],
+      photoUploadReceipts: ['receipt-1', 'receipt-2'],
+      image: cloudinaryPhoto(2),
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it.each([
+    ['external URL', 'https://example.com/photo.webp'],
+    ['data URL', 'data:image/png;base64,AAAA'],
+  ])('rejects a photo supplied as a %s', (_label, photo) => {
+    const result = createPostInputSchema.safeParse({
+      photos: [photo],
+      photoUploadReceipts: ['receipt-1'],
+      image: photo,
+    });
+    expect(result.success).toBe(false);
   });
 
   it('rejects create post input when both text and photos are empty', () => {

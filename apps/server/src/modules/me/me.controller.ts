@@ -81,7 +81,7 @@ export class MeController {
   async updateMe(
     @Body(
       new ZodValidationPipe(UpdateAuthUserSchema, {
-        forbiddenKeys: ['role', 'email', 'password'],
+        forbiddenKeys: ['role', 'email', 'password', 'image'],
       }),
     )
     input: UpdateAuthUserInput,

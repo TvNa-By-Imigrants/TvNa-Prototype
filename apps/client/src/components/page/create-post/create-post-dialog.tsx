@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import type { SessionUser } from "@repo/contracts"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
@@ -10,7 +10,10 @@ import {
 } from "@/components/ui/dialog"
 import { FieldError } from "@/components/ui/field"
 import { useLanguage } from "@/i18n"
+import { isAbortError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { uploadImage } from "@/lib/cloudinary-upload"
+import { errorMessageKey } from "@/lib/error-message"
 import { isUnauthorizedError } from "@/lib/is-unauthorized"
 import { createPost } from "@/lib/posts-api"
 import { cn } from "@/lib/utils"
@@ -22,10 +25,11 @@ import {
 } from "@/lib/validations/post"
 
 import {
+  PHOTO_UPLOAD_CONCURRENCY,
   addPhotos,
   releasePhotos,
-  uploadPhotos,
   type Photo,
+  type PhotoUploadState,
 } from "./photos"
 
 import { CreatePostCaption } from "./create-post-caption"
@@ -57,6 +61,8 @@ export function CreatePostDialog({
   const [photos, setPhotos] = useState<Photo[]>([])
   const [photosOpen, setPhotosOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [photoUploads, setPhotoUploads] = useState<Record<string, PhotoUploadState>>({})
   const [submitting, setSubmitting] = useState(false)
 
   const [locationName, setLocationName] = useState("")
@@ -68,6 +74,21 @@ export function CreatePostDialog({
   // of them and not just the photos still on screen.
   const photosRef = useRef<Photo[]>([])
   photosRef.current = photos
+  const photoUploadsRef = useRef<Record<string, PhotoUploadState>>({})
+  const uploadControllersRef = useRef(new Map<string, AbortController>())
+
+  const cancelActiveUploads = useCallback(() => {
+    for (const controller of uploadControllersRef.current.values()) {
+      controller.abort()
+    }
+    uploadControllersRef.current.clear()
+  }, [])
+
+  const updatePhotoUpload = (id: string, state: PhotoUploadState) => {
+    const next = { ...photoUploadsRef.current, [id]: state }
+    photoUploadsRef.current = next
+    setPhotoUploads(next)
+  }
 
   // Fresh draft on every open — a stale caption from last time is a bug.
   useEffect(() => {
@@ -80,13 +101,27 @@ export function CreatePostDialog({
     })
     setPhotosOpen(false)
     setError(null)
+    setUploadError(null)
     setSubmitting(false)
+    photoUploadsRef.current = {}
+    setPhotoUploads({})
     setLocationName("")
     setLocationUrl("")
     setLocationOpen(false)
-  }, [open])
+    cancelActiveUploads()
+  }, [open, cancelActiveUploads])
 
-  useEffect(() => () => releasePhotos(photosRef.current), [])
+  useEffect(() => {
+    if (!open) cancelActiveUploads()
+  }, [open, cancelActiveUploads])
+
+  useEffect(
+    () => () => {
+      cancelActiveUploads()
+      releasePhotos(photosRef.current)
+    },
+    [cancelActiveUploads],
+  )
 
   const messages: CreatePostMessages = useMemo(
     () => ({
@@ -121,31 +156,37 @@ export function CreatePostDialog({
         (issue) => issue.message !== messages.emptyPost,
       )
 
-  const shownError = error ?? validationIssue?.message ?? null
+  const shownError = error ?? uploadError ?? validationIssue?.message ?? null
 
   const pickPhotos = (files: FileList | null) => {
     if (!files || files.length === 0) return
     setPhotosOpen(true)
     const result = addPhotos(photos, Array.from(files))
     setPhotos(result.photos)
+    setUploadError(null)
     setError(
       result.error === "unsupported"
         ? t("createPost.unsupported")
         : result.error === "too-many"
           ? t("createPost.tooMany")
-          : result.error === "too-large"
-            ? t("createPost.tooLarge")
-            : null,
+          : null,
     )
   }
 
   const removePhoto = (id: string) => {
+    uploadControllersRef.current.get(id)?.abort()
+    uploadControllersRef.current.delete(id)
+    const nextUploads = { ...photoUploadsRef.current }
+    delete nextUploads[id]
+    photoUploadsRef.current = nextUploads
+    setPhotoUploads(nextUploads)
     setPhotos((current) => {
       const target = current.find((photo) => photo.id === id)
       if (target?.objectUrl) URL.revokeObjectURL(target.src)
       return current.filter((photo) => photo.id !== id)
     })
     setError(null)
+    setUploadError(null)
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -157,15 +198,101 @@ export function CreatePostDialog({
 
     setSubmitting(true)
     setError(null)
+    setUploadError(null)
     try {
-      // Process / upload media to data URLs before publishing.
-      const uploadedPhotoUrls = await uploadPhotos(data.photos)
+      const results = new Map<string, { secureUrl: string; uploadReceipt: string }>()
+      const failures: unknown[] = []
+      const queue = data.photos.slice()
+      let nextIndex = 0
+
+      const workers = Array.from(
+        { length: Math.min(PHOTO_UPLOAD_CONCURRENCY, queue.length) },
+        async () => {
+          while (nextIndex < queue.length) {
+            const photo = queue[nextIndex]
+            nextIndex += 1
+            if (!photo) break
+
+            const previous = photoUploadsRef.current[photo.id]
+            if (
+              previous?.status === "verified" &&
+              previous.secureUrl &&
+              previous.uploadReceipt
+            ) {
+              results.set(photo.id, {
+                secureUrl: previous.secureUrl,
+                uploadReceipt: previous.uploadReceipt,
+              })
+              continue
+            }
+
+            if (!photo.file) {
+              failures.push(new Error("Missing photo file"))
+              updatePhotoUpload(photo.id, {
+                status: "failed",
+                uploadReceipt: previous?.uploadReceipt,
+              })
+              continue
+            }
+
+            const controller = new AbortController()
+            uploadControllersRef.current.set(photo.id, controller)
+            updatePhotoUpload(photo.id, {
+              status: "uploading",
+              uploadReceipt: previous?.uploadReceipt,
+            })
+            try {
+              const uploaded = await uploadImage(photo.file, "post", {
+                signal: controller.signal,
+                existingReceipt: previous?.uploadReceipt,
+              })
+              results.set(photo.id, uploaded)
+              updatePhotoUpload(photo.id, { status: "verified", ...uploaded })
+            } catch (err: unknown) {
+              const receipt =
+                err &&
+                typeof err === "object" &&
+                "uploadReceipt" in err &&
+                typeof (err as { uploadReceipt?: unknown }).uploadReceipt === "string"
+                  ? (err as { uploadReceipt: string }).uploadReceipt
+                  : previous?.uploadReceipt
+              if (isAbortError(err)) {
+                if (photosRef.current.some((item) => item.id === photo.id)) {
+                  updatePhotoUpload(photo.id, { status: "cancelled", uploadReceipt: receipt })
+                }
+              } else {
+                failures.push(err)
+                updatePhotoUpload(photo.id, { status: "failed", uploadReceipt: receipt })
+              }
+            } finally {
+              uploadControllersRef.current.delete(photo.id)
+            }
+          }
+        },
+      )
+
+      await Promise.all(workers)
+
+      const allVerified = data.photos.every((photo) => results.has(photo.id))
+      if (!allVerified) {
+        const unauthorized = failures.find(isUnauthorizedError)
+        if (unauthorized) throw unauthorized
+        if (failures.length > 0) {
+          const key = errorMessageKey(failures[0])
+          setUploadError(key ? t(key) : t("errors.uploadFailed"))
+        }
+        return
+      }
+
+      const ordered = data.photos.map((photo) => results.get(photo.id)!)
+      const uploadedPhotoUrls = ordered.map((upload) => upload.secureUrl)
 
       await createPost({
         title: data.title || undefined,
         body: data.body.trim(),
         description: data.body.trim(),
         photos: uploadedPhotoUrls,
+        photoUploadReceipts: ordered.map((upload) => upload.uploadReceipt),
         image: uploadedPhotoUrls[0] ?? "",
         location: data.location || null,
         locationUrl: data.locationUrl || null,
@@ -177,11 +304,12 @@ export function CreatePostDialog({
     } catch (err: unknown) {
       if (isUnauthorizedError(err)) {
         openAuthDialog("login")
-      } else {
+      } else if (!isAbortError(err)) {
         toast.error(t("createPost.errPublishFailed"))
       }
     } finally {
       setSubmitting(false)
+      uploadControllersRef.current.clear()
     }
   }
 
@@ -196,7 +324,13 @@ export function CreatePostDialog({
   }
 
   const handleCancel = () => {
+    cancelActiveUploads()
     onOpenChange(false)
+  }
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) cancelActiveUploads()
+    onOpenChange(next)
   }
 
   const handleLocationNameChange = (value: string) => {
@@ -217,7 +351,7 @@ export function CreatePostDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className={cn(
           "flex flex-col gap-0 p-0",
@@ -251,6 +385,7 @@ export function CreatePostDialog({
             {photosOpen ? (
               <CreatePostPhotoField
                 photos={photos}
+                uploads={photoUploads}
                 onPickFiles={pickPhotos}
                 onRemovePhoto={removePhoto}
               />

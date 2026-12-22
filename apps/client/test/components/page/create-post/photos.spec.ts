@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
-  MAX_PHOTO_SIZE_BYTES,
   PHOTO_LIMIT,
   addPhotos,
   isAcceptedPhoto,
@@ -41,29 +40,42 @@ describe('addPhotos', () => {
     expect(result.photos).toEqual([])
   })
 
-  it('rejects a file exceeding the maximum size limit', () => {
-    const largeFile = file('image/png', 'giant', MAX_PHOTO_SIZE_BYTES + 1)
-    const result = addPhotos([], [largeFile], createUrl)
-
-    expect(result.error).toBe('too-large')
-    expect(result.photos).toEqual([])
-  })
-
   it('counts from the current list so two drops cannot both pass the cap', () => {
     const first = addPhotos([], [file('image/png', 'a')], createUrl)
     expect(first.photos).toHaveLength(1)
 
     const second = addPhotos(
       first.photos,
-      [file('image/png', 'b'), file('image/png', 'c'), file('image/png', 'd')],
+      Array.from({ length: PHOTO_LIMIT - 1 }, (_, index) =>
+        file('image/png', `extra-${index}`),
+      ),
       createUrl,
     )
-    expect(second.photos).toHaveLength(4)
+    expect(second.photos).toHaveLength(PHOTO_LIMIT)
     expect(second.error).toBeNull()
 
-    const third = addPhotos(second.photos, [file('image/png', 'e')], createUrl)
+    const third = addPhotos(second.photos, [file('image/png', 'overflow')], createUrl)
     expect(third.error).toBe('too-many')
     expect(third.photos).toHaveLength(PHOTO_LIMIT)
+  })
+
+  it('accepts exactly ten photos and rejects an eleventh', () => {
+    const ten = addPhotos(
+      [],
+      Array.from({ length: 10 }, (_, index) => file('image/png', `p${index}`)),
+      createUrl,
+    )
+    expect(PHOTO_LIMIT).toBe(10)
+    expect(ten.error).toBeNull()
+    expect(ten.photos).toHaveLength(10)
+
+    const eleven = addPhotos(
+      [],
+      Array.from({ length: 11 }, (_, index) => file('image/png', `q${index}`)),
+      createUrl,
+    )
+    expect(eleven.error).toBe('too-many')
+    expect(eleven.photos).toEqual([])
   })
 
   it('refuses a full list outright', () => {

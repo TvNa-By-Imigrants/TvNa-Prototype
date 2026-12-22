@@ -24,6 +24,16 @@ export interface ApiRequestOptions {
   headers?: HeadersInit;
   /** Disable the global session-expired redirect for expected 401 responses. */
   redirectOnUnauthorized?: boolean;
+  signal?: AbortSignal;
+}
+
+export function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    (error as { name?: unknown }).name === 'AbortError'
+  );
 }
 
 export async function apiRequest<T>(
@@ -43,6 +53,7 @@ export async function apiRequest<T>(
     method: options.method ?? 'GET',
     headers,
     credentials: 'include',
+    ...(options.signal ? { signal: options.signal } : {}),
     ...(options.body === undefined
       ? {}
       : { body: JSON.stringify(options.body) }),

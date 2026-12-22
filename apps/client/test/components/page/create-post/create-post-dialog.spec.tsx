@@ -4,12 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionUser } from '@repo/contracts'
 
-import { CreatePostDialog, MAX_PHOTO_SIZE_BYTES } from '@/components/page/create-post'
+import { CreatePostDialog } from '@/components/page/create-post'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
 import { appKm } from '@/i18n/app-km'
 import { ApiRequestError } from '@/lib/api'
 import { onAuthDialogRequest, takeAuthDialogRequest } from '@/lib/auth-dialog'
+import { uploadImage } from '@/lib/cloudinary-upload'
 import { createPost } from '@/lib/posts-api'
 
 const toastSuccess = vi.fn()
@@ -26,7 +27,12 @@ vi.mock('@/lib/posts-api', () => ({
   createPost: vi.fn(),
 }))
 
+vi.mock('@/lib/cloudinary-upload', () => ({
+  uploadImage: vi.fn(),
+}))
+
 const mockedCreatePost = vi.mocked(createPost)
+const mockedUploadImage = vi.mocked(uploadImage)
 
 const user = {
   id: 'u1',
@@ -89,6 +95,10 @@ beforeEach(() => {
   toastSuccess.mockReset()
   toastError.mockReset()
   mockedCreatePost.mockReset().mockResolvedValue({ id: 'post-new' } as never)
+  mockedUploadImage.mockReset().mockImplementation(async (file: File) => ({
+    secureUrl: `https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/post/u/${file.name}`,
+    uploadReceipt: `receipt-${file.name}`,
+  }))
 })
 
 describe('CreatePostDialog', () => {
@@ -176,23 +186,6 @@ describe('CreatePostDialog', () => {
     expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(0)
   })
 
-  it('rejects a file exceeding the size limit with an error message', async () => {
-    stubObjectUrl()
-    renderDialog()
-
-    fireDrop(screen.getByLabelText(appEn.createPost.bodyLabel), [
-      image('huge.png', 'image/png', MAX_PHOTO_SIZE_BYTES + 10),
-    ])
-
-    await waitFor(() =>
-      expect(screen.getByText(appEn.createPost.tooLarge)).toBeTruthy(),
-    )
-    expect(
-      (screen.getByRole('button', { name: appEn.createPost.submit }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true)
-  })
-
   it('previews a picked photo and can remove it', async () => {
     stubObjectUrl()
     const userEvent_ = userEvent.setup()
@@ -223,11 +216,112 @@ describe('CreatePostDialog', () => {
     const input = screen.getByLabelText(appEn.createPost.photoInput)
     await userEvent_.upload(
       input,
-      Array.from({ length: 5 }, (_, index) => image(`p${index}.png`)),
+      Array.from({ length: 11 }, (_, index) => image(`p${index}.png`)),
     )
 
     expect(screen.getByText(appEn.createPost.tooMany)).toBeTruthy()
     expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(0)
+  })
+
+  it('uploads photos and posts verified URLs with ordered receipts', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    renderDialog()
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(screen.getByLabelText(appEn.createPost.photoInput), [
+      image('first.png'),
+      image('second.png'),
+    ])
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(2)
+    expect(mockedUploadImage.mock.calls[0]?.[0]).toBeInstanceOf(File)
+    expect(mockedUploadImage.mock.calls[0]?.[1]).toBe('post')
+    expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
+      photos: [
+        'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/post/u/first.png',
+        'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/post/u/second.png',
+      ],
+      photoUploadReceipts: ['receipt-first.png', 'receipt-second.png'],
+      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/post/u/first.png',
+    })
+  })
+
+  it('keeps the dialog open on upload failure and retries only the failed file', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    const onOpenChange = vi.fn()
+    renderDialog(onOpenChange)
+    mockedUploadImage
+      .mockImplementationOnce(async (file: File) => ({
+        secureUrl: `https://res.cloudinary.com/demo/image/upload/v1/${file.name}`,
+        uploadReceipt: `receipt-${file.name}`,
+      }))
+      .mockRejectedValueOnce(
+        Object.assign(new Error('upload failed'), { uploadReceipt: 'receipt-b.png' }),
+      )
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(screen.getByLabelText(appEn.createPost.photoInput), [
+      image('a.png'),
+      image('b.png'),
+    ])
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByText(appEn.errors.uploadFailed)).toBeTruthy())
+    expect(mockedCreatePost).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    mockedUploadImage.mockClear()
+    mockedUploadImage.mockImplementationOnce(async (file: File) => ({
+      secureUrl: `https://res.cloudinary.com/demo/image/upload/v1/${file.name}`,
+      uploadReceipt: `receipt-${file.name}`,
+    }))
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(1)
+    expect(mockedUploadImage.mock.calls[0]?.[2]).toMatchObject({
+      existingReceipt: 'receipt-b.png',
+    })
+    expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
+      photos: [
+        'https://res.cloudinary.com/demo/image/upload/v1/a.png',
+        'https://res.cloudinary.com/demo/image/upload/v1/b.png',
+      ],
+      photoUploadReceipts: ['receipt-a.png', 'receipt-b.png'],
+    })
+  })
+
+  it('aborts active uploads when the dialog is cancelled', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    const onOpenChange = vi.fn()
+    let signal: AbortSignal | undefined
+    mockedUploadImage.mockImplementation(
+      (_file, _purpose, options) =>
+        new Promise((_resolve, reject) => {
+          signal = options?.signal
+          options?.signal?.addEventListener('abort', () => {
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+          })
+        }),
+    )
+    renderDialog(onOpenChange)
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(screen.getByLabelText(appEn.createPost.photoInput), image('slow.png'))
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(1))
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.cancel }))
+
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(signal?.aborted).toBe(true)
+    expect(mockedCreatePost).not.toHaveBeenCalled()
   })
 
   it('publishes the post with optional title and resets the draft', async () => {
@@ -371,7 +465,7 @@ describe('CreatePostDialog', () => {
     expect(document.querySelector('img[src="blob:drop.png"]')).not.toBeNull()
   })
 
-  it('hides the add-more tile once four photos are attached', async () => {
+  it('hides the add-more tile once ten photos are attached', async () => {
     stubObjectUrl()
     const userEvent_ = userEvent.setup()
     renderDialog()
@@ -379,10 +473,10 @@ describe('CreatePostDialog', () => {
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
     await userEvent_.upload(
       screen.getByLabelText(appEn.createPost.photoInput),
-      Array.from({ length: 4 }, (_, index) => image(`cap${index}.png`)),
+      Array.from({ length: 10 }, (_, index) => image(`cap${index}.png`)),
     )
 
-    expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(4)
+    expect(document.querySelectorAll('img[src^="blob:"]')).toHaveLength(10)
     expect(screen.queryByText(appEn.createPost.photoAddMore)).toBeNull()
   })
 

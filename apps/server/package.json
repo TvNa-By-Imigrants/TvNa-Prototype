@@ -36,6 +36,7 @@
     "@repo/contracts": "*",
     "@thallesp/nestjs-better-auth": "^2.8.0",
     "better-auth": "^1.7.5",
+    "cloudinary": "^2.12.0",
     "drizzle-orm": "^0.45.2",
     "effect": "4.0.0-rc.115",
     "pg": "^8.23.0",

@@ -23,6 +23,8 @@ describe('statusToCode', () => {
     expect(statusToCode(403)).toBe('FORBIDDEN');
     expect(statusToCode(404)).toBe('NOT_FOUND');
     expect(statusToCode(409)).toBe('CONFLICT');
+    expect(statusToCode(429)).toBe('RATE_LIMITED');
+    expect(statusToCode(502)).toBe('UPSTREAM_UNAVAILABLE');
   });
 
   it('falls back to ERROR', () => {
@@ -175,6 +177,42 @@ describe('AllExceptionsFilter', () => {
     expect(reply.send).toHaveBeenCalledWith(
       expect.objectContaining({ traceId: 'trace-1' }),
     );
+  });
+
+  it('redacts upload receipts and signatures from logs and error responses', () => {
+    const errorSpy = vi.spyOn(Logger.prototype, 'error');
+    const reply = {
+      status: vi.fn().mockReturnThis(),
+      send: vi.fn().mockReturnThis(),
+    };
+    const request = {
+      method: 'POST',
+      url: '/api/v1/uploads/verify?uploadReceipt=secret-receipt&signature=secret-signature',
+      id: 'trace-1',
+    };
+    const host = {
+      getType: () => 'http',
+      switchToHttp: () => ({
+        getResponse: () => reply,
+        getRequest: () => request,
+      }),
+    } as unknown as ArgumentsHost;
+
+    new AllExceptionsFilter().catch(
+      new BadRequestException('Rejected uploadReceipt=secret-receipt signature=secret-signature'),
+      host,
+    );
+
+    const logged = errorSpy.mock.calls.map((call) => String(call[0])).join('\n');
+    expect(logged).not.toContain('secret-receipt');
+    expect(logged).not.toContain('secret-signature');
+    expect(logged).toContain('[REDACTED]');
+
+    const sent = reply.send.mock.calls[0]![0] as { message: string; path: string };
+    expect(sent.message).not.toContain('secret-receipt');
+    expect(sent.message).not.toContain('secret-signature');
+    expect(sent.path).not.toContain('secret-receipt');
+    expect(sent.path).not.toContain('secret-signature');
   });
 
   it('logs auth.failure for 401 and 403 responses', () => {

@@ -18,6 +18,10 @@ function createRevocation() {
   };
 }
 
+function createUploadsStub() {
+  return { verifyForWrite: vi.fn() } as never;
+}
+
 function userRow(overrides: Record<string, unknown> = {}) {
   return {
     id: 'u1',
@@ -57,7 +61,7 @@ describe('AppUsersService.create', () => {
     db.execute
       .mockResolvedValueOnce({ rows: [userRow()] })
       .mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const result = await runEffect(
       service.create(
@@ -76,7 +80,7 @@ describe('AppUsersService.create', () => {
   it('maps unique violations to EMAIL_TAKEN', async () => {
     const db = makeFakeDb();
     db.execute.mockRejectedValueOnce({ code: '23505' });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(
       service.create({ email: 'a@b.test', password: 'Password1!', name: 'Ada' }),
@@ -88,7 +92,7 @@ describe('AppUsersService.create', () => {
   it('maps wrapped unique violations (cause.code) to EMAIL_TAKEN', async () => {
     const db = makeFakeDb();
     db.execute.mockRejectedValueOnce({ cause: { code: '23505' } });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(
       service.create({ email: 'a@b.test', password: 'Password1!', name: 'Ada' }),
@@ -102,7 +106,7 @@ describe('AppUsersService.create', () => {
     db.execute
       .mockResolvedValueOnce({ rows: [userRow({ role: 'admin' })] })
       .mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const result = await runEffect(
       service.create(
@@ -113,7 +117,6 @@ describe('AppUsersService.create', () => {
           role: 'admin',
           firstName: 'Ada',
           lastName: 'Lovelace',
-          image: 'https://cdn.test/ada.png',
         },
         undefined,
       ),
@@ -127,7 +130,7 @@ describe('AppUsersService.create', () => {
     db.execute
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(
       service.create({ email: 'a@b.test', password: 'Password1!', name: 'Ada' }),
@@ -138,7 +141,7 @@ describe('AppUsersService.create', () => {
 
   it('rejects unknown roles before touching the database', async () => {
     const db = makeFakeDb();
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(
       service.create({
@@ -158,7 +161,7 @@ describe('AppUsersService.findById', () => {
   it('returns the public user when found', async () => {
     const db = makeFakeDb();
     db.execute.mockResolvedValueOnce({ rows: [userRow()] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const result = await runEffect(service.findById('u1'));
 
@@ -168,7 +171,7 @@ describe('AppUsersService.findById', () => {
   it('fails with USER_NOT_FOUND when missing', async () => {
     const db = makeFakeDb();
     db.execute.mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.findById('nope'));
 
@@ -191,7 +194,7 @@ describe('AppUsersService.findProfileById', () => {
         }),
       ],
     });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const result = await runEffect(service.findProfileById('u1'));
     const query = new PgDialect().sqlToQuery(
@@ -223,7 +226,7 @@ describe('AppUsersService.findProfileById', () => {
   it('fails with USER_NOT_FOUND when the profile does not exist', async () => {
     const db = makeFakeDb();
     db.execute.mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.findProfileById('nope'));
 
@@ -237,7 +240,7 @@ describe('AppUsersService.list', () => {
     db.execute
       .mockResolvedValueOnce({ rows: [userRow()] })
       .mockResolvedValueOnce({ rows: [{ total: '1' }] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const result = await runEffect(service.list(10, 0));
 
@@ -250,7 +253,7 @@ describe('AppUsersService.list', () => {
     db.execute
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const result = await runEffect(service.list());
 
@@ -260,7 +263,7 @@ describe('AppUsersService.list', () => {
   it('treats a result without a rows array as empty', async () => {
     const db = makeFakeDb();
     db.execute.mockResolvedValueOnce({});
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.findById('u1'));
 
@@ -274,7 +277,7 @@ describe('AppUsersService.update', () => {
     db.execute
       .mockResolvedValueOnce({ rows: [{ id: 'u1' }] })
       .mockResolvedValueOnce({ rows: [userRow({ name: 'New' })] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const result = await runEffect(service.update('u1', { name: 'New' }, 'admin-1'));
 
@@ -284,7 +287,7 @@ describe('AppUsersService.update', () => {
   it('fails with USER_NOT_FOUND when the row is missing', async () => {
     const db = makeFakeDb();
     db.execute.mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.update('nope', { name: 'X' }));
 
@@ -293,7 +296,7 @@ describe('AppUsersService.update', () => {
 
   it('rejects empty updates', async () => {
     const db = makeFakeDb();
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.update('u1', {}));
 
@@ -313,7 +316,7 @@ describe('AppUsersService.update', () => {
           }),
         ],
       });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const result = await runEffect(
       service.update('u1', {
@@ -347,7 +350,7 @@ describe('AppUsersService.update', () => {
     db.execute
       .mockResolvedValueOnce({ rows: [{ id: 'u1' }] })
       .mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.update('u1', { name: 'X' }));
 
@@ -358,7 +361,7 @@ describe('AppUsersService.update', () => {
 describe('AppUsersService.setRole', () => {
   it('rejects unknown roles', async () => {
     const db = makeFakeDb();
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.setRole('u1', 'ghost'));
 
@@ -372,7 +375,7 @@ describe('AppUsersService.setRole', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'u1' }] })
       .mockResolvedValueOnce({ rows: [{ token: 'tok' }] })
       .mockResolvedValueOnce({ rows: [userRow({ role: 'admin' })] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const result = await runEffect(service.setRole('u1', 'admin', 'admin-1'));
 
@@ -385,7 +388,7 @@ describe('AppUsersService.setRole', () => {
   it('fails with USER_NOT_FOUND when the target row is missing', async () => {
     const db = makeFakeDb();
     db.execute.mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.setRole('nope', 'admin'));
 
@@ -398,7 +401,7 @@ describe('AppUsersService.setRole', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'u1' }] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.setRole('u1', 'admin'));
 
@@ -415,7 +418,7 @@ describe('AppUsersService.deactivate', () => {
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] });
     const revocation = createRevocation();
-    const service = new AppUsersService(db as never, revocation as never);
+    const service = new AppUsersService(db as never, revocation as never, createUploadsStub());
 
     await expect(runEffect(service.deactivate('u1', 'admin-1'))).resolves.toBeUndefined();
 
@@ -432,10 +435,141 @@ describe('AppUsersService.deactivate', () => {
   it('fails with USER_NOT_FOUND when the user is missing', async () => {
     const db = makeFakeDb();
     db.execute.mockResolvedValueOnce({ rows: [] });
-    const service = new AppUsersService(db as never, createRevocation() as never);
+    const service = new AppUsersService(db as never, createRevocation() as never, createUploadsStub());
 
     const failure = await failureOf(service.deactivate('nope'));
 
     expect(failure).toMatchObject({ code: 'USER_NOT_FOUND' });
+  });
+});
+
+
+describe('AppUsersService.update avatar verification', () => {
+  function createUploadsMock() {
+    return {
+      verifyForWrite: vi.fn(
+        (
+          _userId: string,
+          _input: { secureUrl: string },
+        ): Effect.Effect<{ secureUrl: string; publicId: string }, unknown> =>
+          Effect.succeed({
+            secureUrl:
+              'https://res.cloudinary.com/demo/image/upload/v7/tvna/uploads/avatar/owner/verified.png',
+            publicId: 'verified',
+          }),
+      ),
+    };
+  }
+
+  it('verifies the avatar receipt and persists only the verified URL', async () => {
+    const db = makeFakeDb();
+    db.execute
+      .mockResolvedValueOnce({ rows: [{ id: 'u1' }] })
+      .mockResolvedValueOnce({ rows: [userRow({ image: 'https://res.cloudinary.com/demo/image/upload/v7/tvna/uploads/avatar/owner/verified.png' })] });
+    const uploads = createUploadsMock();
+    const service = new AppUsersService(
+      db as never,
+      createRevocation() as never,
+      uploads as never,
+    );
+
+    const result = await runEffect(
+      service.update('u1', {
+        image: 'https://res.cloudinary.com/demo/image/upload/v7/tvna/uploads/avatar/owner/pending.png',
+        imageUploadReceipt: 'receipt.signature',
+      }),
+    );
+
+    expect(uploads.verifyForWrite).toHaveBeenCalledWith('u1', {
+      purpose: 'avatar',
+      secureUrl:
+        'https://res.cloudinary.com/demo/image/upload/v7/tvna/uploads/avatar/owner/pending.png',
+      uploadReceipt: 'receipt.signature',
+    });
+    expect(result.image).toContain('/verified.png');
+    const updateQuery = new PgDialect().sqlToQuery(
+      (db.execute.mock.calls as unknown as [SQL][])[1]![0],
+    );
+    expect(updateQuery.params).toContain(
+      'https://res.cloudinary.com/demo/image/upload/v7/tvna/uploads/avatar/owner/verified.png',
+    );
+  });
+
+  it('rejects avatar replacement without a receipt before writing', async () => {
+    const db = makeFakeDb();
+    const uploads = createUploadsMock();
+    const service = new AppUsersService(
+      db as never,
+      createRevocation() as never,
+      uploads as never,
+    );
+
+    const failure = await failureOf(
+      service.update('u1', {
+        image: 'https://res.cloudinary.com/demo/image/upload/v7/tvna/a.png',
+      }),
+    );
+
+    expect(failure).toMatchObject({ code: 'UPLOAD_RECEIPT_INVALID' });
+    expect(uploads.verifyForWrite).not.toHaveBeenCalled();
+    expect(db.execute).not.toHaveBeenCalled();
+  });
+
+  it('rejects a receipt without an image before writing', async () => {
+    const db = makeFakeDb();
+    const uploads = createUploadsMock();
+    const service = new AppUsersService(
+      db as never,
+      createRevocation() as never,
+      uploads as never,
+    );
+
+    const failure = await failureOf(
+      service.update('u1', { imageUploadReceipt: 'receipt.signature' }),
+    );
+
+    expect(failure).toMatchObject({ code: 'UPLOAD_RECEIPT_INVALID' });
+    expect(db.execute).not.toHaveBeenCalled();
+  });
+
+  it('propagates upload verification failures without writing', async () => {
+    const db = makeFakeDb();
+    const uploads = createUploadsMock();
+    uploads.verifyForWrite.mockReturnValueOnce(
+      Effect.fail({ code: 'UPLOAD_INVALID_ASSET', message: 'bad', statusCode: 400 }),
+    );
+    const service = new AppUsersService(
+      db as never,
+      createRevocation() as never,
+      uploads as never,
+    );
+
+    const failure = await failureOf(
+      service.update('u1', {
+        image: 'https://res.cloudinary.com/demo/image/upload/v7/tvna/a.png',
+        imageUploadReceipt: 'receipt.signature',
+      }),
+    );
+
+    expect(failure).toMatchObject({ code: 'UPLOAD_INVALID_ASSET' });
+    expect(db.execute).not.toHaveBeenCalled();
+  });
+
+  it('removes the avatar with null without consulting uploads', async () => {
+    const db = makeFakeDb();
+    db.execute
+      .mockResolvedValueOnce({ rows: [{ id: 'u1' }] })
+      .mockResolvedValueOnce({ rows: [userRow({ image: null })] });
+    const uploads = createUploadsMock();
+    const service = new AppUsersService(
+      db as never,
+      createRevocation() as never,
+      uploads as never,
+    );
+
+    const result = await runEffect(service.update('u1', { image: null }));
+
+    expect(result.image).toBeNull();
+    expect(uploads.verifyForWrite).not.toHaveBeenCalled();
   });
 });

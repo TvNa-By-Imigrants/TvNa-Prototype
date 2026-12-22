@@ -34,7 +34,7 @@ const createdAt = new Date('2026-12-18T09:15:13.808Z');
 function serviceReturning(...results: unknown[]) {
   const db = makeFakeDb();
   for (const rows of results) db.execute.mockResolvedValueOnce({ rows });
-  return new AppUsersService(db as never, {} as never);
+  return new AppUsersService(db as never, {} as never, {} as never);
 }
 
 describe('AppUsersService reads zone-less created_at as UTC', () => {

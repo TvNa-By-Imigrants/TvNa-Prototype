@@ -29,6 +29,9 @@ import { Textarea } from "@/components/ui/textarea"
 import type { Profile } from "@/types/profile"
 import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
+import { isAbortError } from "@/lib/api"
+import { uploadImage } from "@/lib/cloudinary-upload"
+import { errorMessageKey } from "@/lib/error-message"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
 import { updateCurrentUserProfile } from "@/lib/users-api"
@@ -37,21 +40,6 @@ import { cn } from "@/lib/utils"
 const BIO_LIMIT = 160
 const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/
 const inputClass = "h-11 rounded-lg px-3 text-base md:text-sm"
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result)
-      } else {
-        reject(new Error("Failed to read file as data URL"))
-      }
-    }
-    reader.onerror = () => reject(reader.error ?? new Error("File read error"))
-    reader.readAsDataURL(file)
-  })
-}
 
 type Values = {
   name: string
@@ -91,10 +79,15 @@ export function EditProfileDialog({
   const [avatarRemoved, setAvatarRemoved] = useState(false)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const uploadControllerRef = useRef<AbortController | null>(null)
 
   // Seed from the profile every time it opens, so Cancel leaves nothing behind.
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      uploadControllerRef.current?.abort()
+      uploadControllerRef.current = null
+      return
+    }
     setValues({
       name: profile.name,
       handle: profile.handle,
@@ -106,6 +99,13 @@ export function EditProfileDialog({
     setAvatarFile(null)
     setErrors({})
   }, [open, profile, language])
+
+  useEffect(
+    () => () => {
+      uploadControllerRef.current?.abort()
+    },
+    [],
+  )
 
   const setValue = (
     key: "name" | "handle" | "bio" | "location",
@@ -122,7 +122,11 @@ export function EditProfileDialog({
 
   const pickPhoto = (file: File | undefined) => {
     if (!file) return
-    if (file.type !== "image/jpeg" && file.type !== "image/png") {
+    if (
+      file.type !== "image/jpeg" &&
+      file.type !== "image/png" &&
+      file.type !== "image/webp"
+    ) {
       toast.error(t("profile.photoInvalid"))
       return
     }
@@ -150,10 +154,21 @@ export function EditProfileDialog({
     setSaving(true)
     try {
       let imagePayload: string | null | undefined
+      let imageUploadReceipt: string | undefined
       if (avatarRemoved) {
         imagePayload = null
       } else if (avatarFile) {
-        imagePayload = await fileToDataUrl(avatarFile)
+        const controller = new AbortController()
+        uploadControllerRef.current = controller
+        try {
+          const uploaded = await uploadImage(avatarFile, "avatar", {
+            signal: controller.signal,
+          })
+          imagePayload = uploaded.secureUrl
+          imageUploadReceipt = uploaded.uploadReceipt
+        } finally {
+          uploadControllerRef.current = null
+        }
       }
 
       const updatedProfile = await updateCurrentUserProfile({
@@ -161,6 +176,9 @@ export function EditProfileDialog({
         bio: values.bio,
         location: values.location.trim(),
         ...(imagePayload !== undefined ? { image: imagePayload } : {}),
+        ...(imageUploadReceipt !== undefined
+          ? { imageUploadReceipt }
+          : {}),
       })
 
       updateProfile(profile.handle, {
@@ -178,8 +196,10 @@ export function EditProfileDialog({
       if (handle !== profile.handle && pathname.startsWith("/profile")) {
         navigate({ to: "/profile/$handle", params: { handle } })
       }
-    } catch {
-      toast.error(t("profile.updateFailed"))
+    } catch (err: unknown) {
+      if (isAbortError(err)) return
+      const key = errorMessageKey(err)
+      toast.error(key ? t(key) : t("profile.updateFailed"))
     } finally {
       setSaving(false)
     }
@@ -227,7 +247,7 @@ export function EditProfileDialog({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/jpeg,image/png"
+                    accept="image/jpeg,image/png,image/webp"
                     aria-label={t("profile.changePhoto")}
                     className="hidden"
                     onChange={(event) => {
