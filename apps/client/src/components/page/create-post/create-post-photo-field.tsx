@@ -54,7 +54,7 @@ export function CreatePostPhotoField({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="flex w-full flex-col items-center gap-1 rounded-lg px-4 py-6 text-center transition-colors hover:bg-muted/50"
+          className="flex w-full flex-col items-center gap-1 rounded-lg px-4 py-6 text-center transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
         >
           <span className="flex size-10 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
             <ImageIcon aria-hidden="true" className="size-5" />
@@ -120,7 +120,7 @@ export function CreatePostPhotoField({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className={cn(
-                "flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input text-muted-foreground transition-colors hover:bg-muted/50",
+                "flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input text-muted-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50",
                 isKm ? "text-sm" : "text-xs",
               )}
             >

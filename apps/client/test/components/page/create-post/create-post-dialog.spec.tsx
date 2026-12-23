@@ -414,7 +414,7 @@ describe('CreatePostDialog', () => {
     })
   })
 
-  it('publishes only the remaining photos after removing a finished one mid-upload', async () => {
+  it('keeps a finished photo when remove is clicked during upload, and publishes both', async () => {
     stubObjectUrl()
     const userEvent_ = userEvent.setup()
     const onOpenChange = vi.fn()
@@ -455,25 +455,26 @@ describe('CreatePostDialog', () => {
 
     await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
     expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
-      photos: ['https://res.cloudinary.com/demo/image/upload/v1/tvna/second.png'],
-      photoUploadReceipts: ['receipt-second.png'],
-      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/second.png',
+      photos: [
+        'https://res.cloudinary.com/demo/image/upload/v1/tvna/first.png',
+        'https://res.cloudinary.com/demo/image/upload/v1/tvna/second.png',
+      ],
+      photoUploadReceipts: ['receipt-first.png', 'receipt-second.png'],
+      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/first.png',
     })
   })
 
-  it('publishes remaining photos when an uploading photo is removed', async () => {
+  it('keeps an uploading photo when remove is clicked, and publishes both', async () => {
     stubObjectUrl()
     const userEvent_ = userEvent.setup()
     const first = deferred<{ secureUrl: string; uploadReceipt: string }>()
-    mockedUploadImage.mockImplementation((file: File, _purpose, options) =>
-      file.name === 'first.png'
-        ? first.promise
-        : new Promise((_resolve, reject) => {
-            options?.signal?.addEventListener('abort', () => {
-              reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
-            })
-          }),
-    )
+    const second = deferred<{ secureUrl: string; uploadReceipt: string }>()
+    let secondSignal: AbortSignal | undefined
+    mockedUploadImage.mockImplementation((file: File, _purpose, options) => {
+      if (file.name === 'first.png') return first.promise
+      secondSignal = options?.signal
+      return second.promise
+    })
     renderDialog()
 
     await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
@@ -496,12 +497,23 @@ describe('CreatePostDialog', () => {
     await userEvent_.click(
       screen.getAllByRole('button', { name: appEn.createPost.removePhoto })[1]!,
     )
+    expect(secondSignal?.aborted).toBe(false)
+
+    await act(async () => {
+      second.resolve({
+        secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/second.png',
+        uploadReceipt: 'receipt-second.png',
+      })
+    })
 
     await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
     expect(toastError).not.toHaveBeenCalled()
     expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
-      photos: ['https://res.cloudinary.com/demo/image/upload/v1/tvna/first.png'],
-      photoUploadReceipts: ['receipt-first.png'],
+      photos: [
+        'https://res.cloudinary.com/demo/image/upload/v1/tvna/first.png',
+        'https://res.cloudinary.com/demo/image/upload/v1/tvna/second.png',
+      ],
+      photoUploadReceipts: ['receipt-first.png', 'receipt-second.png'],
       image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/first.png',
     })
   })
@@ -823,6 +835,154 @@ describe('CreatePostDialog title limit message (D26)', () => {
   })
 })
 
+describe('CreatePostDialog while submitting', () => {
+  const uploaded = (name: string) => ({
+    secureUrl: `https://res.cloudinary.com/demo/image/upload/v1/tvna/${name}`,
+    uploadReceipt: `receipt-${name}`,
+  })
+  const label = (text: string) => screen.getByLabelText(text)
+  const button = (name: string) => screen.getByRole('button', { name })
+  // `element.disabled` ignores a disabled fieldset; `:disabled` does not.
+  const isDisabled = (element: HTMLElement) => element.matches(':disabled')
+
+  async function attachPhoto(userEvent_: ReturnType<typeof userEvent.setup>) {
+    stubObjectUrl()
+    await userEvent_.click(button(appEn.createPost.photoButton))
+    await userEvent_.upload(label(appEn.createPost.photoInput), image('first.png'))
+  }
+
+  it('locks every field during upload and publishes what is on screen', async () => {
+    const userEvent_ = userEvent.setup()
+    const upload = deferred<ReturnType<typeof uploaded>>()
+    mockedUploadImage.mockReturnValue(upload.promise)
+    renderDialog()
+
+    await userEvent_.type(label(appEn.createPost.bodyLabel), 'Hello')
+    await attachPhoto(userEvent_)
+    await userEvent_.click(button(appEn.createPost.locationButton))
+    await userEvent_.click(button(appEn.createPost.submit))
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(1))
+
+    const locked = [
+      label(appEn.createPost.titleLabel),
+      label(appEn.createPost.bodyLabel),
+      label(appEn.createPost.photoInput),
+      label(appEn.createPost.locationNameLabel),
+      label(appEn.createPost.locationUrlLabel),
+      button(appEn.createPost.photoAddMore),
+      button(appEn.createPost.removePhoto),
+      button(appEn.createPost.removeLocation),
+      button(appEn.createPost.photoButton),
+      button(appEn.createPost.locationButton),
+    ]
+    expect(locked.filter((element) => !isDisabled(element))).toEqual([])
+    expect(isDisabled(button(appEn.createPost.cancel))).toBe(false)
+
+    await userEvent_.type(label(appEn.createPost.bodyLabel), ' edited')
+    const shown = (label(appEn.createPost.bodyLabel) as HTMLTextAreaElement).value
+    await act(async () => upload.resolve(uploaded('first.png')))
+
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedCreatePost.mock.calls[0][0].body).toBe(shown)
+  })
+
+  it('ignores a photo dropped during upload and still publishes the post', async () => {
+    const userEvent_ = userEvent.setup()
+    const upload = deferred<ReturnType<typeof uploaded>>()
+    mockedUploadImage.mockReturnValue(upload.promise)
+    renderDialog()
+
+    await attachPhoto(userEvent_)
+    await userEvent_.click(button(appEn.createPost.submit))
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(1))
+
+    const drop = fireDrop(label(appEn.createPost.bodyLabel), [image('late.png')])
+    // Otherwise the browser would navigate to the dropped image.
+    expect(drop.defaultPrevented).toBe(true)
+    expect(document.querySelector('img[src="blob:late.png"]')).toBeNull()
+
+    await act(async () => upload.resolve(uploaded('first.png')))
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedCreatePost.mock.calls[0][0].photos).toEqual([uploaded('first.png').secureUrl])
+  })
+
+  it('keeps the only photo of a post without a caption', async () => {
+    const userEvent_ = userEvent.setup()
+    const upload = deferred<ReturnType<typeof uploaded>>()
+    mockedUploadImage.mockReturnValue(upload.promise)
+    renderDialog()
+
+    await userEvent_.type(label(appEn.createPost.titleLabel), 'Title only')
+    await attachPhoto(userEvent_)
+    await userEvent_.click(button(appEn.createPost.submit))
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(1))
+    await userEvent_.click(button(appEn.createPost.removePhoto))
+    await act(async () => upload.resolve(uploaded('first.png')))
+
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedCreatePost.mock.calls[0][0].photos).toEqual([uploaded('first.png').secureUrl])
+  })
+
+  it('unlocks after a failed upload so the draft can be edited and retried', async () => {
+    const userEvent_ = userEvent.setup()
+    mockedUploadImage.mockRejectedValueOnce(new Error('upload failed'))
+    renderDialog()
+
+    await userEvent_.type(label(appEn.createPost.bodyLabel), 'Hello')
+    await attachPhoto(userEvent_)
+    await userEvent_.click(button(appEn.createPost.submit))
+    await waitFor(() => expect(screen.getByText(appEn.errors.uploadFailed)).toBeTruthy())
+
+    await userEvent_.type(label(appEn.createPost.bodyLabel), ' again')
+    await userEvent_.click(button(appEn.createPost.submit))
+
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedCreatePost.mock.calls[0][0].body).toBe('Hello again')
+  })
+
+  it('stays locked while the post is being created, then unlocks if that fails', async () => {
+    const userEvent_ = userEvent.setup()
+    let failCreate!: (error: Error) => void
+    mockedCreatePost.mockReturnValue(
+      new Promise<never>((_resolve, reject) => {
+        failCreate = reject
+      }),
+    )
+    renderDialog()
+
+    await userEvent_.type(label(appEn.createPost.bodyLabel), 'Hello')
+    await userEvent_.click(button(appEn.createPost.locationButton))
+    await userEvent_.type(label(appEn.createPost.locationNameLabel), 'Koh Norea')
+    await userEvent_.click(button(appEn.createPost.locationButton))
+    await userEvent_.click(button(appEn.createPost.submit))
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+
+    // The location is collapsed to a chip here, which has its own remove button.
+    expect(isDisabled(button(appEn.createPost.removeLocation))).toBe(true)
+    expect(isDisabled(label(appEn.createPost.bodyLabel))).toBe(true)
+
+    await act(async () => failCreate(new Error('server down')))
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
+    expect(isDisabled(label(appEn.createPost.bodyLabel))).toBe(false)
+    expect(isDisabled(button(appEn.createPost.removeLocation))).toBe(false)
+  })
+
+  it('still closes with Escape during upload and aborts it', async () => {
+    const userEvent_ = userEvent.setup()
+    const onOpenChange = vi.fn()
+    mockedUploadImage.mockReturnValue(new Promise(() => {}))
+    renderDialog(onOpenChange)
+
+    await attachPhoto(userEvent_)
+    await userEvent_.click(button(appEn.createPost.submit))
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(1))
+    await userEvent_.keyboard('{Escape}')
+
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(mockedUploadImage.mock.calls[0]?.[2]?.signal?.aborted).toBe(true)
+  })
+})
+
 function fireSubmit() {
   const submit = screen.getByRole('button', { name: appEn.createPost.submit })
   const form = submit.closest('form')
@@ -836,4 +996,5 @@ function fireDrop(target: HTMLElement, files: File[]) {
   act(() => {
     target.dispatchEvent(event)
   })
+  return event
 }

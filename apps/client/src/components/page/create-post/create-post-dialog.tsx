@@ -8,7 +8,7 @@ import {
   DialogContent,
   dialogSheetClass,
 } from "@/components/ui/dialog"
-import { FieldError } from "@/components/ui/field"
+import { FieldError, FieldSet } from "@/components/ui/field"
 import { useLanguage } from "@/i18n"
 import { isAbortError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
@@ -162,7 +162,8 @@ export function CreatePostDialog({
   const shownError = error ?? uploadError ?? validationIssue?.message ?? null
 
   const pickPhotos = (files: FileList | null) => {
-    if (!files || files.length === 0) return
+    // The form is locked while submitting, but a drop still reaches its container.
+    if (submitting || !files || files.length === 0) return
     setPhotosOpen(true)
     const result = addPhotos(photos, Array.from(files))
     setPhotos(result.photos)
@@ -395,7 +396,7 @@ export function CreatePostDialog({
           <CreatePostHeader user={user} />
 
           <div
-            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3 sm:px-6"
+            className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 sm:px-6"
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               // Without preventDefault the browser navigates to the dropped
@@ -404,34 +405,37 @@ export function CreatePostDialog({
               pickPhotos(event.dataTransfer?.files ?? null)
             }}
           >
-            <CreatePostCaption
-              title={title}
-              body={body}
-              invalid={!!shownError}
-              textareaRef={textareaRef}
-              onTitleChange={handleTitleChange}
-              onBodyChange={handleBodyChange}
-            />
-
-            {photosOpen ? (
-              <CreatePostPhotoField
-                photos={photos}
-                uploads={photoUploads}
-                onPickFiles={pickPhotos}
-                onRemovePhoto={removePhoto}
+            {/* Submit publishes the draft as it was, so it can't change meanwhile. */}
+            <FieldSet disabled={submitting} className="min-w-0 gap-3">
+              <CreatePostCaption
+                title={title}
+                body={body}
+                invalid={!!shownError}
+                textareaRef={textareaRef}
+                onTitleChange={handleTitleChange}
+                onBodyChange={handleBodyChange}
               />
-            ) : null}
 
-            <CreatePostLocationField
-              open={locationOpen}
-              name={locationName}
-              url={locationUrl}
-              onNameChange={handleLocationNameChange}
-              onUrlChange={handleLocationUrlChange}
-              onRemove={handleRemoveLocation}
-            />
+              {photosOpen ? (
+                <CreatePostPhotoField
+                  photos={photos}
+                  uploads={photoUploads}
+                  onPickFiles={pickPhotos}
+                  onRemovePhoto={removePhoto}
+                />
+              ) : null}
 
-            <FieldError className={isKm ? "leading-relaxed" : undefined}>{shownError}</FieldError>
+              <CreatePostLocationField
+                open={locationOpen}
+                name={locationName}
+                url={locationUrl}
+                onNameChange={handleLocationNameChange}
+                onUrlChange={handleLocationUrlChange}
+                onRemove={handleRemoveLocation}
+              />
+
+              <FieldError className={isKm ? "leading-relaxed" : undefined}>{shownError}</FieldError>
+            </FieldSet>
           </div>
 
           <CreatePostFooter
