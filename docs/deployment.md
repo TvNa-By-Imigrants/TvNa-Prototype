@@ -49,6 +49,19 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 | `DATABASE_URL` | PostgreSQL connection string |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Used by `seed:admin` |
 | `VITE_API_URL` | Client API base (empty in dev to use the proxy) |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name (server only, for photo uploads) |
+| `CLOUDINARY_API_KEY` | Cloudinary API key (server only) |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret (server only) |
+| `CLOUDINARY_URL` | Optional single Cloudinary connection string (server only) |
+
+Photo uploads require either all three `CLOUDINARY_CLOUD_NAME`,
+`CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` variables, or
+`CLOUDINARY_URL` (`cloudinary://API_KEY:API_SECRET@CLOUD_NAME`). Both Compose
+files pass these through to the `server` service from the host environment or
+`.env`. With `NODE_ENV=production`, missing or invalid Cloudinary configuration
+stops the server at startup; in development, signature requests return 503
+until it is configured. Never expose these variables to the `client` service
+or commit real values.
 
 Never commit `.env`. Provide secrets through your platform's secret store.
 

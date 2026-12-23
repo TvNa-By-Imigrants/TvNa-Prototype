@@ -324,6 +324,188 @@ describe('CreatePostDialog', () => {
     expect(mockedCreatePost).not.toHaveBeenCalled()
   })
 
+  it('stops queued uploads after cancelling more photos than the worker pool', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const signals: AbortSignal[] = []
+    mockedUploadImage.mockImplementation(
+      (_file, _purpose, options) =>
+        new Promise((_resolve, reject) => {
+          if (options?.signal) signals.push(options.signal)
+          options?.signal?.addEventListener('abort', () => {
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+          })
+        }),
+    )
+    renderDialog(onOpenChange)
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(
+      screen.getByLabelText(appEn.createPost.photoInput),
+      Array.from({ length: 5 }, (_, index) => image(`q${index}.png`)),
+    )
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(3))
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.cancel }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(mockedUploadImage).toHaveBeenCalledTimes(3)
+    expect(signals).toHaveLength(3)
+    expect(signals.every((signal) => signal.aborted)).toBe(true)
+    expect(mockedCreatePost).not.toHaveBeenCalled()
+  })
+
+  it('does not let a cancelled submission reset a newly opened draft', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const pending: Array<{
+      file: File
+      signal?: AbortSignal
+      reject: (reason: unknown) => void
+    }> = []
+    mockedUploadImage.mockImplementation(
+      (file: File, _purpose, options) =>
+        new Promise((_resolve, reject) => {
+          pending.push({ file, signal: options?.signal, reject })
+        }),
+    )
+    const { rerender } = renderDialog(onOpenChange)
+    const abort = () => Object.assign(new Error('aborted'), { name: 'AbortError' })
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(screen.getByLabelText(appEn.createPost.photoInput), [
+      image('old.png'),
+    ])
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+    await waitFor(() => expect(pending).toHaveLength(1))
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.cancel }))
+    rerender(false)
+    rerender(true)
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(screen.getByLabelText(appEn.createPost.photoInput), [
+      image('fresh.png'),
+    ])
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+    await waitFor(() => expect(pending).toHaveLength(2))
+
+    await act(async () => {
+      pending[0]!.reject(abort())
+      await Promise.resolve()
+    })
+
+    const submitting = screen.getByRole('button', {
+      name: appEn.createPost.submitting,
+    }) as HTMLButtonElement
+    expect(submitting.disabled).toBe(true)
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.cancel }))
+    expect(pending[1]!.signal?.aborted).toBe(true)
+    await act(async () => {
+      pending[1]!.reject(abort())
+      await Promise.resolve()
+    })
+  })
+
+  it('publishes only the remaining photos after removing a finished one mid-upload', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const first = deferred<{ secureUrl: string; uploadReceipt: string }>()
+    const second = deferred<{ secureUrl: string; uploadReceipt: string }>()
+    mockedUploadImage.mockImplementation((file: File) =>
+      file.name === 'first.png' ? first.promise : second.promise,
+    )
+    renderDialog(onOpenChange)
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(screen.getByLabelText(appEn.createPost.photoInput), [
+      image('first.png'),
+      image('second.png'),
+    ])
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(2))
+
+    await act(async () => {
+      first.resolve({
+        secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/first.png',
+        uploadReceipt: 'receipt-first.png',
+      })
+    })
+    await waitFor(() =>
+      expect(screen.getAllByText(appEn.createPost.photoUploading)).toHaveLength(1),
+    )
+    await userEvent_.click(
+      screen.getAllByRole('button', { name: appEn.createPost.removePhoto })[0]!,
+    )
+
+    await act(async () => {
+      second.resolve({
+        secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/second.png',
+        uploadReceipt: 'receipt-second.png',
+      })
+    })
+
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
+      photos: ['https://res.cloudinary.com/demo/image/upload/v1/tvna/second.png'],
+      photoUploadReceipts: ['receipt-second.png'],
+      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/second.png',
+    })
+  })
+
+  it('publishes remaining photos when an uploading photo is removed', async () => {
+    stubObjectUrl()
+    const userEvent_ = userEvent.setup()
+    const first = deferred<{ secureUrl: string; uploadReceipt: string }>()
+    mockedUploadImage.mockImplementation((file: File, _purpose, options) =>
+      file.name === 'first.png'
+        ? first.promise
+        : new Promise((_resolve, reject) => {
+            options?.signal?.addEventListener('abort', () => {
+              reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+            })
+          }),
+    )
+    renderDialog()
+
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.photoButton }))
+    await userEvent_.upload(screen.getByLabelText(appEn.createPost.photoInput), [
+      image('first.png'),
+      image('second.png'),
+    ])
+    await userEvent_.click(screen.getByRole('button', { name: appEn.createPost.submit }))
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(2))
+
+    await act(async () => {
+      first.resolve({
+        secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/first.png',
+        uploadReceipt: 'receipt-first.png',
+      })
+    })
+    await waitFor(() =>
+      expect(screen.getAllByText(appEn.createPost.photoUploading)).toHaveLength(1),
+    )
+    await userEvent_.click(
+      screen.getAllByRole('button', { name: appEn.createPost.removePhoto })[1]!,
+    )
+
+    await waitFor(() => expect(mockedCreatePost).toHaveBeenCalledTimes(1))
+    expect(toastError).not.toHaveBeenCalled()
+    expect(mockedCreatePost.mock.calls[0][0]).toMatchObject({
+      photos: ['https://res.cloudinary.com/demo/image/upload/v1/tvna/first.png'],
+      photoUploadReceipts: ['receipt-first.png'],
+      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/first.png',
+    })
+  })
+
   it('publishes the post with optional title and resets the draft', async () => {
     const userEvent_ = userEvent.setup()
     renderDialog()

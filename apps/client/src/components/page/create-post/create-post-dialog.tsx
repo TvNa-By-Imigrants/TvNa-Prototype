@@ -76,8 +76,11 @@ export function CreatePostDialog({
   photosRef.current = photos
   const photoUploadsRef = useRef<Record<string, PhotoUploadState>>({})
   const uploadControllersRef = useRef(new Map<string, AbortController>())
+  const submissionControllerRef = useRef<AbortController | null>(null)
 
   const cancelActiveUploads = useCallback(() => {
+    submissionControllerRef.current?.abort()
+    submissionControllerRef.current = null
     for (const controller of uploadControllersRef.current.values()) {
       controller.abort()
     }
@@ -180,11 +183,11 @@ export function CreatePostDialog({
     delete nextUploads[id]
     photoUploadsRef.current = nextUploads
     setPhotoUploads(nextUploads)
-    setPhotos((current) => {
-      const target = current.find((photo) => photo.id === id)
-      if (target?.objectUrl) URL.revokeObjectURL(target.src)
-      return current.filter((photo) => photo.id !== id)
-    })
+    const target = photosRef.current.find((photo) => photo.id === id)
+    if (target?.objectUrl) URL.revokeObjectURL(target.src)
+    const nextPhotos = photosRef.current.filter((photo) => photo.id !== id)
+    photosRef.current = nextPhotos
+    setPhotos(nextPhotos)
     setError(null)
     setUploadError(null)
   }
@@ -195,6 +198,12 @@ export function CreatePostDialog({
     if (!canSubmit || !validationResult.success) return
     // Parsed during the render that enabled the button.
     const { data } = validationResult
+
+    const submissionController = new AbortController()
+    submissionControllerRef.current = submissionController
+    const isCurrentSubmission = () =>
+      submissionControllerRef.current === submissionController &&
+      !submissionController.signal.aborted
 
     setSubmitting(true)
     setError(null)
@@ -209,9 +218,11 @@ export function CreatePostDialog({
         { length: Math.min(PHOTO_UPLOAD_CONCURRENCY, queue.length) },
         async () => {
           while (nextIndex < queue.length) {
+            if (!isCurrentSubmission()) break
             const photo = queue[nextIndex]
             nextIndex += 1
             if (!photo) break
+            if (!photosRef.current.some((item) => item.id === photo.id)) continue
 
             const previous = photoUploadsRef.current[photo.id]
             if (
@@ -236,6 +247,13 @@ export function CreatePostDialog({
             }
 
             const controller = new AbortController()
+            const abortPhoto = () => controller.abort()
+            if (submissionController.signal.aborted) controller.abort()
+            else {
+              submissionController.signal.addEventListener("abort", abortPhoto, {
+                once: true,
+              })
+            }
             uploadControllersRef.current.set(photo.id, controller)
             updatePhotoUpload(photo.id, {
               status: "uploading",
@@ -246,9 +264,11 @@ export function CreatePostDialog({
                 signal: controller.signal,
                 existingReceipt: previous?.uploadReceipt,
               })
+              if (!isCurrentSubmission()) continue
               results.set(photo.id, uploaded)
               updatePhotoUpload(photo.id, { status: "verified", ...uploaded })
             } catch (err: unknown) {
+              if (!isCurrentSubmission()) continue
               const receipt =
                 err &&
                 typeof err === "object" &&
@@ -265,15 +285,20 @@ export function CreatePostDialog({
                 updatePhotoUpload(photo.id, { status: "failed", uploadReceipt: receipt })
               }
             } finally {
-              uploadControllersRef.current.delete(photo.id)
+              submissionController.signal.removeEventListener("abort", abortPhoto)
+              if (uploadControllersRef.current.get(photo.id) === controller) {
+                uploadControllersRef.current.delete(photo.id)
+              }
             }
           }
         },
       )
 
       await Promise.all(workers)
+      if (!isCurrentSubmission()) return
 
-      const allVerified = data.photos.every((photo) => results.has(photo.id))
+      const currentPhotos = photosRef.current
+      const allVerified = currentPhotos.every((photo) => results.has(photo.id))
       if (!allVerified) {
         const unauthorized = failures.find(isUnauthorizedError)
         if (unauthorized) throw unauthorized
@@ -283,8 +308,11 @@ export function CreatePostDialog({
         }
         return
       }
+      if (currentPhotos.length === 0 && !data.body.trim() && !data.title?.trim()) {
+        return
+      }
 
-      const ordered = data.photos.map((photo) => results.get(photo.id)!)
+      const ordered = currentPhotos.map((photo) => results.get(photo.id)!)
       const uploadedPhotoUrls = ordered.map((upload) => upload.secureUrl)
 
       await createPost({
@@ -308,8 +336,11 @@ export function CreatePostDialog({
         toast.error(t("createPost.errPublishFailed"))
       }
     } finally {
-      setSubmitting(false)
-      uploadControllersRef.current.clear()
+      if (submissionControllerRef.current === submissionController) {
+        submissionControllerRef.current = null
+        setSubmitting(false)
+        uploadControllersRef.current.clear()
+      }
     }
   }
 
