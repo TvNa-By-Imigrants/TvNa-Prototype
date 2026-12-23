@@ -9,6 +9,12 @@ export const pool = new Pool({
   // from the session cookie cache and barely touches the pool. Lower this for
   // a co-located database.
   max: Number(process.env.DATABASE_POOL_MAX ?? 30),
+  // Timestamp columns have no time zone and are read as UTC, so `now()` must
+  // write UTC whatever the database default is. The pool awaits this before
+  // handing out a new connection, and fails the query if it fails.
+  onConnect: async (client) => {
+    await client.query("set time zone 'UTC'");
+  },
 });
 
 export const db = drizzle({ client: pool, schema });

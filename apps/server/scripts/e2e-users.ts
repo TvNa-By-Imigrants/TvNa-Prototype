@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { LoggerService } from '@nestjs/common';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '../src/app.module.ts';
+import { pool } from '../src/database.ts';
 
 const ORIGIN = 'http://localhost:3000';
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
@@ -91,6 +92,14 @@ async function main(): Promise<void> {
   const base = `http://127.0.0.1:${port}`;
 
   try {
+    // CI sets a non-UTC database default, so this fails if the pool stops
+    // setting the session time zone.
+    const zone = await pool.query('show timezone');
+    assert(
+      zone.rows[0].TimeZone === 'UTC',
+      `database session should be UTC (got ${zone.rows[0].TimeZone})`,
+    );
+
     const admin = await signIn(base, ADMIN_EMAIL!, ADMIN_PASSWORD!);
     assert(admin.status === 200, 'admin sign-in should succeed');
     const adminCookie = admin.cookie;
@@ -158,8 +167,17 @@ async function main(): Promise<void> {
       body: { email, password: 'Password1!', name: 'Created User' },
     });
     assert(created.status === 201, `create should be 201 (got ${created.status})`);
-    const createdUser = (created.body as { user: { id: string } }).user;
+    const createdUser = (
+      created.body as { user: { id: string; createdAt: string } }
+    ).user;
     assert(createdUser?.id, 'create should return a user id');
+    const clockDiffMs = Math.abs(
+      Date.now() - new Date(createdUser.createdAt).getTime(),
+    );
+    assert(
+      clockDiffMs < 60_000,
+      `createdAt should be the current time (off by ${clockDiffMs} ms)`,
+    );
     assert(
       (created.headers.get('x-request-id') ?? '').length > 0,
       'x-request-id should be echoed',
