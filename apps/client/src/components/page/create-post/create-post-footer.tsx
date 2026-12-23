@@ -46,6 +46,7 @@ export function CreatePostFooter({
         size="icon"
         aria-label={t("createPost.photoButton")}
         aria-pressed={photosOpen}
+        disabled={submitting}
         onClick={onOpenPhotos}
       >
         <ImageIcon />
@@ -56,6 +57,7 @@ export function CreatePostFooter({
         size="icon"
         aria-label={t("createPost.locationButton")}
         aria-pressed={locationOpen}
+        disabled={submitting}
         onClick={onToggleLocation}
       >
         <MapPinIcon />

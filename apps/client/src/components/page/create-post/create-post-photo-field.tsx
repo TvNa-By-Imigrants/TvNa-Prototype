@@ -5,16 +5,23 @@ import { Button } from "@/components/ui/button"
 import { useLanguage } from "@/i18n"
 import { cn } from "@/lib/utils"
 
-import { PHOTO_LIMIT, PHOTO_TYPES, type Photo } from "./photos"
+import {
+  PHOTO_LIMIT,
+  PHOTO_TYPES,
+  type Photo,
+  type PhotoUploadState,
+} from "./photos"
 
 export type CreatePostPhotoFieldProps = {
   photos: Photo[]
+  uploads?: Record<string, PhotoUploadState>
   onPickFiles: (files: FileList | null) => void
   onRemovePhoto: (id: string) => void
 }
 
 export function CreatePostPhotoField({
   photos,
+  uploads = {},
   onPickFiles,
   onRemovePhoto,
 }: CreatePostPhotoFieldProps) {
@@ -47,7 +54,7 @@ export function CreatePostPhotoField({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="flex w-full flex-col items-center gap-1 rounded-lg px-4 py-6 text-center transition-colors hover:bg-muted/50"
+          className="flex w-full flex-col items-center gap-1 rounded-lg px-4 py-6 text-center transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
         >
           <span className="flex size-10 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
             <ImageIcon aria-hidden="true" className="size-5" />
@@ -70,7 +77,9 @@ export function CreatePostPhotoField({
             photos.length === 1 ? "flex flex-col" : "grid grid-cols-2 gap-2",
           )}
         >
-          {photos.map((photo) => (
+          {photos.map((photo) => {
+            const upload = uploads[photo.id]
+            return (
             <div
               key={photo.id}
               className="relative overflow-hidden rounded-lg bg-muted"
@@ -83,6 +92,16 @@ export function CreatePostPhotoField({
                   photos.length === 1 ? "max-h-72" : "aspect-square",
                 )}
               />
+              {upload?.status === "uploading" ? (
+                <span className="absolute inset-x-0 bottom-0 bg-background/80 px-2 py-1 text-center text-xs text-muted-foreground">
+                  {t("createPost.photoUploading")}
+                </span>
+              ) : null}
+              {upload?.status === "failed" || upload?.status === "cancelled" ? (
+                <span className="absolute inset-x-0 bottom-0 bg-destructive/80 px-2 py-1 text-center text-xs text-destructive-foreground">
+                  {t("createPost.photoFailed")}
+                </span>
+              ) : null}
               <Button
                 type="button"
                 variant="secondary"
@@ -94,13 +113,14 @@ export function CreatePostPhotoField({
                 <XIcon />
               </Button>
             </div>
-          ))}
+            )
+          })}
           {photos.length < PHOTO_LIMIT ? (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className={cn(
-                "flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input text-muted-foreground transition-colors hover:bg-muted/50",
+                "flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input text-muted-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50",
                 isKm ? "text-sm" : "text-xs",
               )}
             >

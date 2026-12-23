@@ -6,3 +6,4 @@ export * from './posts.ts';
 export * from './comments.ts';
 export * from './notifications.ts';
 export * from './follows.ts';
+export * from './uploads.ts';

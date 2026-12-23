@@ -6,8 +6,10 @@ import { EditProfileDialog } from '@/components/page/profile'
 import type { Profile } from '@/types/profile'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
+import { ApiRequestError } from '@/lib/api'
 import { usePermissions } from '@/lib/permissions'
 import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
+import { uploadImage } from '@/lib/cloudinary-upload'
 import { updateCurrentUserProfile } from '@/lib/users-api'
 
 const navigate = vi.fn()
@@ -36,11 +38,16 @@ vi.mock('@/lib/users-api', () => ({
   updateCurrentUserProfile: vi.fn(),
 }))
 
+vi.mock('@/lib/cloudinary-upload', () => ({
+  uploadImage: vi.fn(),
+}))
+
 vi.mocked(usePermissions).mockReturnValue({
   refresh,
 } as never)
 
 const mockedUpdateProfile = vi.mocked(updateCurrentUserProfile)
+const mockedUploadImage = vi.mocked(uploadImage)
 
 const owner: Profile = {
   handle: 'dara',
@@ -115,6 +122,10 @@ beforeEach(() => {
     createdAt: '2026-01-01T00:00:00.000Z',
   }))
   routerState.pathname = '/profile'
+  mockedUploadImage.mockReset().mockResolvedValue({
+    secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/avatar/u/avatar.png',
+    uploadReceipt: 'receipt-avatar',
+  })
 })
 
 describe('EditProfileDialog', () => {
@@ -153,6 +164,8 @@ describe('EditProfileDialog', () => {
     await user.click(screen.getByRole('button', { name: appEn.profile.save }))
 
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled(), { timeout: 2000 })
+    expect(mockedUpdateProfile.mock.calls[0]?.[0]).not.toHaveProperty('image')
+    expect(mockedUpdateProfile.mock.calls[0]?.[0]).not.toHaveProperty('imageUploadReceipt')
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(navigate).toHaveBeenCalledWith({ to: '/profile/$handle', params: { handle: 'dara2' } })
   })
@@ -170,7 +183,7 @@ describe('EditProfileDialog', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it('restores the JPG/PNG picker, local preview, and helper hint', async () => {
+  it('restores the JPG/PNG/WebP picker, local preview, and helper hint', async () => {
     const createObjectURL = vi.fn(() => 'blob:http://localhost/avatar-preview')
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,
@@ -179,7 +192,7 @@ describe('EditProfileDialog', () => {
     const { container } = renderDialog()
     const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
 
-    expect(input.accept).toBe('image/jpeg,image/png')
+    expect(input.accept).toBe('image/png,image/jpeg,image/webp')
     expect(container.querySelector('input[type="url"]')).toBeNull()
     expect(screen.getByText(appEn.profile.photoHint)).toBeTruthy()
     fireEvent.change(input, {
@@ -218,7 +231,7 @@ describe('EditProfileDialog', () => {
     expect(refresh).toHaveBeenCalledOnce()
   })
 
-  it('encodes a picked photo as a persistent data URL and submits it to the API', async () => {
+  it('uploads a picked photo and submits the verified URL with its receipt', async () => {
     const user = userEvent.setup()
     renderDialog()
 
@@ -232,9 +245,89 @@ describe('EditProfileDialog', () => {
       expect(mockedUpdateProfile).toHaveBeenCalledWith(
         expect.objectContaining({
           name: owner.name,
-          image: expect.stringMatching(/^data:image\/png;base64,/),
+          image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/avatar/u/avatar.png',
+          imageUploadReceipt: 'receipt-avatar',
         }),
       ),
     )
+    expect(mockedUploadImage).toHaveBeenCalledWith(
+      file,
+      'avatar',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(JSON.stringify(mockedUpdateProfile.mock.calls[0]?.[0])).not.toContain('data:image')
+  })
+
+  it('reuses the verified avatar URL and receipt when a failed save is retried', async () => {
+    const user = userEvent.setup()
+    mockedUpdateProfile.mockRejectedValueOnce(new Error('handle already taken'))
+    renderDialog()
+
+    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
+    const file = new File(['photo-bytes'], 'avatar.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+    await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(1))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(1)
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: appEn.profile.save }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    )
+
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+    await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(2))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(1)
+    expect(mockedUpdateProfile.mock.calls[1]?.[0]).toMatchObject({
+      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/avatar/u/avatar.png',
+      imageUploadReceipt: 'receipt-avatar',
+    })
+  })
+
+  it('re-uploads the avatar when the server rejects the cached receipt', async () => {
+    const user = userEvent.setup()
+    mockedUpdateProfile.mockRejectedValueOnce(
+      new ApiRequestError('bad receipt', 'UPLOAD_RECEIPT_INVALID', 400),
+    )
+    renderDialog()
+
+    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
+    const file = new File(['photo-bytes'], 'avatar.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+    await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(1))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(1)
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: appEn.profile.save }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    )
+
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+    await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(2))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(2)
+    expect(mockedUpdateProfile.mock.calls[1]?.[0]).toMatchObject({
+      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/avatar/u/avatar.png',
+      imageUploadReceipt: 'receipt-avatar',
+    })
+  })
+
+  it('does not update the profile when the avatar upload fails', async () => {
+    const user = userEvent.setup()
+    mockedUploadImage.mockRejectedValueOnce(new Error('upload failed'))
+    renderDialog()
+
+    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
+    fireEvent.change(input, {
+      target: { files: [new File(['photo-bytes'], 'avatar.png', { type: 'image/png' })] },
+    })
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+
+    await waitFor(() => expect(mockedUploadImage).toHaveBeenCalledTimes(1))
+    expect(mockedUpdateProfile).not.toHaveBeenCalled()
   })
 })

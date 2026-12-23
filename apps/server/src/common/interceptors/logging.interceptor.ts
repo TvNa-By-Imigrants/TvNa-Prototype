@@ -12,19 +12,13 @@ import type {
 import type { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { redactRequestUrl } from '../logging/redaction.ts';
 
 function statusFromError(error: unknown): number {
   if (error instanceof HttpException) {
     return error.getStatus();
   }
   return HttpStatus.INTERNAL_SERVER_ERROR;
-}
-
-function redactShareToken(url: string): string {
-  return url.replace(
-    /(^|\/api\/v1\/plans\/shared\/)[^/?]+(?=\/|\?|$)/,
-    (_match, prefix: string) => `${prefix}[REDACTED]`,
-  );
 }
 
 @Injectable()
@@ -71,7 +65,7 @@ export class LoggingInterceptor implements NestInterceptor {
         traceId,
         userId,
         method: request.method,
-        url: redactShareToken(request.url),
+        url: redactRequestUrl(request.url),
         status,
         durationMs: Date.now() - startedAt,
       }),

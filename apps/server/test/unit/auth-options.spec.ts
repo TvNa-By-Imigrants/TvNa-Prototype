@@ -7,6 +7,7 @@ import {
   SESSION_EXPIRES_IN,
   SESSION_FRESH_AGE,
   SESSION_UPDATE_AGE,
+  bodyWritesImage,
   buildAuthOptions,
   parseTrustedOrigins,
 } from '../../src/auth-options.ts';
@@ -115,5 +116,36 @@ describe('buildAuthOptions', () => {
       httpOnly: true,
       sameSite: 'lax',
     });
+  });
+});
+
+
+describe('direct auth image write guard', () => {
+  it('detects image fields on direct auth payloads', () => {
+    expect(bodyWritesImage({ image: 'https://example.com/a.png' })).toBe(true);
+    expect(bodyWritesImage({ image: null })).toBe(true);
+    expect(bodyWritesImage({ data: { image: 'https://example.com/a.png' } })).toBe(true);
+    expect(bodyWritesImage({ name: 'Ada' })).toBe(false);
+    expect(bodyWritesImage({ data: { name: 'Ada' } })).toBe(false);
+    expect(bodyWritesImage(null)).toBe(false);
+    expect(bodyWritesImage(['image'])).toBe(false);
+  });
+
+  it('rejects direct image writes and allows ordinary profile edits', async () => {
+    const options = buildAuthOptions({}, fakeDatabase) as unknown as {
+      hooks?: { before?: (ctx: { body: unknown }) => Promise<unknown> };
+    };
+    const hook = options.hooks?.before;
+    expect(hook).toBeTypeOf('function');
+
+    await expect(hook!({ body: { image: 'data:image/png;base64,AAAA' } })).rejects.toMatchObject({
+      status: 'BAD_REQUEST',
+      body: { code: 'FIELD_NOT_EDITABLE' },
+    });
+    await expect(hook!({ body: { data: { image: 'https://example.com/a.png' } } })).rejects.toMatchObject({
+      status: 'BAD_REQUEST',
+      body: { code: 'FIELD_NOT_EDITABLE' },
+    });
+    await expect(hook!({ body: { name: 'Ada Lovelace' } })).resolves.toBeUndefined();
   });
 });

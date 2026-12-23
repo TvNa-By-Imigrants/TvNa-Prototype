@@ -2,7 +2,7 @@ import { z } from "zod"
 
 export const BODY_MAX_LENGTH = 500
 export const TITLE_MAX_LENGTH = 100
-export const PHOTO_LIMIT = 4
+export const PHOTO_LIMIT = 10
 
 export type CreatePostMessages = {
   bodyTooLong: string

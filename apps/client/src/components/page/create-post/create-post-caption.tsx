@@ -44,7 +44,7 @@ export function CreatePostCaption({
           rows={4}
           onChange={(event) => onBodyChange(event.target.value)}
           className={cn(
-            "w-full resize-none border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-0",
+            "w-full resize-none border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-0 disabled:opacity-50",
             isKm && "leading-relaxed",
           )}
         />

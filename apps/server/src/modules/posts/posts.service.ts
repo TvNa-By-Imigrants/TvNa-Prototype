@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Effect } from 'effect';
 import { sql } from 'drizzle-orm';
@@ -29,6 +29,7 @@ import {
   validatePostsQuery,
   type PostJoinRow,
 } from '../../domain/posts/posts.ts';
+import { UploadsService } from '../uploads/uploads.service.ts';
 
 export type PostsError = DomainError | DbFailure | ValidationFailure;
 
@@ -42,7 +43,11 @@ function toPgTextArray(items?: readonly string[] | string[] | null) {
 
 @Injectable()
 export class PostsService {
-  constructor(@InjectDrizzle() private readonly db: AppDatabase) {}
+  constructor(
+    @InjectDrizzle() private readonly db: AppDatabase,
+    @Inject(UploadsService)
+    private readonly uploads: UploadsService,
+  ) {}
 
   list(
     rawQuery: unknown,
@@ -214,12 +219,25 @@ export class PostsService {
       const input = yield* parse(createPostInputSchema, rawInput);
       const id = randomUUID();
       const description = (input.description ?? input.body ?? '').trim();
-      const image =
-        input.image && input.image.trim().length > 0
-          ? input.image.trim()
-          : input.photos && input.photos.length > 0
-            ? input.photos[0]!
-            : '';
+      let photos: string[] = [];
+      if (input.photos.length > 0) {
+        const uploads = self.uploads;
+        const verified = yield* Effect.forEach(
+          input.photos.map((photo, index) => ({
+            photo,
+            receipt: input.photoUploadReceipts[index] ?? '',
+          })),
+          ({ photo, receipt }) =>
+            uploads.verifyForWrite(userId, {
+              purpose: 'post',
+              secureUrl: photo,
+              uploadReceipt: receipt,
+            }),
+          { concurrency: 4 },
+        );
+        photos = verified.map((asset) => asset.secureUrl);
+      }
+      const image = photos[0] ?? '';
 
       yield* tryDb(() =>
         self.db.execute(sql`
@@ -245,7 +263,7 @@ export class PostsService {
             ${input.title ?? ''},
             ${description},
             ${image},
-            ${toPgTextArray(input.photos)},
+            ${toPgTextArray(photos)},
             ${input.location ?? null},
             ${input.locationUrl ?? null},
             ${toPgTextArray(input.tags)},

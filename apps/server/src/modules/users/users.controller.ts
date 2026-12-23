@@ -21,12 +21,12 @@ import type { PublicUser } from './users.service.ts';
 import {
   CreateUserSchema,
   SetRoleSchema,
-  UpdateUserSchema,
+  UpdateAdminUserSchema,
 } from './users.schemas.ts';
 import type {
   CreateUserInput,
   SetRoleInput,
-  UpdateUserInput,
+  UpdateAdminUserInput,
 } from './users.schemas.ts';
 
 type AuthenticatedRequest = FastifyRequest & {
@@ -77,7 +77,7 @@ export class UsersController {
   @Patch(':id')
   async update(
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(UpdateUserSchema)) input: UpdateUserInput,
+    @Body(new ZodValidationPipe(UpdateAdminUserSchema)) input: UpdateAdminUserInput,
     @Req() req: AuthenticatedRequest,
   ): Promise<{ user: PublicUser }> {
     const user = await runEffect(

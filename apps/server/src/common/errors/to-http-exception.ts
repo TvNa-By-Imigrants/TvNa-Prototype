@@ -1,10 +1,12 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
   InternalServerErrorException,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { DomainError } from '../../domain/shared/errors.ts';
@@ -21,6 +23,12 @@ export function toHttpException(error: DomainError): HttpException {
       return new NotFoundException(body);
     case 409:
       return new ConflictException(body);
+    case 429:
+      return new HttpException(body, 429);
+    case 502:
+      return new BadGatewayException(body);
+    case 503:
+      return new ServiceUnavailableException(body);
     case 500:
       return new InternalServerErrorException(body);
     default:

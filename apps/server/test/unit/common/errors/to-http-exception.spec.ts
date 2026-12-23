@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   InternalServerErrorException,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { domainError } from '../../../../src/domain/shared/errors.ts';
@@ -32,6 +35,24 @@ describe('toHttpException', () => {
   it('maps 409 to ConflictException', () => {
     expect(toHttpException(domainError('A', 'x', 409))).toBeInstanceOf(
       ConflictException,
+    );
+  });
+
+  it('maps 429 to a rate-limit HttpException', () => {
+    const exception = toHttpException(domainError('RATE_LIMITED', 'x', 429));
+    expect(exception).toBeInstanceOf(HttpException);
+    expect(exception.getStatus()).toBe(429);
+  });
+
+  it('maps 502 to BadGatewayException', () => {
+    expect(toHttpException(domainError('UPSTREAM_UNAVAILABLE', 'x', 502))).toBeInstanceOf(
+      BadGatewayException,
+    );
+  });
+
+  it('maps 503 to ServiceUnavailableException', () => {
+    expect(toHttpException(domainError('UPLOAD_NOT_CONFIGURED', 'x', 503))).toBeInstanceOf(
+      ServiceUnavailableException,
     );
   });
 

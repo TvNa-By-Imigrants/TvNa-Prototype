@@ -52,6 +52,10 @@ never include a stack trace; their message is replaced with a generic one.
 | `INTERNAL_SERVER_ERROR` | 500 | Unhandled server error (details withheld) |
 | `UPSTREAM_UNAVAILABLE` | 502 | An upstream service could not be reached |
 | `UPSTREAM_INVALID_RESPONSE` | 502 | An upstream response did not match its schema |
+| `UPLOAD_RECEIPT_INVALID` | 400 | An upload receipt is missing, invalid, expired, or does not match the write |
+| `UPLOAD_INVALID_FORMAT` | 400 | An uploaded asset is not a PNG, JPEG, or WebP image |
+| `UPLOAD_INVALID_ASSET` | 400 | An uploaded asset failed Cloudinary ownership or URL verification |
+| `UPLOAD_NOT_CONFIGURED` | 503 | Photo uploads are not configured on this server |
 
 The canonical code list lives in `@repo/contracts` (`ERROR_CODES`). Treat the
 HTTP status as a coarse category and switch on `code` for client behavior and

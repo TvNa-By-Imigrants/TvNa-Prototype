@@ -20,6 +20,7 @@ import { PostsModule } from './modules/posts/posts.module.ts';
 import { CommentsModule } from './modules/comments/comments.module.ts';
 import { NotificationsModule } from './modules/notifications/notifications.module.ts';
 import { FollowsModule } from './modules/follows/follows.module.ts';
+import { UploadsModule } from './modules/uploads/uploads.module.ts';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { FollowsModule } from './modules/follows/follows.module.ts';
     CommentsModule,
     NotificationsModule,
     FollowsModule,
+    UploadsModule,
   ],
   providers: [
     {
