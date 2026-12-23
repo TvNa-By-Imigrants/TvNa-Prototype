@@ -29,7 +29,7 @@ import { Textarea } from "@/components/ui/textarea"
 import type { Profile } from "@/types/profile"
 import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
-import { isAbortError } from "@/lib/api"
+import { ApiRequestError, isAbortError } from "@/lib/api"
 import { uploadImage } from "@/lib/cloudinary-upload"
 import { errorMessageKey } from "@/lib/error-message"
 import { usePermissions } from "@/lib/permissions"
@@ -200,6 +200,13 @@ export function EditProfileDialog({
       }
     } catch (err: unknown) {
       if (isAbortError(err)) return
+      if (
+        err instanceof ApiRequestError &&
+        (err.code === "UPLOAD_RECEIPT_INVALID" ||
+          err.code === "UPLOAD_INVALID_ASSET")
+      ) {
+        avatarUploadRef.current = null
+      }
       const key = errorMessageKey(err)
       toast.error(key ? t(key) : t("profile.updateFailed"))
     } finally {

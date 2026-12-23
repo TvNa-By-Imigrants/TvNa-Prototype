@@ -6,6 +6,7 @@ import { EditProfileDialog } from '@/components/page/profile'
 import type { Profile } from '@/types/profile'
 import { LanguageProvider } from '@/i18n'
 import { appEn } from '@/i18n/app-en'
+import { ApiRequestError } from '@/lib/api'
 import { usePermissions } from '@/lib/permissions'
 import { ProfileProvider, useProfileContext } from '@/lib/profile-context'
 import { uploadImage } from '@/lib/cloudinary-upload'
@@ -279,6 +280,36 @@ describe('EditProfileDialog', () => {
     await user.click(screen.getByRole('button', { name: appEn.profile.save }))
     await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(2))
     expect(mockedUploadImage).toHaveBeenCalledTimes(1)
+    expect(mockedUpdateProfile.mock.calls[1]?.[0]).toMatchObject({
+      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/avatar/u/avatar.png',
+      imageUploadReceipt: 'receipt-avatar',
+    })
+  })
+
+  it('re-uploads the avatar when the server rejects the cached receipt', async () => {
+    const user = userEvent.setup()
+    mockedUpdateProfile.mockRejectedValueOnce(
+      new ApiRequestError('bad receipt', 'UPLOAD_RECEIPT_INVALID', 400),
+    )
+    renderDialog()
+
+    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
+    const file = new File(['photo-bytes'], 'avatar.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+    await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(1))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(1)
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: appEn.profile.save }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    )
+
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+    await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(2))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(2)
     expect(mockedUpdateProfile.mock.calls[1]?.[0]).toMatchObject({
       image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/avatar/u/avatar.png',
       imageUploadReceipt: 'receipt-avatar',
