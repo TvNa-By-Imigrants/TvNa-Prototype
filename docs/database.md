@@ -36,6 +36,14 @@ shared environments; always commit migrations.
 that comes from `apps/server/.env` (loaded by the `db:*` scripts). In containers
 it is provided by Compose.
 
+## Time zone
+
+`timestamp` columns have no time zone and always hold UTC. The server's pool
+(`apps/server/src/database.ts`) sets every session to UTC, so `now()` is correct
+whatever the database default is; the seed scripts share that pool. Other
+connections, such as `psql` and `db:migrate`, use the database default: run
+`set time zone 'UTC';` before writing timestamps with `now()`.
+
 ## Migrations in production
 
 The server container runs `db:migrate` on startup before booting (see
