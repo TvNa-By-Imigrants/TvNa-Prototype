@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouterState } from "@tanstack/react-router"
-import { ImageIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
+import { PhotoUpload } from "@/components/molecules/form/photo-upload"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -29,6 +29,9 @@ import { Textarea } from "@/components/ui/textarea"
 import type { Profile } from "@/types/profile"
 import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
+import { ApiRequestError, isAbortError } from "@/lib/api"
+import { uploadImage } from "@/lib/cloudinary-upload"
+import { errorMessageKey } from "@/lib/error-message"
 import { usePermissions } from "@/lib/permissions"
 import { useProfileContext } from "@/lib/profile-context"
 import { updateCurrentUserProfile } from "@/lib/users-api"
@@ -37,21 +40,6 @@ import { cn } from "@/lib/utils"
 const BIO_LIMIT = 160
 const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/
 const inputClass = "h-11 rounded-lg px-3 text-base md:text-sm"
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result)
-      } else {
-        reject(new Error("Failed to read file as data URL"))
-      }
-    }
-    reader.onerror = () => reject(reader.error ?? new Error("File read error"))
-    reader.readAsDataURL(file)
-  })
-}
 
 type Values = {
   name: string
@@ -90,11 +78,21 @@ export function EditProfileDialog({
   const [saving, setSaving] = useState(false)
   const [avatarRemoved, setAvatarRemoved] = useState(false)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const uploadControllerRef = useRef<AbortController | null>(null)
+  const avatarUploadRef = useRef<{
+    file: File
+    secureUrl: string
+    uploadReceipt: string
+  } | null>(null)
 
   // Seed from the profile every time it opens, so Cancel leaves nothing behind.
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      uploadControllerRef.current?.abort()
+      uploadControllerRef.current = null
+      avatarUploadRef.current = null
+      return
+    }
     setValues({
       name: profile.name,
       handle: profile.handle,
@@ -104,8 +102,16 @@ export function EditProfileDialog({
     })
     setAvatarRemoved(false)
     setAvatarFile(null)
+    avatarUploadRef.current = null
     setErrors({})
   }, [open, profile, language])
+
+  useEffect(
+    () => () => {
+      uploadControllerRef.current?.abort()
+    },
+    [],
+  )
 
   const setValue = (
     key: "name" | "handle" | "bio" | "location",
@@ -118,17 +124,6 @@ export function EditProfileDialog({
       delete next[key]
       return next
     })
-  }
-
-  const pickPhoto = (file: File | undefined) => {
-    if (!file) return
-    if (file.type !== "image/jpeg" && file.type !== "image/png") {
-      toast.error(t("profile.photoInvalid"))
-      return
-    }
-    setAvatarRemoved(false)
-    setAvatarFile(file)
-    setValues((prev) => ({ ...prev, avatar: URL.createObjectURL(file) }))
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -150,10 +145,32 @@ export function EditProfileDialog({
     setSaving(true)
     try {
       let imagePayload: string | null | undefined
+      let imageUploadReceipt: string | undefined
       if (avatarRemoved) {
         imagePayload = null
       } else if (avatarFile) {
-        imagePayload = await fileToDataUrl(avatarFile)
+        const cached = avatarUploadRef.current
+        if (cached?.file === avatarFile) {
+          imagePayload = cached.secureUrl
+          imageUploadReceipt = cached.uploadReceipt
+        } else {
+          const controller = new AbortController()
+          uploadControllerRef.current = controller
+          try {
+            const uploaded = await uploadImage(avatarFile, "avatar", {
+              signal: controller.signal,
+            })
+            avatarUploadRef.current = {
+              file: avatarFile,
+              secureUrl: uploaded.secureUrl,
+              uploadReceipt: uploaded.uploadReceipt,
+            }
+            imagePayload = uploaded.secureUrl
+            imageUploadReceipt = uploaded.uploadReceipt
+          } finally {
+            uploadControllerRef.current = null
+          }
+        }
       }
 
       const updatedProfile = await updateCurrentUserProfile({
@@ -161,6 +178,9 @@ export function EditProfileDialog({
         bio: values.bio,
         location: values.location.trim(),
         ...(imagePayload !== undefined ? { image: imagePayload } : {}),
+        ...(imageUploadReceipt !== undefined
+          ? { imageUploadReceipt }
+          : {}),
       })
 
       updateProfile(profile.handle, {
@@ -178,8 +198,17 @@ export function EditProfileDialog({
       if (handle !== profile.handle && pathname.startsWith("/profile")) {
         navigate({ to: "/profile/$handle", params: { handle } })
       }
-    } catch {
-      toast.error(t("profile.updateFailed"))
+    } catch (err: unknown) {
+      if (isAbortError(err)) return
+      if (
+        err instanceof ApiRequestError &&
+        (err.code === "UPLOAD_RECEIPT_INVALID" ||
+          err.code === "UPLOAD_INVALID_ASSET")
+      ) {
+        avatarUploadRef.current = null
+      }
+      const key = errorMessageKey(err)
+      toast.error(key ? t(key) : t("profile.updateFailed"))
     } finally {
       setSaving(false)
     }
@@ -207,61 +236,36 @@ export function EditProfileDialog({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="flex items-center gap-3">
-              {values.avatar ? (
-                <img
-                  src={values.avatar}
-                  alt={t("profile.photoPreview")}
-                  className="size-11 shrink-0 rounded-full object-cover ring-1 ring-border"
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground"
-                >
-                  {values.name.charAt(0)}
-                </span>
-              )}
-              <div className="flex min-w-0 flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-1">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png"
-                    aria-label={t("profile.changePhoto")}
-                    className="hidden"
-                    onChange={(event) => {
-                      pickPhoto(event.target.files?.[0])
-                      event.target.value = ""
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
+            <div className="flex flex-col gap-1">
+              <PhotoUpload
+                file={avatarFile}
+                previewSrc={values.avatar}
+                fallback={
+                  <span
+                    aria-hidden="true"
+                    className="text-sm font-semibold text-secondary-foreground"
                   >
-                    <ImageIcon aria-hidden="true" className="size-4" />
-                    {t("profile.changePhoto")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setAvatarRemoved(true)
-                      setAvatarFile(null)
-                      setValues((prev) => ({ ...prev, avatar: undefined }))
-                    }}
-                  >
-                    <Trash2Icon aria-hidden="true" className="size-4" />
-                    {t("profile.removePhoto")}
-                  </Button>
-                </div>
-                <p className={cn("text-xs text-muted-foreground", language === "km" && "leading-relaxed")}>
-                  {t("profile.photoHint")}
-                </p>
-              </div>
+                    {values.name.charAt(0)}
+                  </span>
+                }
+                showRemove
+                disabled={saving}
+                loading={saving && Boolean(avatarFile)}
+                onFileChange={(file) => {
+                  avatarUploadRef.current = null
+                  if (!file) {
+                    setAvatarRemoved(true)
+                    setAvatarFile(null)
+                    setValues((prev) => ({ ...prev, avatar: undefined }))
+                    return
+                  }
+                  setAvatarRemoved(false)
+                  setAvatarFile(file)
+                }}
+              />
+              <p className={cn("text-xs text-muted-foreground", language === "km" && "leading-relaxed")}>
+                {t("profile.photoHint")}
+              </p>
             </div>
 
             <FieldGroup className="gap-3">

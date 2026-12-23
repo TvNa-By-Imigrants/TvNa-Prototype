@@ -17,7 +17,9 @@ import {
 import { DEFAULT_ROLE, isKnownRole } from '../../auth/rbac.ts';
 import { COOKIE_CACHE_MAX_AGE } from '../../auth-options.ts';
 import { domainError, type DomainError } from '../../domain/shared/errors.ts';
+import { parseDbTimestamp } from '../../domain/shared/timestamps.ts';
 import { SessionRevocationService } from '../auth/session-revocation.service.ts';
+import { UploadsService } from '../uploads/uploads.service.ts';
 import type { CreateUserInput, UpdateUserInput } from './users.schemas.ts';
 
 type UserError = DomainError | DbFailure;
@@ -70,7 +72,7 @@ type UserRow = {
   location: string | null;
   followers_count: number;
   following_count: number;
-  created_at: Date;
+  created_at: Date | string;
 };
 
 type UserProfileRow = Pick<
@@ -101,7 +103,7 @@ function toPublicUser(row: UserRow): PublicUser {
     image: row.image,
     bio: row.bio,
     location: row.location,
-    createdAt: row.created_at,
+    createdAt: parseDbTimestamp(row.created_at),
   };
 }
 
@@ -117,7 +119,7 @@ function toUserProfile(row: UserProfileRow): UserProfile {
     location: row.location,
     followersCount: Number(row.followers_count ?? 0),
     followingCount: Number(row.following_count ?? 0),
-    createdAt: row.created_at,
+    createdAt: parseDbTimestamp(row.created_at),
   };
 }
 
@@ -133,6 +135,8 @@ export class AppUsersService {
     @InjectDrizzle() private readonly db: AppDatabase,
     @Inject(SessionRevocationService)
     private readonly revocation: SessionRevocationService,
+    @Inject(UploadsService)
+    private readonly uploads: UploadsService,
   ) {}
 
   create(
@@ -164,7 +168,7 @@ export class AppUsersService {
                 values
                   (${userId}, ${input.name}, ${email}, true, ${role},
                    ${input.firstName ?? null}, ${input.lastName ?? null},
-                   ${input.image ?? null}, now(), now())
+                   ${null}, now(), now())
                 returning *
               `),
             ),
@@ -286,6 +290,34 @@ export class AppUsersService {
   ): Effect.Effect<PublicUser, UserError> {
     const self = this;
     return Effect.gen(function* () {
+      let verifiedImage: string | undefined;
+      if (typeof input.image === 'string') {
+        const receipt = input.imageUploadReceipt;
+        if (!receipt) {
+          return yield* Effect.fail(
+            domainError(
+              ERROR_CODES.UPLOAD_RECEIPT_INVALID,
+              'Upload receipt is invalid or expired',
+              400,
+            ),
+          );
+        }
+        const verified = yield* self.uploads.verifyForWrite(id, {
+          purpose: 'avatar',
+          secureUrl: input.image,
+          uploadReceipt: receipt,
+        });
+        verifiedImage = verified.secureUrl;
+      } else if (input.imageUploadReceipt !== undefined) {
+        return yield* Effect.fail(
+          domainError(
+            ERROR_CODES.UPLOAD_RECEIPT_INVALID,
+            'Upload receipt does not match the profile update',
+            400,
+          ),
+        );
+      }
+
       const sets: SQL[] = [];
       if (input.name !== undefined) sets.push(sql`name = ${input.name}`);
       if (input.handle !== undefined) sets.push(sql`handle = ${input.handle}`);
@@ -293,7 +325,8 @@ export class AppUsersService {
         sets.push(sql`first_name = ${input.firstName}`);
       if (input.lastName !== undefined)
         sets.push(sql`last_name = ${input.lastName}`);
-      if (input.image !== undefined) sets.push(sql`image = ${input.image}`);
+      if (input.image !== undefined)
+        sets.push(sql`image = ${verifiedImage ?? input.image}`);
       if (input.bio !== undefined) sets.push(sql`bio = ${input.bio}`);
       if (input.location !== undefined)
         sets.push(sql`location = ${input.location}`);

@@ -38,6 +38,7 @@ export async function updateCurrentUserProfile(
     name: string;
     handle?: string;
     image?: string | null;
+    imageUploadReceipt?: string;
     bio: string;
     location: string;
   },

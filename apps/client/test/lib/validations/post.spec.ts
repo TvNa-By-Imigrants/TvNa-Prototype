@@ -13,7 +13,8 @@ const mockMessages: CreatePostMessages = {
   emptyPost: "Post cannot be empty.",
   invalidUrl: "Please enter a valid URL.",
   locationNameRequired: "Please enter a location name for this link.",
-  tooManyPhotos: "You can add up to 4 photos.",
+  titleTooLong: "Title exceeds 100 characters.",
+  tooManyPhotos: "You can add up to 10 photos.",
 }
 
 describe("post validation schema", () => {
@@ -73,7 +74,7 @@ describe("post validation schema", () => {
     }
   })
 
-  it("fails when photos exceed PHOTO_LIMIT (4)", () => {
+  it("fails when photos exceed PHOTO_LIMIT (10)", () => {
     const photos = Array.from({ length: PHOTO_LIMIT + 1 }, (_, i) => ({
       id: `p-${i}`,
       src: `blob:p-${i}`,
@@ -88,6 +89,15 @@ describe("post validation schema", () => {
     if (!result.success) {
       expect(result.error.issues[0]?.message).toBe(mockMessages.tooManyPhotos)
     }
+  })
+
+  it("accepts exactly PHOTO_LIMIT photos", () => {
+    const photos = Array.from({ length: PHOTO_LIMIT }, (_, i) => ({
+      id: `p-${i}`,
+      src: `blob:p-${i}`,
+    }))
+
+    expect(createPostFormSchema(mockMessages).safeParse({ body: "Ten", photos }).success).toBe(true)
   })
 
   it("passes when location is completely optional/empty", () => {
@@ -159,5 +169,24 @@ describe("isValidHttpUrl helper", () => {
     expect(isValidHttpUrl("ftp://files.example.com")).toBe(false)
     expect(isValidHttpUrl("javascript:alert(1)")).toBe(false)
     expect(isValidHttpUrl("not-a-url")).toBe(false)
+  })
+})
+
+describe("post title limit (D26)", () => {
+  const schema = createPostFormSchema(mockMessages)
+
+  it("reports the title message past 100 characters", () => {
+    const result = schema.safeParse({ title: "a".repeat(101), body: "Hello" })
+
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      mockMessages.titleTooLong,
+    ])
+  })
+
+  it("trims before measuring the title", () => {
+    const result = schema.safeParse({ title: `  ${"a".repeat(100)}  `, body: "Hello" })
+
+    expect(result.success).toBe(true)
   })
 })

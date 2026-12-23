@@ -76,6 +76,22 @@ describe('LoggingInterceptor', () => {
     expect(payload.url).not.toContain('secret-token');
   });
 
+  it('redacts upload receipts and signatures from request URLs', async () => {
+    const logSpy = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    const { context } = createContext();
+    const request = context.switchToHttp().getRequest() as { url: string };
+    request.url = '/api/v1/uploads/verify?uploadReceipt=secret-receipt&signature=secret-signature';
+    const next = { handle: () => of({ ok: true }) } as CallHandler;
+
+    await firstValueFrom(new LoggingInterceptor().intercept(context, next));
+
+    const payload = JSON.parse(logSpy.mock.calls[0][0] as string);
+    expect(payload.url).toBe(
+      '/api/v1/uploads/verify?uploadReceipt=[REDACTED]&signature=[REDACTED]',
+    );
+    expect(payload.url).not.toContain('secret-');
+  });
+
   it('passes through non-http contexts', () => {
     const { context } = createContext('rpc');
     const next = { handle: () => of('rpc-result') } as CallHandler;

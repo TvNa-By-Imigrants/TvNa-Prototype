@@ -23,7 +23,7 @@ export function runInTransaction<A, E>(
   return tryDb(() =>
     db.transaction(async (tx) => {
       const result = await Effect.runPromise(
-        Effect.result(body(tx as unknown as EffectTransactionClient)),
+        Effect.result(body(tx)),
       );
       if (result._tag === 'Failure') {
         throw new EffectRollback(result.failure);

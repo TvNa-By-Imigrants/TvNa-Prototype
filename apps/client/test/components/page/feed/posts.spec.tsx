@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 
@@ -7,8 +7,9 @@ import {
   FeedPostCard,
   PostCommentsDialog,
 } from "@/components/page/feed/posts"
-import type { FeedComment } from "@/components/page/feed/comments"
+import type { FeedComment } from "@/components/organisms/post-comments"
 import type { FeedPost } from "@/data"
+import { resetCommentDrafts } from "@/features/feed"
 import { LanguageProvider } from "@/i18n"
 
 vi.mock("sonner", () => ({
@@ -50,6 +51,8 @@ const mockComments: FeedComment[] = [
   },
 ]
 
+beforeEach(() => resetCommentDrafts())
+
 describe("FeedPostCard & PostCommentsDialog", () => {
   const originalNavigator = { ...globalThis.navigator }
 
@@ -72,6 +75,7 @@ describe("FeedPostCard & PostCommentsDialog", () => {
         <FeedPostCard
           post={mockPost}
           commentCount={24}
+          liked={false}
           onOpenComments={vi.fn()}
         />
       </LanguageProvider>,
@@ -106,6 +110,7 @@ describe("FeedPostCard & PostCommentsDialog", () => {
         <FeedPostCard
           post={postWithCustomUrl}
           commentCount={10}
+          liked={false}
           onOpenComments={vi.fn()}
         />
       </LanguageProvider>,
@@ -117,15 +122,16 @@ describe("FeedPostCard & PostCommentsDialog", () => {
     expect(screen.queryByText("https://maps.app.goo.gl/riverside123")).toBeNull()
   })
 
-  it("toggles like optimistically and calls onLikeToggle", async () => {
+  it("renders controlled liked state and calls onLikeToggle with the next value", async () => {
     const user = userEvent.setup()
     const onLikeToggle = vi.fn()
 
-    render(
+    const { rerender } = render(
       <LanguageProvider>
         <FeedPostCard
           post={mockPost}
           commentCount={24}
+          liked={false}
           onLikeToggle={onLikeToggle}
           onOpenComments={vi.fn()}
         />
@@ -138,15 +144,22 @@ describe("FeedPostCard & PostCommentsDialog", () => {
 
     await user.click(likeBtn)
 
-    expect(likeBtn.getAttribute("aria-pressed")).toBe("true")
-    expect(likeBtn.textContent).toContain("129")
     expect(onLikeToggle).toHaveBeenCalledWith("feed-test-1", true)
 
-    await user.click(likeBtn)
+    rerender(
+      <LanguageProvider>
+        <FeedPostCard
+          post={mockPost}
+          commentCount={24}
+          liked={true}
+          onLikeToggle={onLikeToggle}
+          onOpenComments={vi.fn()}
+        />
+      </LanguageProvider>,
+    )
 
-    expect(likeBtn.getAttribute("aria-pressed")).toBe("false")
-    expect(likeBtn.textContent).toContain("128")
-    expect(onLikeToggle).toHaveBeenCalledWith("feed-test-1", false)
+    expect(likeBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(likeBtn.textContent).toContain("129")
   })
 
   it("triggers onOpenComments when clicking the comment button", async () => {
@@ -158,6 +171,7 @@ describe("FeedPostCard & PostCommentsDialog", () => {
         <FeedPostCard
           post={mockPost}
           commentCount={24}
+          liked={false}
           onOpenComments={onOpenComments}
         />
       </LanguageProvider>,
@@ -190,6 +204,7 @@ describe("FeedPostCard & PostCommentsDialog", () => {
         <FeedPostCard
           post={mockPost}
           commentCount={24}
+          liked={false}
           onOpenComments={vi.fn()}
         />
       </LanguageProvider>,
@@ -204,12 +219,13 @@ describe("FeedPostCard & PostCommentsDialog", () => {
 
   it("renders comments dialog and handles submitting a comment", async () => {
     const user = userEvent.setup()
-    const onSubmitComment = vi.fn()
+    const onSubmitComment = vi.fn().mockResolvedValue(true)
 
     render(
       <LanguageProvider>
         <PostCommentsDialog
           post={mockPost}
+          ownerId={null}
           comments={mockComments}
           commentCount={1}
           open={true}
@@ -229,5 +245,55 @@ describe("FeedPostCard & PostCommentsDialog", () => {
     await user.click(submitBtn)
 
     expect(onSubmitComment).toHaveBeenCalledWith(mockPost, "Looks amazing!")
+  })
+
+  it("keeps the text and re-enables Send when the submit callback rejects", async () => {
+    const user = userEvent.setup()
+    const onSubmitComment = vi.fn().mockRejectedValue(new Error("boom"))
+
+    render(
+      <LanguageProvider>
+        <PostCommentsDialog
+          post={mockPost}
+          ownerId="u1"
+          comments={mockComments}
+          commentCount={1}
+          open={true}
+          onOpenChange={vi.fn()}
+          onSubmitComment={onSubmitComment}
+        />
+      </LanguageProvider>,
+    )
+
+    const input = screen.getByPlaceholderText<HTMLInputElement>(/write a comment/i)
+    await user.type(input, "Looks amazing!")
+    const submitBtn = screen.getByRole<HTMLButtonElement>("button", { name: /^post$/i })
+    await user.click(submitBtn)
+
+    await waitFor(() => expect(submitBtn.disabled).toBe(false))
+    expect(input.value).toBe("Looks amazing!")
+  })
+})
+
+describe("FeedPostCard count formatting characterization (T14)", () => {
+  beforeEach(() => {
+    localStorage.setItem("tvna-language", "en")
+    vi.clearAllMocks()
+  })
+
+  it("abbreviates counts of 1000 and above with a k suffix", () => {
+    render(
+      <LanguageProvider>
+        <FeedPostCard
+          post={{ ...mockPost, stats: { ...mockPost.stats, likes: 1500, comments: 1000 } }}
+          commentCount={1000}
+          liked={false}
+          onOpenComments={vi.fn()}
+        />
+      </LanguageProvider>,
+    )
+
+    expect(screen.getByText("1.5k")).toBeTruthy()
+    expect(screen.getByText("1k")).toBeTruthy()
   })
 })

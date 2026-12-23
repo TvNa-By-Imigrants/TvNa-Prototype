@@ -21,6 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: node scripts/dead-code-audit.mjs
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
@@ -50,7 +51,6 @@ jobs:
       TRUSTED_ORIGINS: http://localhost:3000
       ADMIN_EMAIL: admin@example.com
       ADMIN_PASSWORD: CI-Password-123!
-      POKEAPI_BASE_URL: https://pokeapi.co/api/v2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,8 +59,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build -w @repo/contracts
+      # A non-UTC default proves the server sets its own session time zone.
+      - run: psql "$DATABASE_URL" -c "alter database app set timezone to 'Asia/Phnom_Penh'"
       - run: npm run db:migrate -w @repo/server
       - run: npm run seed:admin -w @repo/server
       - run: npm run test:e2e -w @repo/server
       - run: npm run test:e2e:users -w @repo/server
-      - run: npm run test:e2e:pokemon -w @repo/server

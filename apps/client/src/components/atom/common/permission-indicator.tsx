@@ -1,5 +1,5 @@
 import { EyeIcon } from "lucide-react"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 export type PermissionIndicatorProps = {
   label: string

@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { admin } from 'better-auth/plugins/admin';
 import { bearer } from 'better-auth/plugins/bearer';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -23,6 +24,30 @@ export interface AuthEnv {
   readonly nodeEnv?: string;
 }
 
+export function bodyWritesImage(body: unknown): boolean {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return false;
+  }
+  const record = body as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(record, 'image')) return true;
+  const data = record.data;
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    !Array.isArray(data) &&
+    Object.prototype.hasOwnProperty.call(data, 'image')
+  );
+}
+
+const rejectDirectImageWrites = createAuthMiddleware(async (ctx) => {
+  if (bodyWritesImage(ctx.body)) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'FIELD_NOT_EDITABLE',
+      message: 'Image updates require a verified upload',
+    });
+  }
+});
+
 export function parseTrustedOrigins(raw: string | undefined): string[] {
   const origins = (raw ?? '')
     .split(',')
@@ -37,6 +62,9 @@ export function buildAuthOptions(env: AuthEnv, database: DrizzleDatabase) {
 
   return {
     appName: env.appName || 'TvNa',
+    hooks: {
+      before: rejectDirectImageWrites,
+    },
     baseURL: env.baseURL || DEFAULT_ORIGIN,
     secret: env.secret,
     trustedOrigins: parseTrustedOrigins(env.trustedOrigins),

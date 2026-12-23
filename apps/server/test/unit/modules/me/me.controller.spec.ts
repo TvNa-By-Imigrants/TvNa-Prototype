@@ -52,7 +52,7 @@ describe('MeController.getMe', () => {
       role: 'user',
       firstName: 'Ada',
       handle: 'ada',
-      permissions: ['pokemon:read'],
+      permissions: [],
     });
     expect(result.user).not.toHaveProperty('banned');
     expect(authService.api.getSession).not.toHaveBeenCalled();

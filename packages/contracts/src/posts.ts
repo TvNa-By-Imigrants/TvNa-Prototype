@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isCloudinaryImageUrl } from './uploads.ts';
 
 export const postAuthorSchema = z.object({
   id: z.string(),
@@ -76,13 +77,24 @@ function isValidHttpUrl(urlString: string): boolean {
   return /^https?:\/\/.+/i.test(trimmed);
 }
 
+export const MAX_POST_PHOTOS = 10;
+
 export const createPostInputSchema = z
   .object({
     title: z.string().trim().max(100).optional().default(''),
     description: z.string().trim().max(500).optional(),
     body: z.string().trim().max(500).optional(),
     image: z.string().trim().optional().default(''),
-    photos: z.array(z.string().trim()).max(4).optional().default([]),
+    photos: z
+      .array(z.string().trim())
+      .max(MAX_POST_PHOTOS)
+      .optional()
+      .default([]),
+    photoUploadReceipts: z
+      .array(z.string().trim().min(1))
+      .max(MAX_POST_PHOTOS)
+      .optional()
+      .default([]),
     location: z.string().trim().nullable().optional(),
     locationUrl: z.string().trim().nullable().optional(),
     tags: z.array(z.string().trim()).max(20).optional().default([]),
@@ -95,6 +107,40 @@ export const createPostInputSchema = z
         code: 'custom',
         message: 'Post must have content or at least one photo',
         path: ['description'],
+      });
+    }
+
+    data.photos.forEach((photo, index) => {
+      if (!isCloudinaryImageUrl(photo)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Photos must be uploaded Cloudinary image URLs',
+          path: ['photos', index],
+        });
+      }
+    });
+
+    if (data.photos.length === 0 && data.image.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Image requires at least one photo',
+        path: ['image'],
+      });
+    }
+
+    if (data.photos.length > 0 && data.image !== data.photos[0]) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Image must match the first photo',
+        path: ['image'],
+      });
+    }
+
+    if (data.photoUploadReceipts.length !== data.photos.length) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'One upload receipt is required for each photo',
+        path: ['photoUploadReceipts'],
       });
     }
 

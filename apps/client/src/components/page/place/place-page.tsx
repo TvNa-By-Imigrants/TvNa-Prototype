@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { useInfiniteQuery } from "@tanstack/react-query"
 import {
   AlertCircleIcon,
   CheckCircle2Icon,
@@ -21,9 +20,9 @@ import {
 } from "@/components/ui/input-group"
 import { PlaceCardSkeleton } from "@/components/atom/common"
 import { placeCategories } from "./place-categories"
+import { usePlaces } from "@/features/places"
 import { useLanguage } from "@/i18n"
 import { usePlan } from "@/lib/plan-context"
-import { fetchPlaces } from "@/lib/places-api"
 import { cn } from "@/lib/utils"
 import type { Place } from "@repo/contracts"
 import { PlaceDetailPage } from "@/components/page/place-detail"
@@ -64,24 +63,9 @@ export function PlacePage() {
     isLoading,
     isError,
     refetch,
-  } = useInfiniteQuery({
-    queryKey: [
-      "places",
-      {
-        q: debouncedSearchQuery || undefined,
-        category_id: selectedCategory === "all" ? undefined : selectedCategory,
-      },
-    ],
-    queryFn: ({ pageParam = 1 }) =>
-      fetchPlaces({
-        q: debouncedSearchQuery || undefined,
-        category_id: selectedCategory === "all" ? undefined : selectedCategory,
-        page: pageParam,
-        limit: PAGE_SIZE,
-      }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage) =>
-      lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined,
+  } = usePlaces({
+    q: debouncedSearchQuery || undefined,
+    category_id: selectedCategory === "all" ? undefined : selectedCategory,
   })
 
   // Flatten places across pages

@@ -55,6 +55,26 @@ describe('users-api', () => {
     });
   });
 
+  it('sends the avatar receipt alongside the verified image URL', async () => {
+    mockedApiRequest.mockResolvedValueOnce({ user: profile });
+
+    await updateCurrentUserProfile({
+      name: 'Ada',
+      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/avatar/u/a.png',
+      imageUploadReceipt: 'receipt-1',
+      bio: 'A profile bio',
+      location: 'London',
+    });
+
+    expect(mockedApiRequest).toHaveBeenCalledWith('/api/v1/users/me', {
+      method: 'PUT',
+      body: expect.objectContaining({
+        image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/avatar/u/a.png',
+        imageUploadReceipt: 'receipt-1',
+      }),
+    });
+  });
+
   it('sends null to remove an avatar', async () => {
     mockedApiRequest.mockResolvedValueOnce({
       user: { ...profile, image: null, bio: 'A profile bio', location: 'London' },

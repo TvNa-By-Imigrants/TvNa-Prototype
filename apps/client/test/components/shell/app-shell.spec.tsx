@@ -18,7 +18,6 @@ const currentLocation = vi.hoisted(() => ({
   pathname: '/',
   search: {} as Record<string, unknown>,
 }))
-const authOnly = vi.hoisted(() => ({ value: false }))
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) => (
@@ -31,9 +30,7 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: (opts?: { select?: (s: unknown) => unknown }) =>
     opts?.select
       ? opts.select({
-          matches: [
-            { routeId: authOnly.value ? '/_authenticated/pokemon' : '/' },
-          ],
+          matches: [{ routeId: '/' }],
           location: currentLocation,
         })
       : {},
@@ -67,6 +64,7 @@ vi.mock('@/lib/permissions', () => ({
     isLoading: false,
     has: () => false,
     refresh,
+    clear: vi.fn(),
   }),
 }))
 
@@ -108,12 +106,25 @@ function OwnerProfileProbe() {
   )
 }
 
-function renderShell(probe = false) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
+function EntryProbe({ handles }: { handles: string[] }) {
+  const { getProfile } = useProfileContext()
+  return (
+    <>
+      {handles.map((handle) => (
+        <output key={handle} data-testid={`entry-${handle}`}>
+          {JSON.stringify(getProfile(handle) ?? null)}
+        </output>
+      ))}
+    </>
+  )
+}
 
-  return render(
+function entry(handle: string) {
+  return JSON.parse(screen.getByTestId(`entry-${handle}`).textContent ?? 'null')
+}
+
+function shellTree(queryClient: QueryClient, probe: boolean, entries: string[]) {
+  return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
         <ProfileProvider>
@@ -121,10 +132,22 @@ function renderShell(probe = false) {
             <p>page content</p>
           </AppShell>
           {probe ? <OwnerProfileProbe /> : null}
+          {entries.length > 0 ? <EntryProbe handles={entries} /> : null}
         </ProfileProvider>
       </LanguageProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+}
+
+function renderShell(probe = false, entries: string[] = []) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const view = render(shellTree(queryClient, probe, entries))
+  return {
+    ...view,
+    rerenderShell: () => view.rerender(shellTree(queryClient, probe, entries)),
+  }
 }
 
 /** The header's Create post button, not the mobile bar's. */
@@ -150,6 +173,12 @@ async function confirmSignOut(user: ReturnType<typeof userEvent.setup>) {
 describe('AppShell auth dialogs', () => {
   beforeEach(() => {
     localStorage.setItem('tvna-language', 'en')
+    session.user = {
+      id: 'u1',
+      name: 'Sok',
+      email: 'sok@b.test',
+      image: 'https://cdn.example.test/avatar.png',
+    }
     navigate.mockReset()
     refresh.mockReset().mockResolvedValue(undefined)
     mockedSignOut.mockReset().mockResolvedValue(undefined)
@@ -160,7 +189,6 @@ describe('AppShell auth dialogs', () => {
     historyReplace.mockReset()
     currentLocation.pathname = '/'
     currentLocation.search = {}
-    authOnly.value = false
     signedIn.value = true
   })
 
@@ -232,6 +260,32 @@ describe('AppShell auth dialogs', () => {
     expect(screen.getByTestId('dara-profile').textContent).not.toContain(
       'https://cdn.example.test/avatar.png',
     )
+  })
+
+  it('clears owner on the owner entry when the session signs out', async () => {
+    const view = renderShell(false, ['u1'])
+
+    await waitFor(() => expect(entry('u1')?.owner).toBe(true))
+
+    signedIn.value = false
+    view.rerenderShell()
+
+    await waitFor(() => expect(entry('u1')?.owner).toBe(false))
+    expect(entry('u1').name).toBe('Sok')
+  })
+
+  it('moves owner to the new user on an in-place account switch', async () => {
+    const view = renderShell(false, ['u1', 'u2'])
+
+    await waitFor(() => expect(entry('u1')?.owner).toBe(true))
+    expect(entry('u2')).toBeNull()
+
+    session.user = { id: 'u2', name: 'Mey', email: 'mey@b.test', image: null }
+    view.rerenderShell()
+
+    await waitFor(() => expect(entry('u2')?.owner).toBe(true))
+    expect(entry('u2').name).toBe('Mey')
+    expect(entry('u1').owner).toBe(false)
   })
 
   it('redirects to the public landing page after signing out', async () => {

@@ -1,10 +1,9 @@
-import { useQuery } from "@tanstack/react-query"
 import { AlertCircleIcon, MapPinIcon, NavigationIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { usePlace } from "@/features/places"
 import { useLanguage } from "@/i18n"
-import { fetchPlaceById } from "@/lib/places-api"
 
 const DEFAULT_CENTER = "11.5564,104.9282"
 
@@ -15,11 +14,7 @@ export type MapPageProps = {
 export function MapPage({ placeId }: MapPageProps) {
   const { t } = useLanguage()
 
-  const { data: place, isPending, isError } = useQuery({
-    queryKey: ["place", placeId],
-    queryFn: () => fetchPlaceById(placeId as string),
-    enabled: Boolean(placeId),
-  })
+  const { data: place, isPending, isError } = usePlace(placeId)
 
   const coordinates =
     place?.lat != null && place?.lng != null

@@ -119,63 +119,6 @@ describe('FeedCard', () => {
     })
   })
 
-  it('toggles like state instantly with an optimistic UI update', async () => {
-    const user = userEvent.setup()
-    const onLikeToggle = vi.fn()
-
-    render(
-      <LanguageProvider>
-        <FeedCard post={mockPost} onLikeToggle={onLikeToggle} />
-      </LanguageProvider>,
-    )
-
-    const likeBtn = screen.getByRole('button', { name: /like/i })
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(likeBtn.textContent).toContain('10')
-
-    // Click to like
-    await user.click(likeBtn)
-
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(likeBtn.textContent).toContain('11')
-    expect(onLikeToggle).toHaveBeenCalledWith('p1', true)
-
-    // Click to unlike
-    await user.click(likeBtn)
-
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(likeBtn.textContent).toContain('10')
-    expect(onLikeToggle).toHaveBeenCalledWith('p1', false)
-  })
-
-  it('supports controlled liked state', async () => {
-    const user = userEvent.setup()
-    const onLikeToggle = vi.fn()
-
-    const { rerender } = render(
-      <LanguageProvider>
-        <FeedCard post={mockPost} liked={false} onLikeToggle={onLikeToggle} />
-      </LanguageProvider>,
-    )
-
-    const likeBtn = screen.getByRole('button', { name: /like/i })
-    expect(likeBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(likeBtn.textContent).toContain('10')
-
-    await user.click(likeBtn)
-    expect(onLikeToggle).toHaveBeenCalledWith('p1', true)
-
-    // Controlled parent updates prop
-    rerender(
-      <LanguageProvider>
-        <FeedCard post={mockPost} liked={true} onLikeToggle={onLikeToggle} />
-      </LanguageProvider>,
-    )
-
-    expect(screen.getByRole('button', { name: /unlike/i }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('button', { name: /unlike/i }).textContent).toContain('11')
-  })
-
   it('opens native share dialog when navigator.share is available', async () => {
     const user = userEvent.setup()
     const shareMock = vi.fn().mockResolvedValue(undefined)
@@ -235,5 +178,38 @@ describe('FeedCard', () => {
 
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('/feed#p1'))
     expect(toast.success).toHaveBeenCalledWith('Post link copied to clipboard')
+  })
+})
+
+describe('FeedCard count formatting characterization (T14)', () => {
+  beforeEach(() => {
+    localStorage.setItem('tvna-language', 'en')
+    vi.clearAllMocks()
+  })
+
+  it('abbreviates counts of 1000 and above with a k suffix', () => {
+    render(
+      <LanguageProvider>
+        <FeedCard
+          post={{ ...mockPost, stats: { ...mockPost.stats, likes: 1500, comments: 1000 } }}
+        />
+      </LanguageProvider>,
+    )
+
+    expect(screen.getByText('1.5k')).toBeTruthy()
+    expect(screen.getByText('1k')).toBeTruthy()
+  })
+
+  it('renders counts below 1000 as plain numbers', () => {
+    render(
+      <LanguageProvider>
+        <FeedCard
+          post={{ ...mockPost, stats: { ...mockPost.stats, likes: 999, comments: 0 } }}
+        />
+      </LanguageProvider>,
+    )
+
+    expect(screen.getByText('999')).toBeTruthy()
+    expect(screen.getByText('0')).toBeTruthy()
   })
 })

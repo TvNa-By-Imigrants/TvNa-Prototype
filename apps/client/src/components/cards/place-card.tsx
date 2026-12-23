@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/card"
 import type { Place } from "@repo/contracts"
 import { useLanguage } from "@/i18n"
+import { isOpen24Hours } from "@/lib/place-hours"
 import { cn } from "@/lib/utils"
 
 export type PlaceCardProps = {
@@ -37,8 +38,7 @@ export function PlaceCard({
 }: PlaceCardProps) {
   const { language, t } = useLanguage()
   const navigate = useNavigate()
-  const show24Hours =
-    place.is24Hours === true || place.hours?.toLowerCase() === "24 hours"
+  const show24Hours = isOpen24Hours(place)
 
   const handleCardClick = () => {
     if (onClick) {

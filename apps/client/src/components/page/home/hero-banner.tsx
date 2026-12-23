@@ -4,7 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon, SparklesIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useLanguage } from "@/i18n"
+import { useLanguage, type TranslationKey } from "@/i18n"
 import { cn } from "@/lib/utils"
 
 export type HeroBannerProps = {
@@ -14,11 +14,9 @@ export type HeroBannerProps = {
 type SlideItem = {
   id: string
   isBrandSlide?: boolean
-  badgeKey?: string
-  headlineKey?: string
+  headlineKey?: TranslationKey
   headlineText?: string
-  taglineKey?: string
-  taglineText?: string
+  taglineKey?: TranslationKey
   meta?: string
   image: string
 }
@@ -34,28 +32,28 @@ const slides: SlideItem[] = [
   {
     id: "tsutaya-cafe",
     headlineText: "Tatsuya Bookstore Cafe",
-    taglineText: "ហាងសៀវភៅ និងកាហ្វេ សម្រាប់អាន និងធ្វើការយ៉ាងស្ងប់ស្ងាត់",
+    taglineKey: "discovery.taglineTsutaya",
     meta: "BKK1 · Bookstore Cafe",
     image: "https://res.cloudinary.com/daqze8ogx/image/upload/v1795371423/vntoncedkjvhc511pjtg.webp",
   },
   {
     id: "kaixin-hotpot",
     headlineText: "Kaixin Hotpot",
-    taglineText: "ស៊ុបក្ដៅរសជាតិដើមដ៏ឈ្ងុយឆ្ងាញ់នៅ Fun Mall",
+    taglineKey: "discovery.taglineKaixin",
     meta: "Toul Kork · Restaurant",
     image: "https://res.cloudinary.com/daqze8ogx/image/upload/v1795371412/v1s5lmz8pbzd1dl7ll3m.webp",
   },
   {
     id: "coconut-park",
     headlineText: "Coconut Park Cafe",
-    taglineText: "សួនកម្សាន្តធម្មជាតិ និងកាហ្វេមាត់ទឹកដ៏ត្រជាក់",
+    taglineKey: "discovery.taglineCoconutPark",
     meta: "Chamkar Mon · Park & Cafe",
     image: "https://res.cloudinary.com/daqze8ogx/image/upload/v1795371403/yshym1x7gt5n7zvuan7i.webp",
   },
   {
     id: "funnifun-arcade",
     headlineText: "Funnifun Arcade",
-    taglineText: "កន្លែងកម្សាន្តចាប់តុក្កតា និងហ្គេមប្លែកៗ",
+    taglineKey: "discovery.taglineFunnifun",
     meta: "BKK1 · Arcade & Games",
     image: "https://res.cloudinary.com/daqze8ogx/image/upload/v1795371410/urxupkkd3dtlbixytj3u.webp",
   },
@@ -95,8 +93,8 @@ export function HeroBanner({ className }: HeroBannerProps) {
 
   return (
     <section
-      aria-label="Hero promotion slider"
-      aria-roledescription="carousel"
+      aria-label={t("discovery.carouselLabel")}
+      aria-roledescription={t("discovery.carouselRole")}
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       className={cn(
@@ -110,15 +108,17 @@ export function HeroBanner({ className }: HeroBannerProps) {
         style={{ transform: `translateX(-${currentIndex * 100}%)` }}
       >
         {slides.map((slide, index) => {
-          const headline = slide.headlineKey ? t(slide.headlineKey as any) : slide.headlineText
-          const tagline = slide.taglineKey ? t(slide.taglineKey as any) : slide.taglineText
+          const headline = slide.headlineKey ? t(slide.headlineKey) : slide.headlineText
+          const tagline = slide.taglineKey ? t(slide.taglineKey) : undefined
 
           return (
             <div
               key={slide.id}
               role="group"
-              aria-roledescription="slide"
-              aria-label={`Slide ${index + 1} of ${slides.length}`}
+              aria-roledescription={t("discovery.slideRole")}
+              aria-label={t("discovery.slideLabel")
+                .replace("{current}", String(index + 1))
+                .replace("{total}", String(slides.length))}
               className="relative flex h-full min-w-full flex-col justify-end overflow-hidden p-5 sm:p-6 lg:p-8"
             >
               {/* Slide Background Image */}
@@ -192,7 +192,7 @@ export function HeroBanner({ className }: HeroBannerProps) {
         variant="ghost"
         size="icon"
         onClick={handlePrev}
-        aria-label="Previous slide"
+        aria-label={t("discovery.prevSlide")}
         className="absolute left-3 top-0 bottom-0 my-auto z-20 size-9 rounded-full bg-black/40 text-white backdrop-blur-xs opacity-80 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-black/60 focus-visible:opacity-100 active:translate-y-0"
       >
         <ChevronLeftIcon className="size-5" />
@@ -202,7 +202,7 @@ export function HeroBanner({ className }: HeroBannerProps) {
         variant="ghost"
         size="icon"
         onClick={handleNext}
-        aria-label="Next slide"
+        aria-label={t("discovery.nextSlide")}
         className="absolute right-3 top-0 bottom-0 my-auto z-20 size-9 rounded-full bg-black/40 text-white backdrop-blur-xs opacity-80 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-black/60 focus-visible:opacity-100 active:translate-y-0"
       >
         <ChevronRightIcon className="size-5" />
@@ -221,7 +221,7 @@ export function HeroBanner({ className }: HeroBannerProps) {
                 e.preventDefault()
                 setCurrentIndex(idx)
               }}
-              aria-label={`Go to slide ${idx + 1}`}
+              aria-label={t("discovery.goToSlide").replace("{index}", String(idx + 1))}
               aria-current={isActive ? "true" : undefined}
               className={cn(
                 "h-2 p-0 rounded-full transition-all duration-300 min-w-0 border-none active:translate-y-0",

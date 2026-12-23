@@ -26,7 +26,6 @@ export const baseConfig = tseslint.config(
       },
     },
     rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-this-alias': ['error', { allowedNames: ['self'] }],
       '@typescript-eslint/no-unused-vars': [
         'warn',

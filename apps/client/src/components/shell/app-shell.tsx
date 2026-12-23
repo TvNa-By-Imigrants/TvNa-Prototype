@@ -28,7 +28,7 @@ export type AppShellProps = {
 export function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate()
   const router = useRouter()
-  const { refresh, user } = usePermissions()
+  const { clear, refresh, user } = usePermissions()
   const { getOwnerProfile, updateProfile } = useProfileContext()
   const [authMode, setAuthMode] = useState<AuthMode | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -152,7 +152,11 @@ export function AppShell({ children }: AppShellProps) {
   const handleSignOut = async () => {    setSigningOut(true)
     try {
       await signOut()
+    } catch (error) {
+      // The token is already gone and the user is dropped below either way.
+      console.error("Sign-out request failed:", error)
     } finally {
+      clear()
       setSigningOut(false)
       setLogoutOpen(false)
       await refresh()

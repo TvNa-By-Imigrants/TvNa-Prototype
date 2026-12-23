@@ -11,7 +11,11 @@ export const DEFAULT_PLAN_TAGS = [
 
 export type StopValidationIssue = {
   type: "error" | "warning"
-  code: "END_BEFORE_START" | "OUT_OF_SEQUENCE" | "TIME_OVERLAP"
+  code:
+    | "END_BEFORE_START"
+    | "START_REQUIRED"
+    | "OUT_OF_SEQUENCE"
+    | "TIME_OVERLAP"
   messageKey: string
   message: string
   prevStopName?: string
@@ -28,12 +32,14 @@ export type StopValidationMap = Record<string, StopValidationResult>
 
 export type ValidationMessages = {
   endBeforeStart: string
+  startRequired: string
   outOfSequence: (prevName: string) => string
   timeOverlap: (prevName: string) => string
 }
 
 export const defaultValidationMessages: ValidationMessages = {
   endBeforeStart: "End time must be after start time",
+  startRequired: "Add a start time for this end time",
   outOfSequence: (prevName) =>
     `Scheduled out of sequence: occurs before ${prevName}`,
   timeOverlap: (prevName) => `Time overlap: overlaps with ${prevName}`,
@@ -68,6 +74,15 @@ export function validatePlanStops(
         code: "END_BEFORE_START",
         messageKey: "planPage.endBeforeStart",
         message: messages.endBeforeStart,
+      })
+    }
+
+    if (startM === null && endM !== null) {
+      issues.push({
+        type: "error",
+        code: "START_REQUIRED",
+        messageKey: "planPage.startRequired",
+        message: messages.startRequired,
       })
     }
 

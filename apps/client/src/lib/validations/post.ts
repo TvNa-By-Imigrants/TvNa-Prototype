@@ -2,13 +2,14 @@ import { z } from "zod"
 
 export const BODY_MAX_LENGTH = 500
 export const TITLE_MAX_LENGTH = 100
-export const PHOTO_LIMIT = 4
+export const PHOTO_LIMIT = 10
 
 export type CreatePostMessages = {
   bodyTooLong: string
   emptyPost: string
   invalidUrl: string
   locationNameRequired: string
+  titleTooLong: string
   tooManyPhotos: string
 }
 
@@ -37,7 +38,7 @@ export function createPostFormSchema(messages: CreatePostMessages) {
       title: z
         .string()
         .trim()
-        .max(TITLE_MAX_LENGTH)
+        .max(TITLE_MAX_LENGTH, messages.titleTooLong)
         .optional()
         .or(z.literal("")),
       body: z

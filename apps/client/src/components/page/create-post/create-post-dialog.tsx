@@ -1,71 +1,56 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import type { SessionUser } from "@repo/contracts"
-import { ImageIcon, MapPinIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 
-import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogTitle,
   dialogSheetClass,
 } from "@/components/ui/dialog"
-import { Field, FieldError } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { FieldError, FieldSet } from "@/components/ui/field"
 import { useLanguage } from "@/i18n"
-import { ApiRequestError } from "@/lib/api"
+import { isAbortError } from "@/lib/api"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { uploadImage } from "@/lib/cloudinary-upload"
+import { errorMessageKey } from "@/lib/error-message"
+import { isUnauthorizedError } from "@/lib/is-unauthorized"
 import { createPost } from "@/lib/posts-api"
 import { cn } from "@/lib/utils"
+import { feedKeys } from "@/features/feed"
 import {
-  BODY_MAX_LENGTH,
   createPostFormSchema,
   isValidHttpUrl,
   type CreatePostMessages,
 } from "@/lib/validations/post"
 
 import {
-  PHOTO_LIMIT,
-  PHOTO_TYPES,
+  PHOTO_UPLOAD_CONCURRENCY,
   addPhotos,
   releasePhotos,
-  uploadPhotos,
   type Photo,
+  type PhotoUploadState,
 } from "./photos"
+
+import { CreatePostCaption } from "./create-post-caption"
+import { CreatePostFooter } from "./create-post-footer"
+import { CreatePostHeader } from "./create-post-header"
+import { CreatePostLocationField } from "./create-post-location-field"
+import { CreatePostPhotoField } from "./create-post-photo-field"
 
 /** Re-exported for backward compatibility and test convenience. */
 export const isValidUrl = isValidHttpUrl
-
-/** The counter stays hidden until the caption is close to the limit. */
-const COUNTER_FROM = 350
-const KHMER_DIGITS = ["០", "១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩"]
-
-/** Khmer digits, so a km count reads in the same script as its ៥០០ limit. */
-function toKhmerDigits(value: number): string {
-  return String(value).replace(/\d/g, (digit) => KHMER_DIGITS[Number(digit)])
-}
-
-export type CreatePostInput = {
-  title?: string
-  body: string
-  photos: Photo[]
-  location: string | null
-  locationUrl?: string | null
-}
 
 export type CreatePostDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   user: SessionUser
-  onPublished?: (input: CreatePostInput) => void
 }
 
 export function CreatePostDialog({
   open,
   onOpenChange,
   user,
-  onPublished,
 }: CreatePostDialogProps) {
   const { language, t } = useLanguage()
   const isKm = language === "km"
@@ -76,6 +61,8 @@ export function CreatePostDialog({
   const [photos, setPhotos] = useState<Photo[]>([])
   const [photosOpen, setPhotosOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [photoUploads, setPhotoUploads] = useState<Record<string, PhotoUploadState>>({})
   const [submitting, setSubmitting] = useState(false)
 
   const [locationName, setLocationName] = useState("")
@@ -83,11 +70,28 @@ export function CreatePostDialog({
   const [locationOpen, setLocationOpen] = useState(false)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   // Tracks every URL handed to the input, so closing or unmounting revokes all
   // of them and not just the photos still on screen.
   const photosRef = useRef<Photo[]>([])
   photosRef.current = photos
+  const photoUploadsRef = useRef<Record<string, PhotoUploadState>>({})
+  const uploadControllersRef = useRef(new Map<string, AbortController>())
+  const submissionControllerRef = useRef<AbortController | null>(null)
+
+  const cancelActiveUploads = useCallback(() => {
+    submissionControllerRef.current?.abort()
+    submissionControllerRef.current = null
+    for (const controller of uploadControllersRef.current.values()) {
+      controller.abort()
+    }
+    uploadControllersRef.current.clear()
+  }, [])
+
+  const updatePhotoUpload = (id: string, state: PhotoUploadState) => {
+    const next = { ...photoUploadsRef.current, [id]: state }
+    photoUploadsRef.current = next
+    setPhotoUploads(next)
+  }
 
   // Fresh draft on every open — a stale caption from last time is a bug.
   useEffect(() => {
@@ -100,26 +104,45 @@ export function CreatePostDialog({
     })
     setPhotosOpen(false)
     setError(null)
+    setUploadError(null)
     setSubmitting(false)
+    photoUploadsRef.current = {}
+    setPhotoUploads({})
     setLocationName("")
     setLocationUrl("")
     setLocationOpen(false)
-  }, [open])
+    cancelActiveUploads()
+  }, [open, cancelActiveUploads])
 
-  useEffect(() => () => releasePhotos(photosRef.current), [])
+  useEffect(() => {
+    if (!open) cancelActiveUploads()
+  }, [open, cancelActiveUploads])
 
-  const messages: CreatePostMessages = {
-    bodyTooLong: t("createPost.errTooLong"),
-    emptyPost: t("createPost.errEmptyBody"),
-    invalidUrl: t("createPost.errInvalidUrl"),
-    locationNameRequired: t("createPost.errLocationNameRequired"),
-    tooManyPhotos: t("createPost.tooMany"),
-  }
+  useEffect(
+    () => () => {
+      cancelActiveUploads()
+      releasePhotos(photosRef.current)
+    },
+    [cancelActiveUploads],
+  )
+
+  const messages: CreatePostMessages = useMemo(
+    () => ({
+      bodyTooLong: t("createPost.errTooLong"),
+      emptyPost: t("createPost.errEmptyBody"),
+      invalidUrl: t("createPost.errInvalidUrl"),
+      locationNameRequired: t("createPost.errLocationNameRequired"),
+      titleTooLong: t("createPost.errTitleTooLong"),
+      tooManyPhotos: t("createPost.tooMany"),
+    }),
+    [t],
+  )
+  const schema = useMemo(() => createPostFormSchema(messages), [messages])
 
   const trimmedName = locationName.trim()
   const trimmedUrl = locationUrl.trim()
 
-  const validationResult = createPostFormSchema(messages).safeParse({
+  const validationResult = schema.safeParse({
     title,
     body,
     photos,
@@ -136,94 +159,231 @@ export function CreatePostDialog({
         (issue) => issue.message !== messages.emptyPost,
       )
 
-  const shownError = error ?? validationIssue?.message ?? null
+  const shownError = error ?? uploadError ?? validationIssue?.message ?? null
 
   const pickPhotos = (files: FileList | null) => {
-    if (!files || files.length === 0) return
+    // The form is locked while submitting, but a drop still reaches its container.
+    if (submitting || !files || files.length === 0) return
     setPhotosOpen(true)
     const result = addPhotos(photos, Array.from(files))
     setPhotos(result.photos)
+    setUploadError(null)
     setError(
       result.error === "unsupported"
         ? t("createPost.unsupported")
         : result.error === "too-many"
           ? t("createPost.tooMany")
-          : result.error === "too-large"
-            ? t("createPost.tooLarge")
-            : null,
+          : null,
     )
   }
 
   const removePhoto = (id: string) => {
-    setPhotos((current) => {
-      const target = current.find((photo) => photo.id === id)
-      if (target?.objectUrl) URL.revokeObjectURL(target.src)
-      return current.filter((photo) => photo.id !== id)
-    })
+    uploadControllersRef.current.get(id)?.abort()
+    uploadControllersRef.current.delete(id)
+    const nextUploads = { ...photoUploadsRef.current }
+    delete nextUploads[id]
+    photoUploadsRef.current = nextUploads
+    setPhotoUploads(nextUploads)
+    const target = photosRef.current.find((photo) => photo.id === id)
+    if (target?.objectUrl) URL.revokeObjectURL(target.src)
+    const nextPhotos = photosRef.current.filter((photo) => photo.id !== id)
+    photosRef.current = nextPhotos
+    setPhotos(nextPhotos)
     setError(null)
+    setUploadError(null)
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     // Defence in depth: the button is already disabled when this is false.
-    if (!canSubmit) return
+    if (!canSubmit || !validationResult.success) return
+    // Parsed during the render that enabled the button.
+    const { data } = validationResult
 
-    const parsed = createPostFormSchema(messages).safeParse({
-      title,
-      body,
-      photos,
-      location: trimmedName || null,
-      locationUrl: trimmedUrl || null,
-    })
-
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? null)
-      return
-    }
+    const submissionController = new AbortController()
+    submissionControllerRef.current = submissionController
+    const isCurrentSubmission = () =>
+      submissionControllerRef.current === submissionController &&
+      !submissionController.signal.aborted
 
     setSubmitting(true)
     setError(null)
+    setUploadError(null)
     try {
-      // Process / upload media to data URLs before publishing.
-      const uploadedPhotoUrls = await uploadPhotos(parsed.data.photos)
+      const results = new Map<string, { secureUrl: string; uploadReceipt: string }>()
+      const failures: unknown[] = []
+      const queue = data.photos.slice()
+      let nextIndex = 0
+
+      const workers = Array.from(
+        { length: Math.min(PHOTO_UPLOAD_CONCURRENCY, queue.length) },
+        async () => {
+          while (nextIndex < queue.length) {
+            if (!isCurrentSubmission()) break
+            const photo = queue[nextIndex]
+            nextIndex += 1
+            if (!photo) break
+            if (!photosRef.current.some((item) => item.id === photo.id)) continue
+
+            const previous = photoUploadsRef.current[photo.id]
+            if (
+              previous?.status === "verified" &&
+              previous.secureUrl &&
+              previous.uploadReceipt
+            ) {
+              results.set(photo.id, {
+                secureUrl: previous.secureUrl,
+                uploadReceipt: previous.uploadReceipt,
+              })
+              continue
+            }
+
+            if (!photo.file) {
+              failures.push(new Error("Missing photo file"))
+              updatePhotoUpload(photo.id, {
+                status: "failed",
+                uploadReceipt: previous?.uploadReceipt,
+              })
+              continue
+            }
+
+            const controller = new AbortController()
+            const abortPhoto = () => controller.abort()
+            if (submissionController.signal.aborted) controller.abort()
+            else {
+              submissionController.signal.addEventListener("abort", abortPhoto, {
+                once: true,
+              })
+            }
+            uploadControllersRef.current.set(photo.id, controller)
+            updatePhotoUpload(photo.id, {
+              status: "uploading",
+              uploadReceipt: previous?.uploadReceipt,
+            })
+            try {
+              const uploaded = await uploadImage(photo.file, "post", {
+                signal: controller.signal,
+                existingReceipt: previous?.uploadReceipt,
+              })
+              if (!isCurrentSubmission()) continue
+              results.set(photo.id, uploaded)
+              updatePhotoUpload(photo.id, { status: "verified", ...uploaded })
+            } catch (err: unknown) {
+              if (!isCurrentSubmission()) continue
+              const receipt =
+                err &&
+                typeof err === "object" &&
+                "uploadReceipt" in err &&
+                typeof (err as { uploadReceipt?: unknown }).uploadReceipt === "string"
+                  ? (err as { uploadReceipt: string }).uploadReceipt
+                  : previous?.uploadReceipt
+              if (isAbortError(err)) {
+                if (photosRef.current.some((item) => item.id === photo.id)) {
+                  updatePhotoUpload(photo.id, { status: "cancelled", uploadReceipt: receipt })
+                }
+              } else {
+                failures.push(err)
+                updatePhotoUpload(photo.id, { status: "failed", uploadReceipt: receipt })
+              }
+            } finally {
+              submissionController.signal.removeEventListener("abort", abortPhoto)
+              if (uploadControllersRef.current.get(photo.id) === controller) {
+                uploadControllersRef.current.delete(photo.id)
+              }
+            }
+          }
+        },
+      )
+
+      await Promise.all(workers)
+      if (!isCurrentSubmission()) return
+
+      const currentPhotos = photosRef.current
+      const allVerified = currentPhotos.every((photo) => results.has(photo.id))
+      if (!allVerified) {
+        const unauthorized = failures.find(isUnauthorizedError)
+        if (unauthorized) throw unauthorized
+        if (failures.length > 0) {
+          const key = errorMessageKey(failures[0])
+          setUploadError(key ? t(key) : t("errors.uploadFailed"))
+        }
+        return
+      }
+      if (currentPhotos.length === 0 && !data.body.trim() && !data.title?.trim()) {
+        return
+      }
+
+      const ordered = currentPhotos.map((photo) => results.get(photo.id)!)
+      const uploadedPhotoUrls = ordered.map((upload) => upload.secureUrl)
 
       await createPost({
-        title: parsed.data.title || undefined,
-        body: parsed.data.body.trim(),
-        description: parsed.data.body.trim(),
+        title: data.title || undefined,
+        body: data.body.trim(),
+        description: data.body.trim(),
         photos: uploadedPhotoUrls,
+        photoUploadReceipts: ordered.map((upload) => upload.uploadReceipt),
         image: uploadedPhotoUrls[0] ?? "",
-        location: parsed.data.location || null,
-        locationUrl: parsed.data.locationUrl || null,
+        location: data.location || null,
+        locationUrl: data.locationUrl || null,
       })
 
-      onPublished?.({
-        title: parsed.data.title || undefined,
-        body: parsed.data.body.trim(),
-        photos: parsed.data.photos,
-        location: parsed.data.location || null,
-        locationUrl: parsed.data.locationUrl || null,
-      })
-
-      await queryClient.invalidateQueries({ queryKey: ["community-posts"] })
+      await queryClient.invalidateQueries({ queryKey: feedKeys.communityPostsAll })
       toast.success(t("createPost.published"), { description: t("createPost.publishedBody") })
       onOpenChange(false)
     } catch (err: unknown) {
-      if (
-        err instanceof ApiRequestError &&
-        (err.statusCode === 401 || err.code === "UNAUTHORIZED")
-      ) {
+      if (isUnauthorizedError(err)) {
         openAuthDialog("login")
-      } else {
+      } else if (!isAbortError(err)) {
         toast.error(t("createPost.errPublishFailed"))
       }
     } finally {
-      setSubmitting(false)
+      if (submissionControllerRef.current === submissionController) {
+        submissionControllerRef.current = null
+        setSubmitting(false)
+        uploadControllersRef.current.clear()
+      }
     }
   }
 
+  const handleTitleChange = (value: string) => {
+    setTitle(value)
+    if (error) setError(null)
+  }
+
+  const handleBodyChange = (value: string) => {
+    setBody(value)
+    if (error) setError(null)
+  }
+
+  const handleCancel = () => {
+    cancelActiveUploads()
+    onOpenChange(false)
+  }
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) cancelActiveUploads()
+    onOpenChange(next)
+  }
+
+  const handleLocationNameChange = (value: string) => {
+    setLocationName(value)
+    if (error) setError(null)
+  }
+
+  const handleLocationUrlChange = (value: string) => {
+    setLocationUrl(value)
+    if (error) setError(null)
+  }
+
+  const handleRemoveLocation = () => {
+    setLocationName("")
+    setLocationUrl("")
+    setLocationOpen(false)
+    setError(null)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className={cn(
           "flex flex-col gap-0 p-0",
@@ -233,23 +393,10 @@ export function CreatePostDialog({
         initialFocus={textareaRef}
       >
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
-          <header className="flex items-center gap-3 p-4 pr-12 sm:p-6 sm:pr-14">
-            <Avatar name={user.name} image={user.image} />
-            <div className="flex min-w-0 flex-col">
-              <DialogTitle className="text-base">{t("createPost.title")}</DialogTitle>
-              <span
-                className={cn(
-                  "w-fit rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground",
-                  isKm ? "text-sm" : "text-xs",
-                )}
-              >
-                {t("createPost.audience")}
-              </span>
-            </div>
-          </header>
+          <CreatePostHeader user={user} />
 
           <div
-            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3 sm:px-6"
+            className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 sm:px-6"
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               // Without preventDefault the browser navigates to the dropped
@@ -258,270 +405,51 @@ export function CreatePostDialog({
               pickPhotos(event.dataTransfer?.files ?? null)
             }}
           >
-            <Input
-              value={title}
-              placeholder={t("createPost.titlePlaceholder")}
-              aria-label={t("createPost.titleLabel")}
-              onChange={(event) => {
-                setTitle(event.target.value)
-                if (error) setError(null)
-              }}
-              className="border-0 bg-transparent px-0 text-base font-semibold text-foreground placeholder:text-muted-foreground focus-visible:ring-0"
-            />
-
-            <Field data-invalid={!!shownError}>
-              <textarea
-                ref={textareaRef}
-                aria-label={t("createPost.bodyLabel")}
-                placeholder={t("createPost.bodyPlaceholder")}
-                value={body}
-                rows={4}
-                onChange={(event) => {
-                  setBody(event.target.value)
-                  if (error) setError(null)
-                }}
-                className={cn(
-                  "w-full resize-none border-0 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-0",
-                  isKm && "leading-relaxed",
-                )}
+            {/* Submit publishes the draft as it was, so it can't change meanwhile. */}
+            <FieldSet disabled={submitting} className="min-w-0 gap-3">
+              <CreatePostCaption
+                title={title}
+                body={body}
+                invalid={!!shownError}
+                textareaRef={textareaRef}
+                onTitleChange={handleTitleChange}
+                onBodyChange={handleBodyChange}
               />
-            </Field>
 
-            {photosOpen ? (
-              <div
-                className={cn(
-                  "rounded-xl border p-2 transition-colors",
-                  photos.length === 0 ? "border-dashed border-input" : "border-transparent",
-                )}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept={PHOTO_TYPES.join(",")}
-                  tabIndex={-1}
-                  aria-label={t("createPost.photoInput")}
-                  className="hidden"
-                  onChange={(event) => {
-                    pickPhotos(event.target.files)
-                    // Reset so the same file can be picked again.
-                    event.target.value = ""
-                  }}
+              {photosOpen ? (
+                <CreatePostPhotoField
+                  photos={photos}
+                  uploads={photoUploads}
+                  onPickFiles={pickPhotos}
+                  onRemovePhoto={removePhoto}
                 />
-                {photos.length === 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex w-full flex-col items-center gap-1 rounded-lg px-4 py-6 text-center transition-colors hover:bg-muted/50"
-                  >
-                    <span className="flex size-10 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-                      <ImageIcon aria-hidden="true" className="size-5" />
-                    </span>
-                    <span className="text-sm font-medium text-foreground">
-                      {t("createPost.photoZoneTitle")}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-muted-foreground",
-                        isKm ? "text-sm" : "text-xs",
-                      )}
-                    >
-                      {t("createPost.photoZoneHint")}
-                    </span>
-                  </button>
-                ) : (
-                  <div
-                    className={cn(
-                      photos.length === 1 ? "flex flex-col" : "grid grid-cols-2 gap-2",
-                    )}
-                  >
-                    {photos.map((photo) => (
-                      <div
-                        key={photo.id}
-                        className="relative overflow-hidden rounded-lg bg-muted"
-                      >
-                        <img
-                          src={photo.src}
-                          alt=""
-                          className={cn(
-                            "w-full object-cover",
-                            photos.length === 1 ? "max-h-72" : "aspect-square",
-                          )}
-                        />
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="icon-xs"
-                          aria-label={t("createPost.removePhoto")}
-                          onClick={() => removePhoto(photo.id)}
-                          className="absolute right-2 top-2"
-                        >
-                          <XIcon />
-                        </Button>
-                      </div>
-                    ))}
-                    {photos.length < PHOTO_LIMIT ? (
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className={cn(
-                          "flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input text-muted-foreground transition-colors hover:bg-muted/50",
-                          isKm ? "text-sm" : "text-xs",
-                        )}
-                      >
-                        <ImageIcon aria-hidden="true" className="size-4" />
-                        {t("createPost.photoAddMore")}
-                      </button>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-            ) : null}
+              ) : null}
 
-            {locationOpen ? (
-              <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/30 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                    <MapPinIcon aria-hidden="true" className="size-3.5 text-primary" />
-                    {t("createPost.locationButton")}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("createPost.removeLocation")}
-                    onClick={() => {
-                      setLocationName("")
-                      setLocationUrl("")
-                      setLocationOpen(false)
-                      setError(null)
-                    }}
-                  >
-                    <XIcon className="size-3.5" />
-                  </Button>
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input
-                    value={locationName}
-                    placeholder={t("createPost.locationNamePlaceholder")}
-                    aria-label={t("createPost.locationNameLabel")}
-                    className="h-10 text-sm"
-                    onChange={(event) => {
-                      setLocationName(event.target.value)
-                      if (error) setError(null)
-                    }}
-                  />
-                  <Input
-                    value={locationUrl}
-                    placeholder={t("createPost.locationUrlPlaceholder")}
-                    aria-label={t("createPost.locationUrlLabel")}
-                    className="h-10 text-sm"
-                    onChange={(event) => {
-                      setLocationUrl(event.target.value)
-                      if (error) setError(null)
-                    }}
-                  />
-                </div>
-              </div>
-            ) : null}
+              <CreatePostLocationField
+                open={locationOpen}
+                name={locationName}
+                url={locationUrl}
+                onNameChange={handleLocationNameChange}
+                onUrlChange={handleLocationUrlChange}
+                onRemove={handleRemoveLocation}
+              />
 
-            {trimmedName && !locationOpen ? (
-              <div className="w-fit">
-                <span
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full bg-secondary py-1 pl-2.5 pr-1 text-secondary-foreground",
-                    isKm ? "text-sm" : "text-xs",
-                  )}
-                >
-                  <MapPinIcon aria-hidden="true" className="size-3.5 text-primary" />
-                  <span>{trimmedName}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("createPost.removeLocation")}
-                    onClick={() => {
-                      setLocationName("")
-                      setLocationUrl("")
-                      setError(null)
-                    }}
-                  >
-                    <XIcon className="size-3" />
-                  </Button>
-                </span>
-              </div>
-            ) : null}
-
-            <FieldError className={isKm ? "leading-relaxed" : undefined}>{shownError}</FieldError>
+              <FieldError className={isKm ? "leading-relaxed" : undefined}>{shownError}</FieldError>
+            </FieldSet>
           </div>
 
-          <footer className="flex items-center gap-1 border-t border-border p-3 sm:px-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("createPost.photoButton")}
-              aria-pressed={photosOpen}
-              onClick={() => setPhotosOpen(true)}
-            >
-              <ImageIcon />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("createPost.locationButton")}
-              aria-pressed={locationOpen}
-              onClick={() => setLocationOpen((prev) => !prev)}
-            >
-              <MapPinIcon />
-            </Button>
-
-            <span className="flex-1" />
-
-            {body.length > COUNTER_FROM ? (
-              <span
-                className={cn(
-                  "text-xs tabular-nums",
-                  body.length > BODY_MAX_LENGTH ? "text-destructive" : "text-muted-foreground",
-                )}
-              >
-                {t("createPost.bodyCount").replace(
-                  "{count}",
-                  isKm ? toKhmerDigits(body.length) : String(body.length),
-                )}
-              </span>
-            ) : null}
-
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              {t("createPost.cancel")}
-            </Button>
-            <Button type="submit" disabled={!canSubmit}>
-              {submitting ? t("createPost.submitting") : t("createPost.submit")}
-            </Button>
-          </footer>
+          <CreatePostFooter
+            photosOpen={photosOpen}
+            locationOpen={locationOpen}
+            bodyLength={body.length}
+            canSubmit={canSubmit}
+            submitting={submitting}
+            onOpenPhotos={() => setPhotosOpen(true)}
+            onToggleLocation={() => setLocationOpen((prev) => !prev)}
+            onCancel={handleCancel}
+          />
         </form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function Avatar({ name, image }: { name: string; image?: string | null }) {
-  if (image) {
-    return (
-      <img
-        src={image}
-        alt=""
-        className="size-9 shrink-0 rounded-full object-cover ring-1 ring-border"
-      />
-    )
-  }
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground"
-    >
-      {name.charAt(0)}
-    </span>
   )
 }

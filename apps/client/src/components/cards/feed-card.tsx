@@ -7,6 +7,7 @@ import {
   Share2Icon,
   ThumbsUpIcon,
 } from "lucide-react"
+import { toast } from "sonner"
 
 import { AspectRatio } from "@/components/ui/aspect-ratio"
 import { Button } from "@/components/ui/button"
@@ -17,40 +18,29 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { PostCommentsDialog } from "@/components/page/feed/posts"
-import { toFeedComment, type FeedComment } from "@/components/page/feed/comments"
+import {
+  PostCommentsDialog,
+  toFeedComment,
+  type FeedComment,
+} from "@/components/organisms/post-comments"
 import type { FeedPost } from "@/data"
+import { usePostLike } from "@/features/feed"
 import { normalizeHandle } from "@/types/profile"
 import { useLanguage } from "@/i18n"
 import { createGoogleMapsDirectionsUrl } from "@/lib/maps"
 import { openAuthDialog } from "@/lib/auth-dialog"
+import { isUnauthorizedError } from "@/lib/is-unauthorized"
 import { createComment, fetchComments } from "@/lib/comments-api"
+import { formatCount } from "@/lib/format-count"
 import { useOptionalPermissions } from "@/lib/permissions"
-import { togglePostLike } from "@/lib/posts-api"
 import { sharePost } from "@/lib/share-post"
 import { cn } from "@/lib/utils"
-
-function formatCount(count: number): string {
-  if (count >= 1000) {
-    const k = count / 1000
-    return `${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}k`
-  }
-  return String(count)
-}
 
 export type FeedCardProps = {
   post: FeedPost
   className?: string
   /** `full` reorders the card for a one-column feed; grid keeps photo first. */
   variant?: "grid" | "full"
-  /** Controlled liked state. When omitted, the card manages optimistic state internally. */
-  liked?: boolean
-  /** Callback fired immediately when like state toggles. */
-  onLikeToggle?: (postId: string, nextLiked: boolean) => void
-  /** Optional custom share handler. Defaults to native share with clipboard fallback. */
-  onShare?: (post: FeedPost) => void
-  /** Optional comment click handler. */
-  onComment?: (post: FeedPost) => void
 }
 
 /**
@@ -64,10 +54,6 @@ export function FeedCard({
   post,
   className,
   variant = "grid",
-  liked,
-  onLikeToggle,
-  onShare,
-  onComment,
 }: FeedCardProps) {
   const { t } = useLanguage()
   const navigate = useNavigate()
@@ -75,44 +61,33 @@ export function FeedCard({
   const user = permissions?.user
   const full = variant === "full"
 
-  const [internalLiked, setInternalLiked] = useState<boolean>(Boolean(post.liked))
-  const isLiked = liked !== undefined ? liked : internalLiked
+  const like = usePostLike()
+
+  // Viewer-scoped liked state through the single hook path (home/profile).
+  const isLiked = like.liked(post.id, Boolean(post.liked))
 
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [comments, setComments] = useState<FeedComment[]>([])
   const [commentCount, setCommentCount] = useState(post.stats.comments)
 
-  const baseLikes = post.stats.likes - (post.liked ? 1 : 0)
-  const currentLikes = Math.max(0, baseLikes + (isLiked ? 1 : 0))
+  const currentLikes = like.likesCount(
+    post.id,
+    Boolean(post.liked),
+    post.stats.likes,
+  )
 
   const handleLikeToggle = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    const nextLiked = !isLiked
-    if (liked === undefined) {
-      setInternalLiked(nextLiked)
-    }
-    if (onLikeToggle) {
-      onLikeToggle(post.id, nextLiked)
-      return
-    }
-    // Self-contained fallback: call the API directly (home/profile cards).
     if (!user) {
-      if (liked === undefined) setInternalLiked(isLiked)
       openAuthDialog("login")
       return
     }
-    void togglePostLike(post.id).catch(() => {
-      if (liked === undefined) setInternalLiked(isLiked)
-    })
+    like.toggle(post.id, Boolean(post.liked))
   }
 
   const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    if (onShare) {
-      onShare(post)
-    } else {
-      await sharePost(post, { successToast: t("card.linkCopied") })
-    }
+    await sharePost(post, { successToast: t("card.linkCopied") })
   }
 
   const openComments = () => {
@@ -125,29 +100,34 @@ export function FeedCard({
       .catch(() => {
         setComments([])
         setCommentCount(post.stats.comments)
+        toast.error(t("feed.commentsLoadFailed"))
       })
   }
 
-  const submitComment = (_post: FeedPost, text: string) => {
+  const submitComment = (_post: FeedPost, text: string): Promise<boolean> => {
     if (!user) {
       openAuthDialog("login")
-      return
+      return Promise.resolve(false)
     }
-    createComment(post.id, text)
+    return createComment(post.id, text)
       .then((comment) => {
         setComments((current) => [...current, toFeedComment(comment)])
         setCommentCount((current) => current + 1)
+        return true
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        if (isUnauthorizedError(err)) {
+          openAuthDialog("login")
+          return false
+        }
+        toast.error(t("feed.commentFailed"))
+        return false
+      })
   }
 
   const handleComment = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    if (onComment) {
-      onComment(post)
-    } else {
-      openComments()
-    }
+    openComments()
   }
 
   // Browsing an author is public; visitors navigate directly to the author profile.
@@ -290,6 +270,7 @@ export function FeedCard({
 
       <PostCommentsDialog
         post={commentsOpen ? post : null}
+        ownerId={user?.id ?? null}
         comments={comments}
         commentCount={commentCount}
         open={commentsOpen}

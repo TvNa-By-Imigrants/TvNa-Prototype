@@ -24,8 +24,7 @@
     "seed:posts": "node --env-file-if-exists=../../.env --import tsx scripts/seed-posts.ts",
     "load:auth": "node --env-file-if-exists=../../.env --import tsx scripts/load-auth.ts",
     "test:e2e": "node --env-file-if-exists=../../.env --import tsx scripts/e2e-auth.ts",
-    "test:e2e:users": "node --env-file-if-exists=../../.env --import tsx scripts/e2e-users.ts",
-    "test:e2e:pokemon": "node --env-file-if-exists=../../.env --import tsx scripts/e2e-pokemon.ts"
+    "test:e2e:users": "node --env-file-if-exists=../../.env --import tsx scripts/e2e-users.ts"
   },
   "author": "Sliden101",
   "license": "MIT",
@@ -37,6 +36,7 @@
     "@repo/contracts": "*",
     "@thallesp/nestjs-better-auth": "^2.8.0",
     "better-auth": "^1.7.5",
+    "cloudinary": "^2.12.0",
     "drizzle-orm": "^0.45.2",
     "effect": "4.0.0-rc.115",
     "pg": "^8.23.0",
