@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SIGNATURE_RATE_LIMIT_MAX,
   SIGNATURE_RATE_LIMIT_WINDOW_MS,
+  VERIFY_RATE_LIMIT_MAX,
+  VERIFY_RATE_LIMIT_WINDOW_MS,
   UploadsService,
 } from '../../../../src/modules/uploads/uploads.service.ts';
 import type { CloudinaryClient } from '../../../../src/modules/uploads/cloudinary.client.ts';
@@ -154,6 +156,76 @@ describe('UploadsService.createSignature', () => {
 });
 
 describe('UploadsService.verifyUpload', () => {
+  it('rate limits verification calls per user while allowing a normal 10-photo post', async () => {
+    const { service, fetchImageResource } = createHarness();
+    const signatures: Awaited<ReturnType<typeof issuePostSignature>>[] = [];
+    for (let index = 0; index < 10; index += 1) {
+      signatures.push(await issuePostSignature(service));
+    }
+    fetchImageResource.mockImplementation(async (publicId: string) =>
+      resourceFor(publicId),
+    );
+
+    for (const signature of signatures) {
+      const resource = resourceFor(signature.publicId);
+      await expect(
+        runEffect(
+          service.verifyUpload('user-1', {
+            uploadReceipt: signature.uploadReceipt,
+          }),
+        ),
+      ).resolves.toEqual({
+        status: 'verified',
+        secureUrl: resource.secure_url,
+      });
+      await expect(
+        runEffect(
+          service.verifyForWrite('user-1', {
+            purpose: 'post',
+            secureUrl: resource.secure_url,
+            uploadReceipt: signature.uploadReceipt,
+          }),
+        ),
+      ).resolves.toMatchObject({ secureUrl: resource.secure_url });
+    }
+
+    const first = signatures[0]!;
+    for (let count = 20; count < VERIFY_RATE_LIMIT_MAX; count += 1) {
+      await runEffect(
+        service.verifyUpload('user-1', {
+          uploadReceipt: first.uploadReceipt,
+        }),
+      );
+    }
+    const failure = await failureOf(
+      service.verifyUpload('user-1', {
+        uploadReceipt: first.uploadReceipt,
+      }),
+    );
+    expect(failure).toMatchObject({ code: 'RATE_LIMITED', statusCode: 429 });
+
+    const writeFailure = await failureOf(
+      service.verifyForWrite('user-1', {
+        purpose: 'post',
+        secureUrl: resourceFor(first.publicId).secure_url,
+        uploadReceipt: first.uploadReceipt,
+      }),
+    );
+    expect(writeFailure).toMatchObject({
+      code: 'RATE_LIMITED',
+      statusCode: 429,
+    });
+
+    nowSpy.mockReturnValue(NOW_MS + VERIFY_RATE_LIMIT_WINDOW_MS);
+    await expect(
+      runEffect(
+        service.verifyUpload('user-1', {
+          uploadReceipt: first.uploadReceipt,
+        }),
+      ),
+    ).resolves.toMatchObject({ status: 'verified' });
+  });
+
   it('returns the canonical URL for a verified uploaded asset', async () => {
     const { service, fetchImageResource } = createHarness();
     const signature = await issuePostSignature(service);

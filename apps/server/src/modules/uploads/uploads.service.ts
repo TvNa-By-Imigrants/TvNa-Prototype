@@ -29,6 +29,8 @@ export type UploadsError = DomainError | ValidationFailure;
 
 export const SIGNATURE_RATE_LIMIT_MAX = 30;
 export const SIGNATURE_RATE_LIMIT_WINDOW_MS = 60_000;
+export const VERIFY_RATE_LIMIT_MAX = 60;
+export const VERIFY_RATE_LIMIT_WINDOW_MS = 60_000;
 const ALLOWED_IMAGE_FORMATS = new Set(['jpg', 'jpeg', 'png', 'webp']);
 
 interface VerifiedAsset {
@@ -39,6 +41,10 @@ interface VerifiedAsset {
 @Injectable()
 export class UploadsService {
   private readonly signatureWindows = new Map<
+    string,
+    { start: number; count: number }
+  >();
+  private readonly verifyWindows = new Map<
     string,
     { start: number; count: number }
   >();
@@ -57,7 +63,14 @@ export class UploadsService {
       const input = yield* parse(createUploadSignatureInputSchema, rawInput);
       const config = yield* self.requireConfig();
       const nowMs = Date.now();
-      const rateLimitError = self.checkSignatureRateLimit(userId, nowMs);
+      const rateLimitError = self.checkRateLimit(
+        self.signatureWindows,
+        userId,
+        nowMs,
+        SIGNATURE_RATE_LIMIT_MAX,
+        SIGNATURE_RATE_LIMIT_WINDOW_MS,
+        'Too many upload requests',
+      );
       if (rateLimitError) return yield* Effect.fail(rateLimitError);
 
       const nowSeconds = Math.floor(nowMs / 1000);
@@ -106,6 +119,8 @@ export class UploadsService {
     return Effect.gen(function* () {
       const input = yield* parse(verifyUploadInputSchema, rawInput);
       const config = yield* self.requireConfig();
+      const rateLimitError = self.checkVerifyRateLimit(userId, Date.now());
+      if (rateLimitError) return yield* Effect.fail(rateLimitError);
       const claims = yield* self.decodeReceipt(
         input.uploadReceipt,
         userId,
@@ -129,6 +144,8 @@ export class UploadsService {
     const self = this;
     return Effect.gen(function* () {
       const config = yield* self.requireConfig();
+      const rateLimitError = self.checkVerifyRateLimit(userId, Date.now());
+      if (rateLimitError) return yield* Effect.fail(rateLimitError);
       const claims = yield* self.decodeReceipt(
         input.uploadReceipt,
         userId,
@@ -184,31 +201,42 @@ export class UploadsService {
     });
   }
 
-  private checkSignatureRateLimit(
+  private checkVerifyRateLimit(
     userId: string,
     nowMs: number,
   ): DomainError | null {
-    const existing = this.signatureWindows.get(userId);
-    if (
-      !existing ||
-      nowMs - existing.start >= SIGNATURE_RATE_LIMIT_WINDOW_MS
-    ) {
-      if (this.signatureWindows.size >= 10_000) {
-        for (const [key, window] of this.signatureWindows) {
-          if (nowMs - window.start >= SIGNATURE_RATE_LIMIT_WINDOW_MS) {
-            this.signatureWindows.delete(key);
+    return this.checkRateLimit(
+      this.verifyWindows,
+      userId,
+      nowMs,
+      VERIFY_RATE_LIMIT_MAX,
+      VERIFY_RATE_LIMIT_WINDOW_MS,
+      'Too many upload verification requests',
+    );
+  }
+
+  private checkRateLimit(
+    windows: Map<string, { start: number; count: number }>,
+    userId: string,
+    nowMs: number,
+    max: number,
+    windowMs: number,
+    message: string,
+  ): DomainError | null {
+    const existing = windows.get(userId);
+    if (!existing || nowMs - existing.start >= windowMs) {
+      if (windows.size >= 10_000) {
+        for (const [key, window] of windows) {
+          if (nowMs - window.start >= windowMs) {
+            windows.delete(key);
           }
         }
       }
-      this.signatureWindows.set(userId, { start: nowMs, count: 1 });
+      windows.set(userId, { start: nowMs, count: 1 });
       return null;
     }
-    if (existing.count >= SIGNATURE_RATE_LIMIT_MAX) {
-      return domainError(
-        ERROR_CODES.RATE_LIMITED,
-        'Too many upload requests',
-        429,
-      );
+    if (existing.count >= max) {
+      return domainError(ERROR_CODES.RATE_LIMITED, message, 429);
     }
     existing.count += 1;
     return null;

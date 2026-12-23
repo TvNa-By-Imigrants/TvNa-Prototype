@@ -257,6 +257,34 @@ describe('EditProfileDialog', () => {
     expect(JSON.stringify(mockedUpdateProfile.mock.calls[0]?.[0])).not.toContain('data:image')
   })
 
+  it('reuses the verified avatar URL and receipt when a failed save is retried', async () => {
+    const user = userEvent.setup()
+    mockedUpdateProfile.mockRejectedValueOnce(new Error('handle already taken'))
+    renderDialog()
+
+    const input = screen.getByLabelText(appEn.profile.changePhoto) as HTMLInputElement
+    const file = new File(['photo-bytes'], 'avatar.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+    await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(1))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(1)
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: appEn.profile.save }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    )
+
+    await user.click(screen.getByRole('button', { name: appEn.profile.save }))
+    await waitFor(() => expect(mockedUpdateProfile).toHaveBeenCalledTimes(2))
+    expect(mockedUploadImage).toHaveBeenCalledTimes(1)
+    expect(mockedUpdateProfile.mock.calls[1]?.[0]).toMatchObject({
+      image: 'https://res.cloudinary.com/demo/image/upload/v1/tvna/uploads/avatar/u/avatar.png',
+      imageUploadReceipt: 'receipt-avatar',
+    })
+  })
+
   it('does not update the profile when the avatar upload fails', async () => {
     const user = userEvent.setup()
     mockedUploadImage.mockRejectedValueOnce(new Error('upload failed'))

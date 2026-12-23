@@ -79,12 +79,18 @@ export function EditProfileDialog({
   const [avatarRemoved, setAvatarRemoved] = useState(false)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const uploadControllerRef = useRef<AbortController | null>(null)
+  const avatarUploadRef = useRef<{
+    file: File
+    secureUrl: string
+    uploadReceipt: string
+  } | null>(null)
 
   // Seed from the profile every time it opens, so Cancel leaves nothing behind.
   useEffect(() => {
     if (!open) {
       uploadControllerRef.current?.abort()
       uploadControllerRef.current = null
+      avatarUploadRef.current = null
       return
     }
     setValues({
@@ -96,6 +102,7 @@ export function EditProfileDialog({
     })
     setAvatarRemoved(false)
     setAvatarFile(null)
+    avatarUploadRef.current = null
     setErrors({})
   }, [open, profile, language])
 
@@ -142,16 +149,27 @@ export function EditProfileDialog({
       if (avatarRemoved) {
         imagePayload = null
       } else if (avatarFile) {
-        const controller = new AbortController()
-        uploadControllerRef.current = controller
-        try {
-          const uploaded = await uploadImage(avatarFile, "avatar", {
-            signal: controller.signal,
-          })
-          imagePayload = uploaded.secureUrl
-          imageUploadReceipt = uploaded.uploadReceipt
-        } finally {
-          uploadControllerRef.current = null
+        const cached = avatarUploadRef.current
+        if (cached?.file === avatarFile) {
+          imagePayload = cached.secureUrl
+          imageUploadReceipt = cached.uploadReceipt
+        } else {
+          const controller = new AbortController()
+          uploadControllerRef.current = controller
+          try {
+            const uploaded = await uploadImage(avatarFile, "avatar", {
+              signal: controller.signal,
+            })
+            avatarUploadRef.current = {
+              file: avatarFile,
+              secureUrl: uploaded.secureUrl,
+              uploadReceipt: uploaded.uploadReceipt,
+            }
+            imagePayload = uploaded.secureUrl
+            imageUploadReceipt = uploaded.uploadReceipt
+          } finally {
+            uploadControllerRef.current = null
+          }
         }
       }
 
@@ -227,6 +245,7 @@ export function EditProfileDialog({
                 disabled={saving}
                 loading={saving && Boolean(avatarFile)}
                 onFileChange={(file) => {
+                  avatarUploadRef.current = null
                   if (!file) {
                     setAvatarRemoved(true)
                     setAvatarFile(null)
