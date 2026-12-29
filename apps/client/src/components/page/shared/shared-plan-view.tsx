@@ -8,25 +8,13 @@ import {
   TagIcon,
 } from "lucide-react"
 
-import { PermissionIndicator } from "@/components/atom/common"
+import { GoogleMapsLink, PermissionIndicator } from "@/components/atom/common"
 import { GuestPlanBanner } from "@/components/molecules"
+import { directionsUrl } from "@/components/page/plan/plan-utils"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { useLanguage } from "@/i18n"
 import type { PlanStopItem } from "@/lib/plan-context"
-
-function directionsUrl(stops: PlanStopItem[]): string | null {
-  const located = stops.filter((stop) => stop.lat != null && stop.lng != null)
-  if (located.length === 0) return null
-
-  const destination = `${located[0]!.lat},${located[0]!.lng}`
-  const waypoints = located
-    .slice(1)
-    .map((stop) => `${stop.lat},${stop.lng}`)
-    .join("|")
-
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=driving`
-}
 
 export type SharedPlanViewProps = {
   stops: PlanStopItem[] | null
@@ -109,7 +97,7 @@ export function SharedPlanView({
         ) : null}
       </section>
 
-      <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <ol className="relative flex flex-col gap-3 sm:gap-4">
           <div
             aria-hidden="true"
@@ -136,12 +124,18 @@ export function SharedPlanView({
                       <p className="truncate text-sm font-semibold text-foreground sm:text-base">
                         {stopTitle(stop)}
                       </p>
-                      {stop.area ? (
-                        <Badge variant="secondary" className="mt-1.5 gap-1 font-medium">
-                          <MapPinIcon className="size-3" aria-hidden="true" />
-                          {stop.area}
-                        </Badge>
-                      ) : null}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        {stop.area ? (
+                          <Badge variant="secondary" className="gap-1 font-medium">
+                            <MapPinIcon className="size-3" aria-hidden="true" />
+                            {stop.area}
+                          </Badge>
+                        ) : null}
+                        <GoogleMapsLink
+                          href={stop.googleMapsUrl}
+                          compactFor={stopTitle(stop)}
+                        />
+                      </div>
                     </div>
                   </div>
 

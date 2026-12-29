@@ -17,6 +17,7 @@ const place: Place = {
   isPartnered: false,
   lat: 11.582177,
   lng: 104.88059,
+  googleMapsUrl: 'https://maps.app.goo.gl/AbC123',
   tags: [],
 };
 
@@ -28,6 +29,9 @@ describe('addStop', () => {
 
     act(() => result.current.addStop(place));
 
-    expect(directionsUrl(result.current.stops)).toContain('destination=11.582177%2C104.88059');
+    expect(result.current.stops[0]?.googleMapsUrl).toBe(place.googleMapsUrl);
+    expect(directionsUrl([...result.current.stops, ...result.current.stops])).toContain(
+      'destination=11.582177%2C104.88059',
+    );
   });
 });

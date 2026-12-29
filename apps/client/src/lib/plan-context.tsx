@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import type { Place } from "@repo/contracts"
+import { toGoogleMapsUrl, type Place } from "@repo/contracts"
 
 const STORAGE_KEY = "tvna.plan.stops"
 
@@ -17,6 +17,7 @@ export type PlanStopItem = {
   image: string
   lat?: number | null
   lng?: number | null
+  googleMapsUrl?: string | null
   startTime?: string
   endTime?: string
   tags?: string[]
@@ -57,12 +58,18 @@ function readStops(): PlanStopItem[] {
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (item): item is PlanStopItem =>
-        typeof item === "object" &&
-        item !== null &&
-        typeof (item as PlanStopItem).placeId === "string",
-    )
+    return parsed
+      .filter(
+        (item): item is PlanStopItem =>
+          typeof item === "object" &&
+          item !== null &&
+          typeof (item as PlanStopItem).placeId === "string",
+      )
+      .map((item) => ({
+        ...item,
+        // Storage is user-editable and this value becomes a link.
+        googleMapsUrl: toGoogleMapsUrl(item.googleMapsUrl),
+      }))
   } catch {
     return []
   }
@@ -93,6 +100,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
               image: place.image,
               lat: place.lat,
               lng: place.lng,
+              googleMapsUrl: place.googleMapsUrl,
               tags: place.category ? [place.category.toLowerCase()] : [],
             },
           ],

@@ -112,6 +112,7 @@ export const appEn = {
     copied: "Link copied to clipboard!",
     copyFailed: "Couldn't copy the link",
     openInGoogleMaps: "Open in Google Maps",
+    openPlaceInGoogleMaps: "Open {name} in Google Maps",
     addToPlan: "Add to Plan",
     addedToPlan: "Added to Plan",
     priceLevel: "Price Level",

@@ -302,7 +302,7 @@ export function PlanPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           {/* Timeline of stops */}
           <DndContext
             sensors={sensors}
