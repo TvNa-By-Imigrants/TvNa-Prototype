@@ -28,5 +28,6 @@ export function isForeignKeyViolation(error: unknown): boolean {
 // Drizzle's own message repeats the whole statement and its values; the cause says what went wrong.
 export function databaseErrorMessage(error: unknown): string {
   const cause = error instanceof DrizzleQueryError ? (error.cause ?? error) : error;
-  return (cause instanceof Error && cause.message) || String(cause);
+  // A refused connection is an AggregateError with a code but no message.
+  return (cause instanceof Error && cause.message) || pgErrorCode(cause) || 'Unknown database error';
 }

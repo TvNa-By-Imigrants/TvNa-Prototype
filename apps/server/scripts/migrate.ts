@@ -6,6 +6,9 @@ import { db } from '../src/database.ts';
 // Runs the same migrator as `drizzle-kit migrate`, which exits with code 1 but
 // hides the database error, so a migration that refuses to run could not say why.
 async function main(): Promise<void> {
+  // Without it, pg would quietly try its own default host and database.
+  if (!process.env.DATABASE_URL?.trim()) throw new Error('DATABASE_URL is not set');
+
   await migrate(db, {
     migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)),
   });
