@@ -27,6 +27,10 @@ project with no data yet, you can regenerate the baseline from scratch.
    npm run db:migrate
    ```
 
+`db:migrate` runs `apps/server/scripts/migrate.ts`: the migrator behind
+`drizzle-kit migrate`, but it prints the database error when a migration fails.
+All pending migrations run in one transaction, so a failure changes nothing.
+
 `db:push` exists for local experimentation but should not be used against
 shared environments; always commit migrations.
 
@@ -40,8 +44,8 @@ it is provided by Compose.
 
 `timestamp` columns have no time zone and always hold UTC. The server's pool
 (`apps/server/src/database.ts`) sets every session to UTC, so `now()` is correct
-whatever the database default is; the seed scripts share that pool. Other
-connections, such as `psql` and `db:migrate`, use the database default: run
+whatever the database default is; `db:migrate` and the seed scripts share that
+pool. Other connections, such as `psql`, use the database default: run
 `set time zone 'UTC';` before writing timestamps with `now()`.
 
 ## Migrations in production
