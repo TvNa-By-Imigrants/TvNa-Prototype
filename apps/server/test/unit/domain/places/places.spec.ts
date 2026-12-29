@@ -145,6 +145,7 @@ describe('domain places', () => {
       ['https://www.google.com/maps/search/?api=1&query=Caf%C3%A9%20Riverside'],
       ['https://www.google.com/maps'],
       ['https://maps.google.com/?cid=123'],
+      ['https://www.google.com/maps/place/Caf%E9'],
       ['https://maps.google.com/maps?q=urls'],
       ['https://maps.app.goo.gl/AbC123'],
       ['https://goo.gl/maps/AbC123'],

@@ -10,6 +10,7 @@
     "declarationMap": true,
     "sourceMap": true,
     "types": [],
+    // DOM declares URL, which the Google Maps link check uses in both apps.
     "lib": ["ES2022", "DOM"]
   },
   "include": ["src/**/*.ts"],

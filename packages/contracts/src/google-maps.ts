@@ -20,8 +20,11 @@ export function toGoogleMapsUrl(value: unknown): string | null {
     const needsMapsPath = MAPS_HOSTS.get(url.hostname);
     if (needsMapsPath === undefined) return null;
     if (needsMapsPath && url.pathname !== '/maps' && !url.pathname.startsWith('/maps/')) return null;
-    // maps.google.com/url?q=... redirects to any site.
-    if (/^\/+url(\/|$)/i.test(decodeURIComponent(url.pathname))) return null;
+    // maps.google.com/url?q=... redirects to any site. Only that host is decoded, because a valid
+    // place path may hold escapes that are not UTF-8.
+    if (url.hostname === 'maps.google.com' && /^\/+url(\/|$)/i.test(decodeURIComponent(url.pathname))) {
+      return null;
+    }
 
     return url.href;
   } catch {
