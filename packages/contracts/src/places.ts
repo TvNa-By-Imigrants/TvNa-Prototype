@@ -6,6 +6,13 @@ export type PriceLevel = z.infer<typeof priceLevelSchema>;
 export const placeCategorySchema = z.enum(['visit', 'eat', 'cafe', 'stay']);
 export type PlaceCategory = z.infer<typeof placeCategorySchema>;
 
+export const placeSourceVideoSchema = z.object({
+  videoUrl: z.string().url(),
+  creator: z.string().nullable(),
+  coverUrl: z.string().nullable(),
+});
+export type PlaceSourceVideo = z.infer<typeof placeSourceVideoSchema>;
+
 export const placeSchema = z.object({
   id: z.string(),
   name: z.string().min(1),
@@ -27,6 +34,7 @@ export const placeSchema = z.object({
   lat: z.number().nullable().optional(),
   lng: z.number().nullable().optional(),
   tags: z.array(z.string()).default([]),
+  sourceVideos: z.array(placeSourceVideoSchema).optional(),
   createdAt: z.string().or(z.date()).optional(),
   updatedAt: z.string().or(z.date()).optional(),
 });

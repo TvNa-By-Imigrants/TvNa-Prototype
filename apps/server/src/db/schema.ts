@@ -117,6 +117,24 @@ export const place = pgTable(
   ],
 );
 
+export const placeSourceVideo = pgTable(
+  'place_source_video',
+  {
+    id: text('id').primaryKey(),
+    placeId: text('place_id')
+      .references(() => place.id, { onDelete: 'cascade' })
+      .notNull(),
+    videoUrl: text('video_url').notNull(),
+    creator: text('creator'),
+    coverUrl: text('cover_url'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('place_source_video_place_url_idx').on(t.placeId, t.videoUrl),
+    index('place_source_video_place_id_idx').on(t.placeId),
+  ],
+);
+
 export const dayPlan = pgTable(
   'day_plan',
   {
@@ -277,6 +295,7 @@ export const schema = {
   account,
   verification,
   place,
+  placeSourceVideo,
   dayPlan,
   itineraryItem,
   post,

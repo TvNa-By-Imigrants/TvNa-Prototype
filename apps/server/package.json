@@ -20,6 +20,7 @@
     "seed:admin": "node --env-file-if-exists=../../.env --import tsx scripts/seed-admin.ts",
     "seed:users": "node --env-file-if-exists=../../.env --import tsx scripts/seed-users.ts",
     "seed:places": "node --env-file-if-exists=../../.env --import tsx scripts/seed-places.ts",
+    "import:source-videos": "node --env-file-if-exists=../../.env --import tsx scripts/import-source-videos.ts",
     "seed:handles": "node --env-file-if-exists=../../.env --import tsx scripts/seed-handles.ts",
     "seed:posts": "node --env-file-if-exists=../../.env --import tsx scripts/seed-posts.ts",
     "load:auth": "node --env-file-if-exists=../../.env --import tsx scripts/load-auth.ts",

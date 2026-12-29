@@ -8,7 +8,45 @@ import {
 import { ERROR_CODES } from '../../common/errors/codes.ts';
 import { domainError, type DomainError } from '../shared/errors.ts';
 import { err, ok, type Result } from '../shared/result.ts';
-import type { PlaceRow } from './places.types.ts';
+import type { PlaceRow, PlaceSourceVideoRow } from './places.types.ts';
+
+const SHORT_TIKTOK_HOSTS = new Set(['vm.tiktok.com', 'vt.tiktok.com']);
+const TIKTOK_VIDEO_PATH_RE = /^\/@[^/]+\/video\/\d+\/?$/;
+
+/**
+ * Pure domain check for valid HTTPS TikTok video URLs.
+ * Validates the parsed URL protocol, real hostname, and video path.
+ */
+export function isValidTikTokVideoUrl(rawUrl: unknown): boolean {
+  if (typeof rawUrl !== 'string') {
+    return false;
+  }
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    return false;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (SHORT_TIKTOK_HOSTS.has(host)) {
+    return false;
+  }
+  if (host !== 'tiktok.com' && !host.endsWith('.tiktok.com')) {
+    return false;
+  }
+
+  return TIKTOK_VIDEO_PATH_RE.test(parsed.pathname);
+}
 
 /**
  * Pure domain function to validate and normalize search/filter queries.
@@ -46,9 +84,23 @@ export function calculatePagination(
 }
 
 /**
+ * Pure domain mapping of a raw source video row into the wire contract.
+ */
+export function mapSourceVideoRow(row: PlaceSourceVideoRow) {
+  return {
+    videoUrl: row.videoUrl,
+    creator: row.creator ?? null,
+    coverUrl: row.coverUrl ?? null,
+  };
+}
+
+/**
  * Pure domain mapping of a raw database row into the wire contract.
  */
-export function mapPlaceRow(row: PlaceRow): Result<Place, DomainError> {
+export function mapPlaceRow(
+  row: PlaceRow,
+  sourceVideos: PlaceSourceVideoRow[] = row.sourceVideos ?? [],
+): Result<Place, DomainError> {
   const candidate = {
     id: row.id,
     name: row.name,
@@ -73,6 +125,7 @@ export function mapPlaceRow(row: PlaceRow): Result<Place, DomainError> {
     lat: row.lat !== undefined && row.lat !== null ? Number(row.lat) : null,
     lng: row.lng !== undefined && row.lng !== null ? Number(row.lng) : null,
     tags: Array.isArray(row.tags) ? row.tags : [],
+    sourceVideos: sourceVideos.map(mapSourceVideoRow),
     createdAt: row.createdAt ?? undefined,
     updatedAt: row.updatedAt ?? undefined,
   };

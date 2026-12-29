@@ -85,7 +85,7 @@ describe('PlacesService', () => {
     }
   });
 
-  it('fetches place by ID', async () => {
+  it('fetches place by ID with 0 source videos', async () => {
     const mockRow = {
       id: 'place-1',
       name: 'Cafe Lotus',
@@ -96,11 +96,22 @@ describe('PlacesService', () => {
       photos: ['/assets/cafe.webp'],
     };
 
+    let selectCall = 0;
     const db = {
-      select: vi.fn().mockReturnValue({
-        from: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockResolvedValue([mockRow]),
+      select: vi.fn(() => {
+        selectCall += 1;
+        if (selectCall === 1) {
+          return {
+            from: vi.fn().mockReturnThis(),
+            where: vi.fn().mockReturnThis(),
+            limit: vi.fn().mockResolvedValue([mockRow]),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockResolvedValue([]),
+        };
       }),
     };
 
@@ -109,6 +120,124 @@ describe('PlacesService', () => {
 
     expect(place.id).toBe('place-1');
     expect(place.name).toBe('Cafe Lotus');
+    expect(place.sourceVideos).toEqual([]);
+  });
+
+  it('fetches place by ID with 1 source video and missing creator/cover', async () => {
+    const mockRow = {
+      id: 'place-1',
+      name: 'Cafe Lotus',
+      area: 'BKK1',
+      category: 'Cafe',
+      categoryId: 'cafe',
+      image: '/assets/cafe.webp',
+      photos: ['/assets/cafe.webp'],
+    };
+
+    const mockSourceVideos = [
+      {
+        id: 'sv-1',
+        placeId: 'place-1',
+        videoUrl: 'https://www.tiktok.com/@handle/video/123',
+        creator: null,
+        coverUrl: null,
+      },
+    ];
+
+    let selectCall = 0;
+    const db = {
+      select: vi.fn(() => {
+        selectCall += 1;
+        if (selectCall === 1) {
+          return {
+            from: vi.fn().mockReturnThis(),
+            where: vi.fn().mockReturnThis(),
+            limit: vi.fn().mockResolvedValue([mockRow]),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockResolvedValue(mockSourceVideos),
+        };
+      }),
+    };
+
+    const service = new PlacesService(db as never);
+    const place = await runEffect(service.getById('place-1'));
+
+    expect(place.sourceVideos).toEqual([
+      {
+        videoUrl: 'https://www.tiktok.com/@handle/video/123',
+        creator: null,
+        coverUrl: null,
+      },
+    ]);
+  });
+
+  it('fetches place by ID with several source videos', async () => {
+    const mockRow = {
+      id: 'place-1',
+      name: 'Cafe Lotus',
+      area: 'BKK1',
+      category: 'Cafe',
+      categoryId: 'cafe',
+      image: '/assets/cafe.webp',
+      photos: ['/assets/cafe.webp'],
+    };
+
+    const mockSourceVideos = [
+      {
+        id: 'sv-1',
+        placeId: 'place-1',
+        videoUrl: 'https://www.tiktok.com/@alice/video/111',
+        creator: '@alice',
+        coverUrl: 'https://cdn.example.com/111.jpg',
+      },
+      {
+        id: 'sv-2',
+        placeId: 'place-1',
+        videoUrl: 'https://www.tiktok.com/@bob/video/222',
+        creator: '@bob',
+        coverUrl: null,
+      },
+    ];
+
+    let selectCall = 0;
+    const db = {
+      select: vi.fn(() => {
+        selectCall += 1;
+        if (selectCall === 1) {
+          return {
+            from: vi.fn().mockReturnThis(),
+            where: vi.fn().mockReturnThis(),
+            limit: vi.fn().mockResolvedValue([mockRow]),
+          };
+        }
+        return {
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          orderBy: vi.fn().mockResolvedValue(mockSourceVideos),
+        };
+      }),
+    };
+
+    const service = new PlacesService(db as never);
+    const place = await runEffect(service.getById('place-1'));
+
+    expect(place.sourceVideos).toHaveLength(2);
+    expect(place.sourceVideos).toEqual([
+      {
+        videoUrl: 'https://www.tiktok.com/@alice/video/111',
+        creator: '@alice',
+        coverUrl: 'https://cdn.example.com/111.jpg',
+      },
+      {
+        videoUrl: 'https://www.tiktok.com/@bob/video/222',
+        creator: '@bob',
+        coverUrl: null,
+      },
+    ]);
   });
 
   it('returns 404 when place is not found', async () => {

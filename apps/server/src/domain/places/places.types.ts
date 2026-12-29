@@ -1,4 +1,19 @@
-import type { Place, PlacesQuery, PaginatedPlaces, PriceLevel } from '@repo/contracts';
+import type {
+  Place,
+  PlaceSourceVideo,
+  PlacesQuery,
+  PaginatedPlaces,
+  PriceLevel,
+} from '@repo/contracts';
+
+export type PlaceSourceVideoRow = {
+  id: string;
+  placeId: string;
+  videoUrl: string;
+  creator?: string | null;
+  coverUrl?: string | null;
+  createdAt?: Date | string | null;
+};
 
 export type PlaceRow = {
   id: string;
@@ -21,8 +36,9 @@ export type PlaceRow = {
   lat?: number | null;
   lng?: number | null;
   tags?: string[] | null;
+  sourceVideos?: PlaceSourceVideoRow[] | null;
   createdAt?: Date | string | null;
   updatedAt?: Date | string | null;
 };
 
-export type { Place, PlacesQuery, PaginatedPlaces, PriceLevel };
+export type { Place, PlaceSourceVideo, PlacesQuery, PaginatedPlaces, PriceLevel };

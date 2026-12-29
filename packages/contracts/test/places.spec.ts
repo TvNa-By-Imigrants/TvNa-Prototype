@@ -85,4 +85,30 @@ describe('places contracts', () => {
     expect(parsed.items[0]?.photos).toEqual([]);
     expect(parsed.totalPages).toBe(1);
   });
+
+  it('parses place sourceVideos including null creator and coverUrl', () => {
+    const parsed = placeSchema.parse({
+      id: 'test-1',
+      name: 'Test Place',
+      area: 'BKK1',
+      category: 'Cafe',
+      categoryId: 'cafe',
+      image: '/assets/test.webp',
+      sourceVideos: [
+        {
+          videoUrl: 'https://www.tiktok.com/@handle/video/123',
+          creator: null,
+          coverUrl: null,
+        },
+      ],
+    });
+
+    expect(parsed.sourceVideos).toEqual([
+      {
+        videoUrl: 'https://www.tiktok.com/@handle/video/123',
+        creator: null,
+        coverUrl: null,
+      },
+    ]);
+  });
 });
