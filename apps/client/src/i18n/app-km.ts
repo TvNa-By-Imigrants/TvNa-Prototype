@@ -114,6 +114,7 @@ export const appKm: TranslationDictionary = {
     copied: "បានចម្លងតំណភ្ជាប់!",
     copyFailed: "មិនអាចចម្លងតំណភ្ជាប់បានទេ",
     viewOnMap: "មើលលើផែនទី",
+    openInGoogleMaps: "បើកក្នុង Google Maps",
     addToPlan: "ដាក់ចូលផែនការ",
     addedToPlan: "បានដាក់ចូលផែនការ",
     priceLevel: "កម្រិតតម្លៃ",

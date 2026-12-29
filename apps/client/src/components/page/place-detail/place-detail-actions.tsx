@@ -5,6 +5,7 @@ import {
   StarIcon,
 } from "lucide-react"
 
+import { GoogleMapsLink } from "@/components/atom/common"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import type { Place } from "@repo/contracts"
@@ -83,6 +84,8 @@ export function PlaceDetailActions({
             <NavigationIcon className="size-4 text-primary" aria-hidden="true" />
             <span>{t("placeDetail.viewOnMap")}</span>
           </Button>
+
+          <GoogleMapsLink href={place.googleMapsUrl} className="w-full" />
         </div>
       </Card>
     </aside>

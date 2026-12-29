@@ -437,4 +437,47 @@ describe('PlaceDetailPage price level characterization (T15)', () => {
       unmount();
     }
   });
+
+  describe('Open in Google Maps', () => {
+    const googleMapsUrl = 'https://www.google.com/maps/place/Cafe/data=!3d11.5!4d104.9';
+    const withLink: Place = { ...mockPlace, googleMapsUrl };
+    const links = () => screen.queryAllByRole('link', { name: 'Open in Google Maps' });
+
+    it('links to the saved link in a new tab, once for each screen width', () => {
+      renderPage({ place: withLink });
+
+      for (const link of links()) {
+        expect(link.getAttribute('href')).toBe(googleMapsUrl);
+        expect(link.getAttribute('target')).toBe('_blank');
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      }
+      // The action card exists from lg up; the location link only below it.
+      const card = screen.getByRole('complementary');
+      expect(card.className).toContain('hidden lg:block');
+      expect(links()).toHaveLength(2);
+      const [mobile, ...others] = links().filter((link) => !card.contains(link));
+      expect(others).toEqual([]);
+      expect(mobile!.classList.contains('lg:hidden')).toBe(true);
+    });
+
+    it('can be reached with the keyboard', async () => {
+      const user = userEvent.setup();
+      renderPage({ place: withLink });
+
+      const [first] = links();
+      for (let step = 0; step < 30 && document.activeElement !== first; step++) await user.tab();
+      expect(document.activeElement).toBe(first);
+    });
+
+    it.each([[null], [undefined]])('is hidden when the link is %s', (value) => {
+      renderPage({ place: { ...mockPlace, googleMapsUrl: value } });
+      expect(links()).toEqual([]);
+    });
+
+    it('is labelled in Khmer', () => {
+      localStorage.setItem('tvna-language', 'km');
+      renderPage({ place: withLink });
+      expect(screen.getAllByRole('link', { name: 'បើកក្នុង Google Maps' })).toHaveLength(2);
+    });
+  });
 });

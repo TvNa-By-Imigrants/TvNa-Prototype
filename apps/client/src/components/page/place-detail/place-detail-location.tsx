@@ -1,5 +1,6 @@
 import { CompassIcon, MapPinIcon } from "lucide-react"
 
+import { GoogleMapsLink } from "@/components/atom/common"
 import { Badge } from "@/components/ui/badge"
 import type { Place } from "@repo/contracts"
 import { useLanguage } from "@/i18n"
@@ -39,6 +40,12 @@ export function PlaceDetailLocation({ place }: PlaceDetailLocationProps) {
           )}
         </div>
       </div>
+
+      {/* From lg up the sticky action card has this link instead. */}
+      <GoogleMapsLink
+        href={place.googleMapsUrl}
+        className="h-11 w-full sm:w-auto sm:self-start lg:hidden"
+      />
     </section>
   )
 }
