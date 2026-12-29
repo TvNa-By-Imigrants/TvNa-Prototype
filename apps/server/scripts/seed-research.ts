@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   const report = result.success;
   for (const skipped of report.skippedPlaces) {
     console.warn(
-      `  ! skipped place: ${skipped.name ?? '(no name)'} (${skipped.id}), it has no ${skipped.missing}`,
+      `  ! skipped place: ${skipped.name ?? '(no name)'} (${skipped.id}): ${skipped.reason}`,
     );
   }
   for (const missing of report.missingClips) {

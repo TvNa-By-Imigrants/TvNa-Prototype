@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { err, ok, type Result } from '../shared/result.ts';
+
 // Pure mapping from the research database (schema `tvna`, built by TvNa-Web) to website rows.
 
 export type ResearchAreaRow = { district: string; district_km: string | null };
@@ -20,8 +23,9 @@ export type ResearchPlaceRow = {
   area_description: string[];
   opening_hours: string[];
   menu_items: string[];
-  photos: { url?: string | null; source?: string | null; credit?: string | null }[];
-  mentions: { clip_id?: string | null; speaker_opinion?: string | null }[];
+  // jsonb, so the research database does not guarantee their shape.
+  photos: unknown;
+  mentions: unknown;
   published_at: string;
 };
 
@@ -57,7 +61,7 @@ export type PlaceSeedRow = {
   publishedAt: string;
 };
 
-export type SkippedPlace = { id: string; name: string | null; missing: 'area' | 'name' };
+export type SkippedPlace = { id: string; name: string | null; reason: string };
 export type MissingClip = { clipId: string; placeId: string; placeName: string };
 
 export type ResearchSeed = {
@@ -85,41 +89,49 @@ function textOrNull(value: string | null | undefined): string | null {
   return value?.trim() || null;
 }
 
-function toPlace(row: ResearchPlaceRow, name: string, area: string): PlaceSeedRow {
-  return {
+const optionalText = z
+  .string()
+  .nullish()
+  .transform((value) => textOrNull(value));
+
+const photosSchema = z.array(
+  z.object({ url: z.string().trim().min(1), source: optionalText, credit: optionalText }),
+);
+
+const mentionsSchema = z.array(
+  z.object({ clip_id: z.string().min(1), speaker_opinion: optionalText }),
+);
+
+function toPlace(row: ResearchPlaceRow): Result<PlaceSeedRow, string> {
+  const name = textOrNull(row.place_name);
+  if (!name) return err('no name');
+  const area = textOrNull(row.area);
+  if (!area) return err('no area');
+  const photos = photosSchema.safeParse(row.photos);
+  if (!photos.success) return err('malformed photos');
+  const mentions = mentionsSchema.safeParse(row.mentions);
+  if (!mentions.success) return err('malformed mentions');
+
+  return ok({
     id: row.place_id,
     name,
     area,
     category: row.category,
     categoryId: toCategoryId(row.category),
-    photos: row.photos.flatMap((photo) => {
-      const url = textOrNull(photo.url);
-      return url
-        ? [{ url, source: textOrNull(photo.source), credit: textOrNull(photo.credit) }]
-        : [];
-    }),
+    photos: photos.data,
     priceRange: row.price_range,
     openingHours: row.opening_hours,
     googleMapsUrl: textOrNull(row.google_maps_url),
     popularity: row.popularity,
     areaDescription: row.area_description,
     menuItems: row.menu_items,
-    mentions: row.mentions.flatMap((mention) =>
-      mention.clip_id
-        ? [
-            {
-              clip_id: mention.clip_id,
-              speaker_opinion: textOrNull(mention.speaker_opinion),
-            },
-          ]
-        : [],
-    ),
+    mentions: mentions.data,
     publishedAt: row.published_at,
-  };
+  });
 }
 
 /**
- * Decides what the research seed writes: every area, each place that has a name and an area,
+ * Decides what the research seed writes: every area, each complete, well-formed place,
  * and only the clips those places mention. What it leaves out is listed, not dropped silently.
  */
 export function planResearchSeed(data: ResearchData): ResearchSeed {
@@ -127,12 +139,15 @@ export function planResearchSeed(data: ResearchData): ResearchSeed {
   const skippedPlaces: SkippedPlace[] = [];
 
   for (const row of data.places) {
-    const name = textOrNull(row.place_name);
-    const area = textOrNull(row.area);
-    if (name && area) {
-      places.push(toPlace(row, name, area));
+    const place = toPlace(row);
+    if (place.ok) {
+      places.push(place.value);
     } else {
-      skippedPlaces.push({ id: row.place_id, name, missing: name ? 'area' : 'name' });
+      skippedPlaces.push({
+        id: row.place_id,
+        name: textOrNull(row.place_name),
+        reason: place.error,
+      });
     }
   }
 

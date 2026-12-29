@@ -82,8 +82,34 @@ describe('planResearchSeed', () => {
 
     expect(seed.places).toEqual([]);
     expect(seed.skippedPlaces).toEqual([
-      { id: 'no-area', name: 'Selfie Booth', missing: 'area' },
-      { id: 'no-name', name: null, missing: 'name' },
+      { id: 'no-area', name: 'Selfie Booth', reason: 'no area' },
+      { id: 'no-name', name: null, reason: 'no name' },
+    ]);
+  });
+
+  it.each([
+    ['photos', [null]],
+    ['photos', {}],
+    ['photos', null],
+    ['photos', [{}]],
+    ['photos', [{ url: 7 }]],
+    ['photos', ['https://img.test/1']],
+    ['mentions', [null]],
+    ['mentions', 'PP-1'],
+    ['mentions', [{ speaker_opinion: 'Tasty' }]],
+  ])('skips and reports a place with malformed %s: %j', (column, value) => {
+    const seed = planResearchSeed({
+      areas: [],
+      clips: [],
+      places: [
+        researchPlace({ place_id: 'broken', place_name: 'Broken', [column]: value }),
+        researchPlace(),
+      ],
+    });
+
+    expect(seed.places.map((place) => place.id)).toEqual(['tvna_p_1']);
+    expect(seed.skippedPlaces).toEqual([
+      { id: 'broken', name: 'Broken', reason: `malformed ${column}` },
     ]);
   });
 
