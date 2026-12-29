@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { err, ok, type Result } from '../shared/result.ts';
+import { pinFromGoogleMapsUrl } from './google-maps.ts';
 
 // Pure mapping from the research database (schema `tvna`, built by TvNa-Web) to website rows.
 
@@ -54,6 +55,8 @@ export type PlaceSeedRow = {
   priceRange: string[];
   openingHours: string[];
   googleMapsUrl: string | null;
+  lat: number | null;
+  lng: number | null;
   popularity: number;
   areaDescription: string[];
   menuItems: string[];
@@ -112,6 +115,9 @@ function toPlace(row: ResearchPlaceRow): Result<PlaceSeedRow, string> {
   const mentions = mentionsSchema.safeParse(row.mentions);
   if (!mentions.success) return err('malformed mentions');
 
+  const googleMapsUrl = textOrNull(row.google_maps_url);
+  const pin = pinFromGoogleMapsUrl(googleMapsUrl);
+
   return ok({
     id: row.place_id,
     name,
@@ -121,7 +127,9 @@ function toPlace(row: ResearchPlaceRow): Result<PlaceSeedRow, string> {
     photos: photos.data,
     priceRange: row.price_range,
     openingHours: row.opening_hours,
-    googleMapsUrl: textOrNull(row.google_maps_url),
+    googleMapsUrl,
+    lat: pin?.lat ?? null,
+    lng: pin?.lng ?? null,
     popularity: row.popularity,
     areaDescription: row.area_description,
     menuItems: row.menu_items,

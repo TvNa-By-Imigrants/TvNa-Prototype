@@ -28,6 +28,7 @@ function joinedPlanRow(overrides: Record<string, unknown> = {}) {
     place_area: 'BKK1',
     place_image: '/cafe.webp',
     place_lat: null,
+    place_google_maps_url: null,
     place_lng: null,
     ...overrides,
   };

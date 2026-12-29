@@ -42,6 +42,7 @@ describe('SharedPlanRoute', () => {
           image: 'https://example.com/cafe.webp',
           lat: 11.553,
           lng: 104.92,
+          googleMapsUrl: 'https://maps.app.goo.gl/AbC123',
           startTime: '09:00',
           endTime: '10:00',
           notes: null,
@@ -96,5 +97,24 @@ describe('SharedPlanRoute', () => {
     ).toBeDefined();
     expect(screen.getByText(appEn.guest.invalidHint)).toBeDefined();
     expect(mockedFetchSharedPlan).toHaveBeenCalledWith('bad-token');
+  });
+
+  it('links each stop to its saved Google Maps link, and Go Now to the only one', async () => {
+    render(
+      <LanguageProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <SharedPlanRoute token="abc12345" />
+        </QueryClientProvider>
+      </LanguageProvider>,
+    );
+
+    const link = await screen.findByRole('link', {
+      name: 'Open Coconut Park Cafe in Google Maps',
+    });
+    expect(link.getAttribute('href')).toBe('https://maps.app.goo.gl/AbC123');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(screen.getByRole('link', { name: /go now/i }).getAttribute('href')).toBe(
+      'https://maps.app.goo.gl/AbC123',
+    );
   });
 });

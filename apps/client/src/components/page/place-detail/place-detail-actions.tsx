@@ -1,10 +1,10 @@
 import {
   CalendarPlusIcon,
   CheckCircle2Icon,
-  NavigationIcon,
   StarIcon,
 } from "lucide-react"
 
+import { GoogleMapsLink } from "@/components/atom/common"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import type { Place } from "@repo/contracts"
@@ -13,14 +13,12 @@ import { useLanguage } from "@/i18n"
 export type PlaceDetailActionsProps = {
   place: Place
   isAddedToPlan: boolean
-  onViewOnMap: () => void
   onAddToPlan: () => void
 }
 
 export function PlaceDetailActions({
   place,
   isAddedToPlan,
-  onViewOnMap,
   onAddToPlan,
 }: PlaceDetailActionsProps) {
   const { t } = useLanguage()
@@ -73,16 +71,7 @@ export function PlaceDetailActions({
             )}
           </Button>
 
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={onViewOnMap}
-            className="w-full gap-2 font-semibold"
-            aria-label={t("placeDetail.viewOnMap")}
-          >
-            <NavigationIcon className="size-4 text-primary" aria-hidden="true" />
-            <span>{t("placeDetail.viewOnMap")}</span>
-          </Button>
+          <GoogleMapsLink href={place.googleMapsUrl} className="w-full" />
         </div>
       </Card>
     </aside>

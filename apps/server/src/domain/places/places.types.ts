@@ -20,6 +20,7 @@ export type PlaceRow = {
   lat?: number | null;
   lng?: number | null;
   tags?: string[] | null;
+  googleMapsUrl?: string | null;
   createdAt?: Date | string | null;
   updatedAt?: Date | string | null;
 };

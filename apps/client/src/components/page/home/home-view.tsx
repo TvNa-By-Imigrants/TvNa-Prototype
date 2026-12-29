@@ -56,7 +56,6 @@ export function HomeView() {
       <PlaceDetailPage
         place={selectedPlace}
         photos={selectedPlace.photos}
-        onViewOnMap={viewOnMap}
         onAddToPlan={addStop}
         onBack={() => setSelectedPlace(null)}
       />

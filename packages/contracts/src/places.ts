@@ -27,6 +27,7 @@ export const placeSchema = z.object({
   lat: z.number().nullable().optional(),
   lng: z.number().nullable().optional(),
   tags: z.array(z.string()).default([]),
+  googleMapsUrl: z.string().nullable().optional(),
   createdAt: z.string().or(z.date()).optional(),
   updatedAt: z.string().or(z.date()).optional(),
 });

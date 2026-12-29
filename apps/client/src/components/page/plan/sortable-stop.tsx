@@ -11,6 +11,7 @@ import {
   Trash2Icon,
 } from "lucide-react"
 
+import { GoogleMapsLink } from "@/components/atom/common"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -100,6 +101,14 @@ export function SortableStop({
                     {stop.area}
                   </Badge>
                 ) : null}
+                {/* The card starts a drag on pointer down, Enter and Space. */}
+                <GoogleMapsLink
+                  href={stop.googleMapsUrl}
+                  compactFor={stopTitle}
+                  draggable={false}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => event.stopPropagation()}
+                />
               </div>
             </div>
           </div>

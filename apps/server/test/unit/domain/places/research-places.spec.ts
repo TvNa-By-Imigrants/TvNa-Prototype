@@ -58,6 +58,8 @@ describe('planResearchSeed', () => {
           priceRange: ['$1-5'],
           openingHours: ['7 AM-9 PM'],
           googleMapsUrl: 'https://maps.test/1',
+          lat: null,
+          lng: null,
           popularity: 2,
           areaDescription: ['near the market'],
           menuItems: ['noodles'],
@@ -68,6 +70,45 @@ describe('planResearchSeed', () => {
       skippedPlaces: [],
       missingClips: [],
     });
+  });
+
+  const PLACE_LINK =
+    'https://www.google.com/maps/place/KamKai+Cafe+and+Eatery/@11.5821827,104.8780138,17z/data=!4m14!1m7!3m6!1s0x31:0x1!8m2!3d11.5821775!4d104.8805887!16s%2Fg%2F11mdbstnvn!3m5!1s0x31:0x1!8m2!3d11.5821775!4d104.8805887!16s%2Fg%2F11mdbstnvn?entry=ttu';
+
+  function seededPlace(google_maps_url: string | null) {
+    const seed = planResearchSeed({
+      areas: [],
+      clips: [],
+      places: [researchPlace({ google_maps_url })],
+    });
+    return seed.places[0]!;
+  }
+
+  it('takes coordinates from the pin in the link, not the view centre', () => {
+    expect(seededPlace(PLACE_LINK)).toMatchObject({
+      googleMapsUrl: PLACE_LINK,
+      lat: 11.5821775,
+      lng: 104.8805887,
+    });
+  });
+
+  it('takes the last pin, including negative coordinates', () => {
+    expect(
+      seededPlace('https://www.google.com/maps/place/A/data=!3d1.5!4d2.5!3m5!3d-33.9!4d-70.6'),
+    ).toMatchObject({ lat: -33.9, lng: -70.6 });
+  });
+
+  it.each([
+    [null],
+    ['https://maps.app.goo.gl/AbC123'],
+    ['https://www.google.com/maps/place/A/@11.5,104.8,17z'],
+    ['https://www.google.com/maps/search/?api=1&query=A'],
+    ['https://www.google.com/maps/place/A/data=!3d90.1!4d104.8'],
+    ['https://www.google.com/maps/place/A/data=!3d11.5!4d180.1'],
+    ['https://evil.com/maps/place/A/data=!3d11.5!4d104.8'],
+    ['http://www.google.com/maps/place/A/data=!3d11.5!4d104.8'],
+  ])('leaves coordinates empty for the link %s, keeping it as stored', (link) => {
+    expect(seededPlace(link)).toMatchObject({ googleMapsUrl: link, lat: null, lng: null });
   });
 
   it('skips and reports places without an area or a name', () => {

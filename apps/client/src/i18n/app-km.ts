@@ -71,6 +71,7 @@ export const appKm: TranslationDictionary = {
   card: {
     open24Hours: "២៤ ម៉ោង",
     goNow: "ទៅឥឡូវ",
+    goNowTo: "ទៅឥឡូវ៖ {name}",
     addToPlan: "ដាក់ចូលផែនការ",
     likes: "ចូលចិត្ត",
     comments: "មតិ",
@@ -113,7 +114,8 @@ export const appKm: TranslationDictionary = {
     share: "ចែករំលែក",
     copied: "បានចម្លងតំណភ្ជាប់!",
     copyFailed: "មិនអាចចម្លងតំណភ្ជាប់បានទេ",
-    viewOnMap: "មើលលើផែនទី",
+    openInGoogleMaps: "បើកក្នុង Google Maps",
+    openPlaceInGoogleMaps: "បើក {name} ក្នុង Google Maps",
     addToPlan: "ដាក់ចូលផែនការ",
     addedToPlan: "បានដាក់ចូលផែនការ",
     priceLevel: "កម្រិតតម្លៃ",

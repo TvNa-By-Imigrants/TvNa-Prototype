@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import { useNavigate } from "@tanstack/react-router"
 import { ArrowLeftIcon, CheckIcon, Share2Icon, SparklesIcon, XIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -18,7 +17,6 @@ export type PlaceDetailPageProps = {
   place: Place
   onBack: () => void
   photos?: string[]
-  onViewOnMap?: (place: Place) => void
   onAddToPlan?: (place: Place) => void
   className?: string
 }
@@ -31,12 +29,10 @@ export function PlaceDetailPage({
   place,
   onBack,
   photos: customPhotos,
-  onViewOnMap,
   onAddToPlan,
   className,
 }: PlaceDetailPageProps) {
   const { t } = useLanguage()
-  const navigate = useNavigate()
 
   const [isAddedToPlan, setIsAddedToPlan] = useState(false)
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "failed">("idle")
@@ -64,14 +60,6 @@ export function PlaceDetailPage({
     if (!mountedRef.current) return
     clearTimeout(shareResetRef.current)
     shareResetRef.current = setTimeout(() => setShareStatus("idle"), 2000)
-  }
-
-  const handleViewOnMap = () => {
-    if (onViewOnMap) {
-      onViewOnMap(place)
-    } else {
-      navigate({ to: "/map", search: { place: place.id } })
-    }
   }
 
   const handleAddToPlan = () => {
@@ -185,7 +173,6 @@ export function PlaceDetailPage({
         <PlaceDetailActions
           place={place}
           isAddedToPlan={isAddedToPlan}
-          onViewOnMap={handleViewOnMap}
           onAddToPlan={handleAddToPlan}
         />
       </div>
@@ -193,7 +180,6 @@ export function PlaceDetailPage({
       {/* 3. Mobile Elevated Sticky Bottom CTA Bar */}
       <PlaceDetailMobileCta
         isAddedToPlan={isAddedToPlan}
-        onViewOnMap={handleViewOnMap}
         onAddToPlan={handleAddToPlan}
       />
     </div>

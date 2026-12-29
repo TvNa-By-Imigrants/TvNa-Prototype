@@ -119,7 +119,6 @@ export function PlacePage() {
       <PlaceDetailPage
         place={selectedPlace}
         photos={selectedPlace.photos}
-        onViewOnMap={viewOnMap}
         onAddToPlan={addStop}
         onBack={() => setSelectedPlace(null)}
       />

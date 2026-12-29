@@ -186,8 +186,8 @@ describe('PlanPage', () => {
     expect(screen.getByText('Tatsuya Bookstore Cafe')).toBeDefined();
 
     const directions = screen.getByRole('link', { name: /go now/i });
-    expect(directions.getAttribute('href')).toContain('waypoints=');
-    expect(directions.getAttribute('href')).toContain('11.5564%2C104.9282');
+    expect(directions.getAttribute('href')).toContain('origin=11.553%2C104.92');
+    expect(directions.getAttribute('href')).toContain('destination=11.5564%2C104.9282');
 
     await user.click(screen.getAllByRole('button', { name: /remove from plan/i })[0]!);
     expect(screen.getByText('Tatsuya Bookstore Cafe')).toBeDefined();
@@ -213,6 +213,88 @@ describe('PlanPage', () => {
     expect(
       reorderStopList(original, 'missing', stopTwo.placeId),
     ).toEqual(original);
+  });
+
+  describe('Open in Google Maps on a stop', () => {
+    const googleMapsUrl = 'https://maps.app.goo.gl/AbC123';
+    const shortLinkStop = { ...stopWithoutCoordinates, googleMapsUrl };
+    const store = (stops: unknown[]) =>
+      localStorage.setItem('tvna.plan.stops', JSON.stringify(stops));
+
+    it('links each stop that has a link, named after the stop, even without coordinates', () => {
+      store([stopOne, shortLinkStop]);
+      renderPlanPage();
+
+      const link = screen.getByRole('link', {
+        name: 'Open No Coordinates Place in Google Maps',
+      });
+      expect(link.getAttribute('href')).toBe(googleMapsUrl);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(screen.getAllByRole('link', { name: /in google maps/i })).toHaveLength(1);
+    });
+
+    it('is named after the stop in Khmer', () => {
+      localStorage.setItem('tvna-language', 'km');
+      store([shortLinkStop]);
+      renderPlanPage();
+
+      expect(
+        screen.getByRole('link', { name: 'បើក No Coordinates Place ក្នុង Google Maps' }),
+      ).toBeDefined();
+    });
+
+    it('does not pass Enter or Space on to the drag handle', () => {
+      store([shortLinkStop]);
+      renderPlanPage();
+      const link = screen.getByRole('link', { name: /in google maps/i });
+
+      // Not prevented, so the browser still follows the link.
+      expect(fireEvent.keyDown(link, { code: 'Enter', key: 'Enter' })).toBe(true);
+      expect(fireEvent.keyDown(link, { code: 'Space', key: ' ' })).toBe(true);
+      const card = screen.getByRole('button', { name: /drag to reorder/i });
+      expect(card.getAttribute('aria-pressed')).toBeNull();
+    });
+
+    it('starts no drag when the pointer moves from the link', () => {
+      store([shortLinkStop]);
+      renderPlanPage();
+      const card = screen.getByRole('button', { name: /drag to reorder/i });
+      const dragFrom = (element: Element) => {
+        fireEvent.pointerDown(element, { button: 0, isPrimary: true, clientX: 0, clientY: 0 });
+        fireEvent.pointerMove(document, { clientX: 0, clientY: 20 });
+        const dragging = card.getAttribute('aria-pressed') === 'true';
+        fireEvent.pointerUp(document);
+        return dragging;
+      };
+
+      expect(dragFrom(screen.getByRole('link', { name: /in google maps/i }))).toBe(false);
+      // The same movement elsewhere on the card does start one.
+      expect(dragFrom(screen.getByText('No Coordinates Place'))).toBe(true);
+    });
+
+    it.each([
+      ['javascript:alert(1)'],
+      ['https://evil.com/maps'],
+      ['https://maps.google.com/url?q=https://evil.com'],
+      [{ href: 'https://www.google.com/maps' }],
+    ])('never links the stored value %j', (stored) => {
+      store([{ ...stopOne, googleMapsUrl: stored }]);
+      renderPlanPage();
+
+      expect(screen.queryByRole('link', { name: /in google maps/i })).toBeNull();
+      expect(screen.getByRole('link', { name: /go now/i }).getAttribute('href')).toContain(
+        'https://www.google.com/maps/dir/?api=1&destination=',
+      );
+    });
+
+    it('opens a saved draft from before links were stored', () => {
+      store([stopOne]);
+      renderPlanPage();
+
+      expect(screen.getByText('Coconut Park Cafe')).toBeDefined();
+      expect(screen.queryByRole('link', { name: /in google maps/i })).toBeNull();
+    });
   });
 
   it('exposes a drag handle for each stop', () => {
@@ -525,11 +607,11 @@ describe('PlanPage', () => {
 
         const link = screen.getByRole('link', { name: /go now/i });
         const href = link.getAttribute('href')!;
-        // First located stop is the destination, the remaining located stop is
-        // the only waypoint; the unlocated middle stop is omitted entirely.
-        expect(href).toContain('destination=11.553%2C104.92');
-        expect(href).toContain('waypoints=11.5564%2C104.9282');
-        expect(href).not.toContain('waypoints=11.553%2C104.92%7C');
+        // The route runs from the first located stop to the last; the unlocated
+        // middle stop is omitted entirely.
+        expect(href).toContain('origin=11.553%2C104.92');
+        expect(href).toContain('destination=11.5564%2C104.9282');
+        expect(href).not.toContain('waypoints=');
       });
     });
 

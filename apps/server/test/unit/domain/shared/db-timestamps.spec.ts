@@ -114,6 +114,7 @@ describe('row mappers read zone-less database timestamps as UTC', () => {
           place_area: null,
           place_image: null,
           place_lat: null,
+          place_google_maps_url: null,
           place_lng: null,
         },
       ]),

@@ -38,23 +38,35 @@ describe('directionsUrl', () => {
     expect(directionsUrl([unlocated])).toBeNull();
   });
 
-  it('uses the only located stop as destination without waypoints', () => {
-    expect(directionsUrl([locatedA])).toBe(
+  const locatedC: PlanStopItem = { ...locatedA, placeId: 'd', lat: 11.57, lng: 104.89 };
+  const link = 'https://maps.app.goo.gl/AbC123';
+
+  it('uses the only located stop as destination when it has no saved link', () => {
+    expect(directionsUrl([unlocated, locatedA])).toBe(
       'https://www.google.com/maps/dir/?api=1&destination=11.553%2C104.92&travelmode=driving',
     );
   });
 
-  it('preserves destination/waypoint order and omits unlocated stops', () => {
-    // The unlocated middle stop is dropped; locatedA is the destination and
-    // locatedB is the only waypoint, with the comma URL-encoded.
-    expect(directionsUrl([locatedA, unlocated, locatedB])).toBe(
-      'https://www.google.com/maps/dir/?api=1&destination=11.553%2C104.92&waypoints=11.5564%2C104.9282&travelmode=driving',
+  it('opens the saved link of the only located stop', () => {
+    expect(directionsUrl([{ ...locatedA, googleMapsUrl: link }, unlocated])).toBe(link);
+  });
+
+  it('returns null when only a stop without coordinates has a link', () => {
+    expect(directionsUrl([{ ...unlocated, googleMapsUrl: link }])).toBeNull();
+  });
+
+  it('goes from the first located stop to the last, without waypoints for two', () => {
+    expect(directionsUrl([{ ...locatedA, googleMapsUrl: link }, locatedB])).toBe(
+      'https://www.google.com/maps/dir/?api=1&origin=11.553%2C104.92&destination=11.5564%2C104.9282&travelmode=driving',
     );
   });
 
-  it('keeps all located stops as waypoints in list order', () => {
-    expect(directionsUrl([locatedA, locatedB])).toBe(
-      'https://www.google.com/maps/dir/?api=1&destination=11.553%2C104.92&waypoints=11.5564%2C104.9282&travelmode=driving',
+  it('puts the stops between as waypoints in plan order, omitting unlocated ones', () => {
+    expect(directionsUrl([locatedB, unlocated, locatedC, locatedA])).toBe(
+      'https://www.google.com/maps/dir/?api=1&origin=11.5564%2C104.9282&destination=11.553%2C104.92&waypoints=11.57%2C104.89&travelmode=driving',
+    );
+    expect(directionsUrl([locatedA, locatedB, locatedC, locatedA])).toContain(
+      '&waypoints=11.5564%2C104.9282%7C11.57%2C104.89&',
     );
   });
 });
@@ -74,6 +86,7 @@ describe('stopsFromPlan', () => {
         image: 'https://example.com/b.webp',
         lat: 11.5564,
         lng: 104.9282,
+        googleMapsUrl: 'https://maps.app.goo.gl/AbC123',
         startTime: '10:00',
         endTime: null,
         notes: null,
@@ -129,6 +142,7 @@ describe('stopsFromPlan', () => {
       image: 'https://example.com/b.webp',
       lat: 11.5564,
       lng: 104.9282,
+      googleMapsUrl: 'https://maps.app.goo.gl/AbC123',
       startTime: '10:00',
       endTime: undefined,
       tags: ['eat'],

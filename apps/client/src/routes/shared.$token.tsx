@@ -30,6 +30,7 @@ export function SharedPlanRoute({ token }: { token: string }) {
         image: item.image,
         lat: item.lat,
         lng: item.lng,
+        googleMapsUrl: item.googleMapsUrl,
         startTime: item.startTime ?? undefined,
         endTime: item.endTime ?? undefined,
         tags: item.tags,

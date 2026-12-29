@@ -65,6 +65,49 @@ describe('MapPage', () => {
     });
   });
 
+  const googleMapsUrl = 'https://maps.app.goo.gl/AbC123';
+
+  it('opens the saved Google Maps link in a new tab, beside the directions', async () => {
+    mockedFetchPlaceById.mockResolvedValueOnce({ ...place, googleMapsUrl });
+    renderMapPage(place.id);
+
+    const link = await screen.findByRole('link', { name: 'Open in Google Maps' });
+    expect(link.getAttribute('href')).toBe(googleMapsUrl);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByRole('link', { name: /get directions/i })).toBeDefined();
+  });
+
+  it('keeps the Google Maps link for a place without coordinates', async () => {
+    mockedFetchPlaceById.mockResolvedValueOnce({
+      ...place,
+      lat: null,
+      lng: null,
+      googleMapsUrl,
+    });
+    renderMapPage(place.id);
+
+    expect(await screen.findByRole('link', { name: 'Open in Google Maps' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: /get directions/i })).toBeNull();
+  });
+
+  it('renders no empty controls row for a place with neither coordinates nor link', async () => {
+    mockedFetchPlaceById.mockResolvedValueOnce({ ...place, lat: null, lng: null });
+    renderMapPage(place.id);
+
+    await screen.findByText('Coconut Park Cafe');
+    const row = screen.getByTitle('Map').nextElementSibling!;
+    expect(row.childElementCount).toBe(0);
+  });
+
+  it('has no Google Maps link for a place without one', async () => {
+    mockedFetchPlaceById.mockResolvedValueOnce({ ...place, googleMapsUrl: null });
+    renderMapPage(place.id);
+
+    expect(await screen.findByText('Coconut Park Cafe')).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Open in Google Maps' })).toBeNull();
+  });
+
   it('shows the default map and hint when no place is selected', () => {
     renderMapPage();
     expect(screen.getByText(/pick a place from the list/i)).toBeDefined();

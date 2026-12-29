@@ -69,6 +69,7 @@ export const appEn = {
   card: {
     open24Hours: "24 hours",
     goNow: "Go Now",
+    goNowTo: "Go Now to {name}",
     addToPlan: "Add to Plan",
     likes: "Likes",
     comments: "Comments",
@@ -111,7 +112,8 @@ export const appEn = {
     share: "Share",
     copied: "Link copied to clipboard!",
     copyFailed: "Couldn't copy the link",
-    viewOnMap: "View on Map",
+    openInGoogleMaps: "Open in Google Maps",
+    openPlaceInGoogleMaps: "Open {name} in Google Maps",
     addToPlan: "Add to Plan",
     addedToPlan: "Added to Plan",
     priceLevel: "Price Level",

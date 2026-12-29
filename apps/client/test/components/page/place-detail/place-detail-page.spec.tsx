@@ -6,11 +6,6 @@ import { LanguageProvider } from '@/i18n';
 import { appEn } from '@/i18n/app-en';
 import type { Place } from '@repo/contracts';
 
-const mockNavigate = vi.fn();
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => mockNavigate,
-}));
-
 const mockPlace: Place = {
   id: 'tsutaya-bkk1',
   name: 'Tatsuya Bookstore Cafe',
@@ -178,20 +173,7 @@ describe('PlaceDetailPage (DE Design)', () => {
     });
   });
 
-  describe('Action Triggers ("View on Map" and "Add to Plan")', () => {
-    it('triggers "View on Map" and navigates to /map', async () => {
-      const user = userEvent.setup();
-      const onViewOnMap = vi.fn();
-      renderPage({ onViewOnMap });
-
-      // There are both desktop and mobile CTA buttons
-      const mapButtons = screen.getAllByRole('button', { name: /view on map/i });
-      expect(mapButtons.length).toBeGreaterThan(0);
-
-      await user.click(mapButtons[0]!);
-      expect(onViewOnMap).toHaveBeenCalledWith(mockPlace);
-    });
-
+  describe('Action Triggers ("Add to Plan")', () => {
     it('triggers "Add to Plan" with visual checkmark confirmation', async () => {
       const user = userEvent.setup();
       const onAddToPlan = vi.fn();
@@ -288,32 +270,6 @@ describe('PlaceDetailPage (DE Design)', () => {
     });
   });
 
-  describe('Characterization: View on Map callback vs navigation', () => {
-    it('calls onViewOnMap with the place and does not navigate when provided', async () => {
-      const user = userEvent.setup();
-      const onViewOnMap = vi.fn();
-      renderPage({ onViewOnMap });
-
-      await user.click(screen.getAllByRole('button', { name: /view on map/i })[0]!);
-
-      expect(onViewOnMap).toHaveBeenCalledWith(mockPlace);
-      expect(mockNavigate).not.toHaveBeenCalled();
-    });
-
-    it('navigates to /map with the place id when onViewOnMap is not provided', async () => {
-      const user = userEvent.setup();
-      renderPage();
-
-      await user.click(screen.getAllByRole('button', { name: /view on map/i })[0]!);
-
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: '/map',
-        search: { place: mockPlace.id },
-      });
-      expect(mockNavigate).toHaveBeenCalledTimes(1);
-    });
-  });
-
   describe('Characterization: Add to Plan across both CTAs', () => {
     it('calls onAddToPlan once and marks both CTAs as added', async () => {
       const user = userEvent.setup();
@@ -370,14 +326,13 @@ describe('PlaceDetailPage (DE Design)', () => {
   });
 
   describe('Characterization: mobile CTA bar', () => {
-    it('renders its own View on Map and Add to Plan controls inside the mobile CTA bar', () => {
+    it('renders its own Add to Plan control inside the mobile CTA bar', () => {
       renderPage();
 
       const bar = document.querySelector('[data-slot="mobile-cta-bar"]');
       expect(bar).not.toBeNull();
 
       const mobile = within(bar as HTMLElement);
-      expect(mobile.getByRole('button', { name: /view on map/i })).toBeDefined();
       expect(mobile.getByRole('button', { name: /add to plan/i })).toBeDefined();
     });
   });
@@ -436,5 +391,62 @@ describe('PlaceDetailPage price level characterization (T15)', () => {
       expect(screen.getByText(description)).toBeDefined();
       unmount();
     }
+  });
+});
+
+describe('PlaceDetailPage Google Maps link', () => {
+  beforeEach(() => {
+    localStorage.setItem('tvna-language', 'en');
+  });
+
+  it.each([['with', 'https://www.google.com/maps'], ['without', null]])(
+    'has no "View on Map" control %s a saved link',
+    (_, googleMapsUrl) => {
+      renderPage({ place: { ...mockPlace, googleMapsUrl } });
+      expect(screen.queryByRole('button', { name: /view on map/i })).toBeNull();
+    },
+  );
+
+  describe('Open in Google Maps', () => {
+    const googleMapsUrl = 'https://www.google.com/maps/place/Cafe/data=!3d11.5!4d104.9';
+    const withLink: Place = { ...mockPlace, googleMapsUrl };
+    const links = () => screen.queryAllByRole('link', { name: 'Open in Google Maps' });
+
+    it('links to the saved link in a new tab, once for each screen width', () => {
+      renderPage({ place: withLink });
+
+      for (const link of links()) {
+        expect(link.getAttribute('href')).toBe(googleMapsUrl);
+        expect(link.getAttribute('target')).toBe('_blank');
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      }
+      // The action card exists from lg up; the location link only below it.
+      const card = screen.getByRole('complementary');
+      expect(card.className).toContain('hidden lg:block');
+      expect(links()).toHaveLength(2);
+      const [mobile, ...others] = links().filter((link) => !card.contains(link));
+      expect(others).toEqual([]);
+      expect(mobile!.classList.contains('lg:hidden')).toBe(true);
+    });
+
+    it('can be reached with the keyboard', async () => {
+      const user = userEvent.setup();
+      renderPage({ place: withLink });
+
+      const [first] = links();
+      for (let step = 0; step < 30 && document.activeElement !== first; step++) await user.tab();
+      expect(document.activeElement).toBe(first);
+    });
+
+    it.each([[null], [undefined]])('is hidden when the link is %s', (value) => {
+      renderPage({ place: { ...mockPlace, googleMapsUrl: value } });
+      expect(links()).toEqual([]);
+    });
+
+    it('is labelled in Khmer', () => {
+      localStorage.setItem('tvna-language', 'km');
+      renderPage({ place: withLink });
+      expect(screen.getAllByRole('link', { name: 'បើកក្នុង Google Maps' })).toHaveLength(2);
+    });
   });
 });

@@ -9,6 +9,7 @@ import {
 import { ERROR_CODES } from '../../common/errors/codes.ts';
 import { domainError, type DomainError } from '../shared/errors.ts';
 import { err, ok, type Result } from '../shared/result.ts';
+import { toGoogleMapsUrl } from './google-maps.ts';
 import type { PlaceRow } from './places.types.ts';
 
 /**
@@ -86,6 +87,7 @@ export function mapPlaceRow(row: PlaceRow): Result<Place, DomainError> {
     lat: row.lat !== undefined && row.lat !== null ? Number(row.lat) : null,
     lng: row.lng !== undefined && row.lng !== null ? Number(row.lng) : null,
     tags: Array.isArray(row.tags) ? row.tags : [],
+    googleMapsUrl: toGoogleMapsUrl(row.googleMapsUrl),
     createdAt: row.createdAt ?? undefined,
     updatedAt: row.updatedAt ?? undefined,
   };

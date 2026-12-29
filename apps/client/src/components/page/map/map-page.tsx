@@ -1,5 +1,6 @@
 import { AlertCircleIcon, MapPinIcon, NavigationIcon } from "lucide-react"
 
+import { GoogleMapsLink } from "@/components/atom/common"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { usePlace } from "@/features/places"
@@ -80,16 +81,21 @@ export function MapPage({ placeId }: MapPageProps) {
                 {t("mapPage.coordinates")}: {coordinates}
               </span>
             ) : null}
-            {directionsUrl ? (
-              <a
-                href={directionsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto"
-              >
-                <NavigationIcon className="size-4" aria-hidden="true" />
-                {t("mapPage.directions")}
-              </a>
+            {place?.googleMapsUrl || directionsUrl ? (
+              <div className="flex flex-col gap-2 sm:ml-auto sm:flex-row">
+                <GoogleMapsLink href={place?.googleMapsUrl} className="h-10 w-full sm:w-auto" />
+                {directionsUrl ? (
+                  <a
+                    href={directionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto"
+                  >
+                    <NavigationIcon className="size-4" aria-hidden="true" />
+                    {t("mapPage.directions")}
+                  </a>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </CardContent>

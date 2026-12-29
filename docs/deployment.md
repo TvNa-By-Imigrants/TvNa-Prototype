@@ -41,6 +41,10 @@ docker compose --env-file .env.production -f docker-compose.prod.yml \
   run --rm -e RESEARCH_DATABASE_URL --entrypoint npm server run seed:research
 ```
 
+Places seeded before coordinates were read from their Google Maps links have no
+map position; run the same command once more to fill it (see
+[database.md](./database.md#place-data)).
+
 For production, use the standalone production Compose file:
 
 ```bash
