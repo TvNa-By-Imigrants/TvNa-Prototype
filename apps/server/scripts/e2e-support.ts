@@ -15,7 +15,8 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 /**
  * Refuses to go on unless DATABASE_URL is on this computer, because these scripts create, change
  * and delete data and a developer's .env may point to a shared database. Call it before any query.
- * Its messages never contain the URL, which holds the password.
+ * Its messages never contain the URL or the host: with an unencoded password, part of it can be
+ * read as the host.
  */
 export function requireLocalDatabase(): URL {
   const value = process.env.DATABASE_URL?.trim();
@@ -33,7 +34,7 @@ export function requireLocalDatabase(): URL {
   }
   assert(
     LOCAL_HOSTS.has(host),
-    `this script changes data, so DATABASE_URL must be on localhost, 127.0.0.1 or ::1, not ${host}`,
+    'this script changes data, so DATABASE_URL must be on localhost, 127.0.0.1 or ::1',
   );
   return url;
 }
