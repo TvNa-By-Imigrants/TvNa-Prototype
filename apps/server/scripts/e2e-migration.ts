@@ -7,10 +7,32 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { Pool } from 'pg';
 import { pgErrorCode } from '../src/common/db.ts';
-import { assert, assertEqual, withThrowawayDatabase } from './e2e-support.ts';
+import {
+  assert,
+  assertEqual,
+  requireLocalDatabase,
+  withThrowawayDatabase,
+} from './e2e-support.ts';
 
 const MIGRATIONS = fileURLToPath(new URL('../drizzle', import.meta.url));
 const DATABASE = 'tvna_migration_e2e';
+
+const DISTRICTS = [
+  ['Boeng Keng Kang', 'បឹងកេងកង'],
+  ['Chamkar Mon', 'ចំការមន'],
+  ['Chbar Ampov', 'ច្បារអំពៅ'],
+  ['Chrouy Changvar', 'ជ្រោយចង្វារ'],
+  ['Dangkao', 'ដង្កោ'],
+  ['Daun Penh', 'ដូនពេញ'],
+  ['Kamboul', 'កំបូល'],
+  ['Mean Chey', 'មានជ័យ'],
+  ['Pou Senchey', 'ពោធិ៍សែនជ័យ'],
+  ['Prampi Makara', 'ប្រាំពីរមករា'],
+  ['Prek Pnov', 'ព្រែកព្នៅ'],
+  ['Russey Keo', 'ឫស្សីកែវ'],
+  ['Sen Sok', 'សែនសុខ'],
+  ['Tuol Kouk', 'ទួលគោក'],
+];
 
 // Applies migrations up to and including `last`, as an older release would have.
 async function migrateTo(database: Pool, last: number): Promise<void> {
@@ -38,6 +60,9 @@ async function insertOldPlaces(database: Pool): Promise<void> {
       ('3-cover-middle', 'C', 'Doun Penh', 'Park & Cafe', 'visit', 'm', '{x,m,y}', '$', null, null),
       ('4-cover-empty', 'D', 'Chamkar Mon', 'Hotel', 'stay', '', '{p}', null, '24 Hours', null),
       ('5-cover-only', 'E', 'Daun Penh', 'Hotel', 'stay', 'only', '{}', null, null, null);
+    update place set name_km = 'ខ្មែរ', province = 'Kandal', reviews_count = 7, is_24_hours = true,
+      is_partnered = true, address = 'St 1', description = 'Quiet', lat = 11.5, lng = 104.5, tags = '{x,y}',
+      created_at = '2026-01-01', updated_at = '2026-01-02' where id = '1-cover-first';
     insert into day_plan (id, user_id, title) values ('plan', 'u', 'Plan');
     insert into itinerary_item (id, plan_id, place_id, position, start_time) values
       ('item-1', 'plan', '2-cover-missing', 0, '09:00'), ('item-2', 'plan', '1-cover-first', 1, null);
@@ -48,6 +73,12 @@ async function checkConversion(database: Pool): Promise<void> {
   await migrateTo(database, 9);
   await insertOldPlaces(database);
   await migrateTo(database, 10);
+
+  const districts = await database.query({
+    text: 'select district, district_km from area order by district',
+    rowMode: 'array',
+  });
+  assertEqual(districts.rows, DISTRICTS, 'districts');
 
   const places = await database.query({
     text: `
@@ -66,6 +97,25 @@ async function checkConversion(database: Pool): Promise<void> {
       ['5-cover-only', 'Daun Penh', ['Hotel'], null, null, null, ['only']],
     ],
     'converted places',
+  );
+
+  const photo = await database.query(
+    `select photos->1 as photo from place where id = '1-cover-first'`,
+  );
+  assertEqual(photo.rows[0].photo, { url: 'b', credit: null, source: null }, 'photo keys');
+
+  const kept = await database.query({
+    text: `
+      select name, name_km, province, category_id, reviews_count, is_24_hours, is_partnered, address,
+        description, lat, lng, tags, created_at::text, updated_at::text
+      from place where id = '1-cover-first'`,
+    rowMode: 'array',
+  });
+  assertEqual(
+    kept.rows[0],
+    ['A', 'ខ្មែរ', 'Kandal', 'cafe', 7, true, true, 'St 1', 'Quiet', 11.5, 104.5, ['x', 'y'],
+      '2026-01-01 00:00:00', '2026-01-02 00:00:00'],
+    'columns the migration leaves alone',
   );
 
   const plan = await database.query({
@@ -134,6 +184,7 @@ function checkConnectionErrors(): void {
 }
 
 async function main(): Promise<void> {
+  requireLocalDatabase();
   checkConnectionErrors();
   await withThrowawayDatabase(DATABASE, checkConversion);
   await withThrowawayDatabase(DATABASE, checkUnknownArea);

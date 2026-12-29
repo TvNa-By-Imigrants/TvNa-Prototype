@@ -12,7 +12,12 @@ import { DbFailure } from '../src/common/effect/index.ts';
 import { db, pool } from '../src/database.ts';
 import { schema } from '../src/db/schema.ts';
 import { seedFromResearch } from '../src/modules/places/research-seed.ts';
-import { assert, assertEqual, withThrowawayDatabase } from './e2e-support.ts';
+import {
+  assert,
+  assertEqual,
+  requireLocalDatabase,
+  withThrowawayDatabase,
+} from './e2e-support.ts';
 
 const ORIGIN = 'http://localhost:3000';
 const RESEARCH_DB = 'tvna_research_e2e';
@@ -177,6 +182,7 @@ async function checkApi(base: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  requireLocalDatabase();
   await removeSeededRows();
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), {
     bodyParser: false,
