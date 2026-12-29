@@ -3,7 +3,7 @@ import { CalendarPlusIcon, NavigationIcon, StarIcon } from "lucide-react"
 
 import { AspectRatio } from "@/components/ui/aspect-ratio"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -39,6 +39,7 @@ export function PlaceCard({
   const { language, t } = useLanguage()
   const navigate = useNavigate()
   const show24Hours = isOpen24Hours(place)
+  const goNowLabel = t("card.goNowTo").replace("{name}", () => place.name)
 
   const handleCardClick = () => {
     if (onClick) {
@@ -54,6 +55,13 @@ export function PlaceCard({
       navigate({ to: "/map", search: { place: place.id } })
     }
   }
+
+  const goNowContent = (
+    <>
+      <NavigationIcon />
+      <span className="hidden sm:inline">{t("card.goNow")}</span>
+    </>
+  )
 
   const handleAddToPlan = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -129,17 +137,35 @@ export function PlaceCard({
       </CardContent>
 
       <CardFooter className="mt-auto flex flex-row gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          className="flex-1"
-          onClick={handleGoNow}
-          aria-label={t("card.goNow")}
-          title={t("card.goNow")}
-        >
-          <NavigationIcon />
-          <span className="hidden sm:inline">{t("card.goNow")}</span>
-        </Button>
+        {place.googleMapsUrl ? (
+          <a
+            href={place.googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({
+              variant: "outline",
+              size: "sm",
+              className: "flex-1",
+            })}
+            // The card around it opens the detail page.
+            onClick={(event) => event.stopPropagation()}
+            aria-label={goNowLabel}
+            title={t("card.goNow")}
+          >
+            {goNowContent}
+          </a>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1"
+            onClick={handleGoNow}
+            aria-label={goNowLabel}
+            title={t("card.goNow")}
+          >
+            {goNowContent}
+          </Button>
+        )}
         <Button
           size="sm"
           className="flex-1"

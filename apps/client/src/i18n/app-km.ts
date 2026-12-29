@@ -71,6 +71,7 @@ export const appKm: TranslationDictionary = {
   card: {
     open24Hours: "២៤ ម៉ោង",
     goNow: "ទៅឥឡូវ",
+    goNowTo: "ទៅឥឡូវ៖ {name}",
     addToPlan: "ដាក់ចូលផែនការ",
     likes: "ចូលចិត្ត",
     comments: "មតិ",

@@ -69,6 +69,7 @@ export const appEn = {
   card: {
     open24Hours: "24 hours",
     goNow: "Go Now",
+    goNowTo: "Go Now to {name}",
     addToPlan: "Add to Plan",
     likes: "Likes",
     comments: "Comments",
