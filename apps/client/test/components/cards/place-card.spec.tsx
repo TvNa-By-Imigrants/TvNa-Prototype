@@ -104,6 +104,14 @@ describe('PlaceCard Go Now', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
+  it('is styled the same with a link as without one', () => {
+    renderGoNow({ googleMapsUrl })
+    renderGoNow({ googleMapsUrl: null })
+
+    const link = screen.getByRole('link', { name })
+    expect(link.className).toBe(screen.getByRole('button', { name }).className)
+  })
+
   it('opens the in-app map for a place without a link, not the card', async () => {
     const { onClick, user } = renderGoNow({ googleMapsUrl: null })
 

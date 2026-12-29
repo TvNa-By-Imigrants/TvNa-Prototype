@@ -142,11 +142,10 @@ export function PlaceCard({
             href={place.googleMapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={buttonVariants({
-              variant: "outline",
-              size: "sm",
-              className: "flex-1",
-            })}
+            className={cn(
+              buttonVariants({ variant: "outline", size: "sm" }),
+              "flex-1",
+            )}
             // The card around it opens the detail page.
             onClick={(event) => event.stopPropagation()}
             aria-label={goNowLabel}
