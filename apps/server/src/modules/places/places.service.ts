@@ -89,6 +89,9 @@ export class PlacesService {
               desc(place.isPartnered),
               desc(place.rating),
               desc(place.createdAt),
+              // Seeded places share a rating and creation time; without a unique
+              // last key, pages could repeat or miss places.
+              place.id,
             )
             .limit(query.limit)
             .offset(offset),

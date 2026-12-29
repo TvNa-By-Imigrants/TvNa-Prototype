@@ -117,6 +117,19 @@ describe('domain places', () => {
       }
     });
 
+    it('turns a research category key into a label', () => {
+      const result = mapPlaceRow({
+        id: 'tvna_p_3',
+        name: 'Noodle Stall',
+        area: 'Daun Penh',
+        category: ['street_food', 'cafe'],
+        categoryId: 'eat',
+        photos: [],
+      });
+
+      expect(result.ok && result.value.category).toBe('Street food');
+    });
+
     it('does not crash on a place without photos', () => {
       const result = mapPlaceRow({
         id: 'tvna_p_2',

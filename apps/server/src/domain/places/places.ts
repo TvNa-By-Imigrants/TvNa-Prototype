@@ -52,8 +52,9 @@ function toPriceLevel(priceRange: string[] | null | undefined): PriceLevel | nul
   return parsed.success ? parsed.data : null;
 }
 
+// Research categories are lower-case keys such as street_food; the API returns a label.
 function toCategoryLabel(category: string[]): string {
-  const first = category[0];
+  const first = category[0]?.replaceAll('_', ' ');
   return first ? first.charAt(0).toUpperCase() + first.slice(1) : 'Other';
 }
 
