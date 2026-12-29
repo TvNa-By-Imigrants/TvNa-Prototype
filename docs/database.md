@@ -62,8 +62,8 @@ changes nothing. Give those places a district name, then migrate again.
 `seed:research` reads `RESEARCH_DATABASE_URL` in a read-only transaction and
 writes to `DATABASE_URL` in one transaction. Run it again to pick up changes: ids
 are kept, only changed rows are updated, and the website-only columns are never
-overwritten. It lists places it skips (no area or no name) and mentions whose
-clip does not exist. It does not delete places that were removed from research.
+overwritten. It lists places it skips (no area, no name, or malformed photos or
+mentions) and mentions whose clip does not exist. It does not delete places that were removed from research.
 
 ## Time zone
 
@@ -76,12 +76,36 @@ pool. Other connections, such as `psql`, use the database default: run
 ## Migrations in production
 
 The server container runs `db:migrate` on startup before booting (see
-`docker/server-entrypoint.sh`). For a controlled rollout you can instead run the
-migration as a one-off step before deploying the new image:
+`docker/server-entrypoint.sh`). For an additive migration you can instead run it
+as a one-off step before deploying the new image. The entrypoint ignores
+arguments, so replace it:
 
 ```bash
-docker compose run --rm server npm run db:migrate -w @repo/server
+docker compose run --rm --entrypoint npm server run db:migrate
 ```
 
 Migrations are additive by default. For destructive changes, ship an
 expand → migrate → contract sequence across releases.
+
+### Migration 0010 is not additive
+
+`0010` drops `place.image`, `place.price_level` and `place.hours`, and changes
+the type of `place.category` and `place.photos`. An older server still starts and
+passes its health check on the new schema, but every place request, and every plan
+request, fails. Don't run `0010` as a one-off step while the old server is up.
+
+1. Check for areas that would stop the migration:
+   `select distinct area from place;` (see [Place data](#place-data)).
+2. Stop the old server, or accept a short outage while the new one starts.
+3. Back up the database:
+   `pg_dump --format=custom --file=before-0010.dump "$DATABASE_URL"`.
+4. Deploy the new server. It applies `0010`, then boots.
+
+There is no down migration. To roll back, stop the server, restore the backup
+into a new, empty database, point `DATABASE_URL` at it, and deploy the old image:
+
+```bash
+pg_restore --no-owner --dbname="$NEW_DATABASE_URL" before-0010.dump
+```
+
+Anything written after the backup is lost.
