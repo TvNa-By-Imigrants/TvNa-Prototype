@@ -50,9 +50,9 @@ it is provided by Compose.
   `lat`, `lng` and `tags`. The first photo is the cover image.
 - `clip` holds the TikTok videos that `place.mentions[].clip_id` names.
 
-Migration `0010` renames the areas `BKK1` and `Toul Kork`. If a place has any
-other area that is not a district, it stops, lists the names and changes
-nothing. Give those places a district name, then migrate again.
+Migration `0010` renames the areas `BKK1`, `Toul Kork` and `Doun Penh`. If a
+place has any other area that is not a district, it stops, lists the names and
+changes nothing. Give those places a district name, then migrate again.
 
 | Command | What it does |
 | --- | --- |

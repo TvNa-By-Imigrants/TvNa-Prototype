@@ -23,6 +23,7 @@ INSERT INTO "area" ("district", "district_km") VALUES
 --> statement-breakpoint
 UPDATE "place" SET "area" = 'Boeng Keng Kang' WHERE "area" = 'BKK1';--> statement-breakpoint
 UPDATE "place" SET "area" = 'Tuol Kouk' WHERE "area" = 'Toul Kork';--> statement-breakpoint
+UPDATE "place" SET "area" = 'Daun Penh' WHERE "area" = 'Doun Penh';--> statement-breakpoint
 -- Stop here, before anything else changes, if a place has an area that is not a district.
 DO $$
 DECLARE
