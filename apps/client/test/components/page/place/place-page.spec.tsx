@@ -118,7 +118,7 @@ describe('PlacePage Integration', () => {
     await screen.findByText('Tatsuya Bookstore Cafe');
 
     // Click on "Cafe" category filter button
-    const cafeButton = screen.getByRole('button', { name: /cafe/i });
+    const cafeButton = screen.getByRole('button', { name: /^cafe/i });
     await user.click(cafeButton);
 
     await waitFor(() => {
@@ -170,7 +170,7 @@ describe('PlacePage Integration', () => {
     renderPlacePage();
 
     await screen.findByText('Tatsuya Bookstore Cafe');
-    await user.click(screen.getByRole('button', { name: /cafe/i }));
+    await user.click(screen.getByRole('button', { name: /^cafe/i }));
     await waitFor(() => {
       expect(mockedFetchPlaces).toHaveBeenCalledWith(
         expect.objectContaining({ category_id: 'cafe' }),
