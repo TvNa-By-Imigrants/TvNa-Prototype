@@ -22,7 +22,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 # The runtime image carries the workspace so the @repo/* symlinks resolve and
-# so the entrypoint can run `drizzle-kit migrate` (a dev dependency) before
+# so the entrypoint can run `db:migrate` (through tsx, a dev dependency) before
 # booting. For a smaller image, prune after migrating in a release pipeline.
 COPY --from=build /app /app
 

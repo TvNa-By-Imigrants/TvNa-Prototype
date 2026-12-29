@@ -22,7 +22,7 @@ const initialPlaces = [
     id: 'tsutaya-bkk1',
     name: 'Tatsuya Bookstore Cafe',
     nameKm: 'ហាងសៀវភៅ និងកាហ្វេ តាតស៊ូយ៉ា',
-    area: 'BKK1',
+    area: 'Boeng Keng Kang',
     province: 'Phnom Penh',
     category: 'Bookstore Cafe',
     categoryId: 'cafe',
@@ -43,7 +43,7 @@ const initialPlaces = [
     id: 'kaixin-hotpot',
     name: 'Kaixin Hotpot',
     nameKm: 'ខាយស៊ីន ស៊ុបក្ដៅ',
-    area: 'Toul Kork',
+    area: 'Tuol Kouk',
     province: 'Phnom Penh',
     category: 'Restaurant',
     categoryId: 'eat',
@@ -85,7 +85,7 @@ const initialPlaces = [
     id: 'funnifun-arcade',
     name: 'Funnifun Arcade',
     nameKm: 'ហ្វាន់នីហ្វាន់ កម្សាន្ត',
-    area: 'BKK1',
+    area: 'Boeng Keng Kang',
     province: 'Phnom Penh',
     category: 'Arcade & Games',
     categoryId: 'visit',
@@ -127,7 +127,7 @@ const initialPlaces = [
     id: 'sisowath-riverside',
     name: 'Sisowath Quay Riverside',
     nameKm: 'តំបន់មាត់ទន្លេស៊ីសុវត្ថិ',
-    area: 'Doun Penh',
+    area: 'Daun Penh',
     province: 'Phnom Penh',
     category: 'Park & Promenade',
     categoryId: 'visit',
@@ -148,7 +148,7 @@ const initialPlaces = [
     id: 'national-museum',
     name: 'National Museum of Cambodia',
     nameKm: 'សារមន្ទីរជាតិកម្ពុជា',
-    area: 'Doun Penh',
+    area: 'Daun Penh',
     province: 'Phnom Penh',
     category: 'Museum',
     categoryId: 'visit',
@@ -169,7 +169,7 @@ const initialPlaces = [
     id: 'playroom-arcade',
     name: 'Playroom Arcade & VR',
     nameKm: 'ផ្លេយរ៉ូម កម្សាន្ត',
-    area: 'Toul Kork',
+    area: 'Tuol Kouk',
     province: 'Phnom Penh',
     category: 'Arcade & Games',
     categoryId: 'visit',
@@ -190,7 +190,7 @@ const initialPlaces = [
     id: 'fun-mall-tk',
     name: 'Fun Mall Toul Kork',
     nameKm: 'ហ្វាន់ ម៉ល ទួលគោក',
-    area: 'Toul Kork',
+    area: 'Tuol Kouk',
     province: 'Phnom Penh',
     category: 'Shopping & Dining',
     categoryId: 'visit',
@@ -232,7 +232,7 @@ const initialPlaces = [
     id: 'little-ceaser-pizza',
     name: 'Little Caesars Pizza',
     nameKm: 'លីថល ស៊ីសា ភីហ្សា',
-    area: 'Toul Kork',
+    area: 'Tuol Kouk',
     province: 'Phnom Penh',
     category: 'Fast Food',
     categoryId: 'eat',
@@ -253,7 +253,7 @@ const initialPlaces = [
     id: 'mi-mtes-spicy',
     name: 'Mi Mtes Spicy Noodle Bowl',
     nameKm: 'មីម្ទេស ហិរពិសេស',
-    area: 'Toul Kork',
+    area: 'Tuol Kouk',
     province: 'Phnom Penh',
     category: 'Noodle Shop',
     categoryId: 'eat',
@@ -274,7 +274,7 @@ const initialPlaces = [
     id: 'mi-teanh-beef',
     name: 'Mi Teanh Hand-Pulled Noodles',
     nameKm: 'មីទាញ សាច់គោប្រពៃណី',
-    area: 'BKK1',
+    area: 'Boeng Keng Kang',
     province: 'Phnom Penh',
     category: 'Noodle Shop',
     categoryId: 'eat',
@@ -295,7 +295,7 @@ const initialPlaces = [
     id: 'brown-coffee-bkk1',
     name: 'Brown Coffee BKK1',
     nameKm: 'ប្រោន កាហ្វេ បឹងកេងកង១',
-    area: 'BKK1',
+    area: 'Boeng Keng Kang',
     province: 'Phnom Penh',
     category: 'Cafe',
     categoryId: 'cafe',
@@ -316,7 +316,7 @@ const initialPlaces = [
     id: 'plantation-urban-resort',
     name: 'The Plantation Urban Resort & Spa',
     nameKm: 'ដឺ ផ្លេនថេសិន រីសត',
-    area: 'Doun Penh',
+    area: 'Daun Penh',
     province: 'Phnom Penh',
     category: 'Boutique Resort',
     categoryId: 'stay',
@@ -337,7 +337,7 @@ const initialPlaces = [
     id: 'rosewood-phnom-penh',
     name: 'Rosewood Phnom Penh',
     nameKm: 'រ៉ូសវូដ ភ្នំពេញ',
-    area: 'Doun Penh',
+    area: 'Daun Penh',
     province: 'Phnom Penh',
     category: 'Luxury Hotel',
     categoryId: 'stay',
@@ -356,6 +356,36 @@ const initialPlaces = [
   },
 ];
 
+type SeedPlace = (typeof initialPlaces)[number];
+
+function toColumns(item: SeedPlace) {
+  return {
+    // No real clip mentions a demo place; seed:research brings the real ones.
+    mentions: [],
+    popularity: 0,
+    googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${item.name} ${item.address}`)}`,
+    publishedAt: new Date().toISOString(),
+    name: item.name,
+    nameKm: item.nameKm,
+    area: item.area,
+    province: item.province,
+    category: [item.category],
+    categoryId: item.categoryId,
+    photos: photoGallery(item.image).map((url) => ({ url, source: null, credit: null })),
+    rating: item.rating,
+    reviewsCount: item.reviewsCount,
+    priceRange: item.priceLevel ? [item.priceLevel] : null,
+    openingHours: item.hours ? [item.hours] : null,
+    isPartnered: item.isPartnered,
+    is24Hours: item.is24Hours,
+    address: item.address,
+    description: item.description,
+    lat: item.lat,
+    lng: item.lng,
+    tags: item.tags,
+  };
+}
+
 async function main(): Promise<void> {
   console.log(`[seed-places] seeding ${initialPlaces.length} places into database...`);
 
@@ -367,54 +397,12 @@ async function main(): Promise<void> {
       .limit(1);
 
     if (existing.length === 0) {
-      await db.insert(place).values({
-        id: item.id,
-        name: item.name,
-        nameKm: item.nameKm,
-        area: item.area,
-        province: item.province,
-        category: item.category,
-        categoryId: item.categoryId,
-        image: item.image,
-        photos: photoGallery(item.image),
-        rating: item.rating,
-        reviewsCount: item.reviewsCount,
-        priceLevel: item.priceLevel,
-        hours: item.hours,
-        isPartnered: item.isPartnered,
-        is24Hours: item.is24Hours,
-        address: item.address,
-        description: item.description,
-        lat: item.lat,
-        lng: item.lng,
-        tags: item.tags,
-      });
+      await db.insert(place).values({ id: item.id, ...toColumns(item) });
       console.log(`  + inserted: ${item.id} (${item.name})`);
     } else {
       await db
         .update(place)
-        .set({
-          name: item.name,
-          nameKm: item.nameKm,
-          area: item.area,
-          province: item.province,
-          category: item.category,
-          categoryId: item.categoryId,
-          image: item.image,
-          photos: photoGallery(item.image),
-          rating: item.rating,
-          reviewsCount: item.reviewsCount,
-          priceLevel: item.priceLevel,
-          hours: item.hours,
-          isPartnered: item.isPartnered,
-          is24Hours: item.is24Hours,
-          address: item.address,
-          description: item.description,
-          lat: item.lat,
-          lng: item.lng,
-          tags: item.tags,
-          updatedAt: new Date(),
-        })
+        .set({ ...toColumns(item), updatedAt: new Date() })
         .where(eq(place.id, item.id));
       console.log(`  ~ updated: ${item.id} (${item.name})`);
     }

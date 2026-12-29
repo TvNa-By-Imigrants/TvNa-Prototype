@@ -17,6 +17,8 @@ Run from the repository root unless noted.
   or `npm run test -w @repo/client -- test/<path>.spec.tsx`
 - Migrations: `npm run db:generate`, `npm run db:migrate`
 - Seed admin: `npm run seed:admin`
+- Seed places: `npm run seed:places` (demo) or `npm run seed:research` (real places
+  from the research database; needs `RESEARCH_DATABASE_URL`)
 - Server e2e (needs a database and `.env`): `npm run test:e2e -w @repo/server`
 
 After any change, run `npm run typecheck` and the relevant test file; run the

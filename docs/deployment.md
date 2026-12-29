@@ -29,6 +29,18 @@ docker compose exec server sh -c "cd /app && npm run seed:admin -w @repo/server"
 - API health: http://localhost:3001/api/health
 - Postgres: localhost:5432
 
+To copy the real places, set `RESEARCH_DATABASE_URL` in your shell and pass it to a
+one-off container. The Compose files leave it out because the running server does
+not need it:
+
+```bash
+# development
+docker compose run --rm -e RESEARCH_DATABASE_URL --entrypoint npm server run seed:research
+# production
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  run --rm -e RESEARCH_DATABASE_URL --entrypoint npm server run seed:research
+```
+
 For production, use the standalone production Compose file:
 
 ```bash
@@ -47,6 +59,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 | `BETTER_AUTH_URL` | Public base URL of the API |
 | `BETTER_AUTH_SECRET` | **Required.** Session signing secret |
 | `DATABASE_URL` | PostgreSQL connection string |
+| `RESEARCH_DATABASE_URL` | Research database read by `seed:research`; the running server does not use it |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Used by `seed:admin` |
 | `VITE_API_URL` | Client API base (empty in dev to use the proxy) |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name (server only, for photo uploads) |
@@ -77,4 +90,8 @@ Never commit `.env`. Provide secrets through your platform's secret store.
 2. `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build` pass in CI.
 3. `BETTER_AUTH_SECRET` and database credentials are rotated per environment.
 4. `NODE_ENV=production` so cookies are `secure`, `httpOnly`, `sameSite=lax`.
-5. Rollback path: redeploy the previous image; migrations are additive.
+5. Rollback path: if the release has only additive migrations, redeploy the
+   previous image. If it includes `0010`, that is not enough: back up the database
+   first, deploy the migration and the new server together, and roll back by
+   restoring the backup as well as the previous image. See
+   [Migration 0010 is not additive](database.md#migration-0010-is-not-additive).
