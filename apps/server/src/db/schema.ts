@@ -84,17 +84,36 @@ export const verification = pgTable('verification', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
+// The 14 Phnom Penh districts. The migration that creates this table also fills it.
+export const area = pgTable('area', {
+  district: text('district').primaryKey(),
+  districtKm: text('district_km'),
+});
+
+// TikTok videos named by place.mentions[].clip_id. jsonb cannot hold a foreign key,
+// so a mention may name a clip that is not here.
+export const clip = pgTable('clip', {
+  clipId: text('clip_id').primaryKey(),
+  creator: text('creator'),
+  videoUrl: text('video_url'),
+  coverUrl: text('cover_url'),
+});
+
 export type PlacePhoto = { url: string; source: string | null; credit: string | null };
 export type PlaceMention = { clip_id: string; speaker_opinion: string | null };
 
-// Mirrors the pipeline's tvna.final_dataset; website-only columns stay nullable extras.
+// Matches the research database's tvna.final_dataset, plus website-only columns
+// (name_km, province, rating, reviews_count, is_24_hours, is_partnered, address,
+// description, lat, lng, tags) that the research seed never writes.
 export const place = pgTable(
   'place',
   {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
     nameKm: text('name_km'),
-    area: text('area').notNull(),
+    area: text('area')
+      .references(() => area.district)
+      .notNull(),
     province: text('province').default('Phnom Penh').notNull(),
     category: text('category').array().default([]).notNull(),
     categoryId: text('category_id').notNull(),
@@ -115,7 +134,8 @@ export const place = pgTable(
     areaDescription: text('area_description').array(),
     menuItems: text('menu_items').array(),
     mentions: jsonb('mentions').$type<PlaceMention[]>().default([]).notNull(),
-    publishedAt: timestamp('published_at', { withTimezone: true }),
+    // A string keeps the microseconds that a Date would drop.
+    publishedAt: timestamp('published_at', { withTimezone: true, mode: 'string' }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
@@ -126,19 +146,6 @@ export const place = pgTable(
     index('place_is_partnered_idx').on(t.isPartnered),
   ],
 );
-
-export const area = pgTable('area', {
-  district: text('district').primaryKey(),
-  districtKm: text('district_km'),
-});
-
-// Mention-backing only: place.mentions[].clip_id points here.
-export const clip = pgTable('clip', {
-  clipId: text('clip_id').primaryKey(),
-  creator: text('creator'),
-  videoUrl: text('video_url'),
-  coverUrl: text('cover_url'),
-});
 
 export const dayPlan = pgTable(
   'day_plan',
