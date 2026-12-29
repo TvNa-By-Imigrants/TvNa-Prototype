@@ -47,6 +47,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 | `BETTER_AUTH_URL` | Public base URL of the API |
 | `BETTER_AUTH_SECRET` | **Required.** Session signing secret |
 | `DATABASE_URL` | PostgreSQL connection string |
+| `RESEARCH_DATABASE_URL` | Research database read by `seed:research`; the running server does not use it |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Used by `seed:admin` |
 | `VITE_API_URL` | Client API base (empty in dev to use the proxy) |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name (server only, for photo uploads) |

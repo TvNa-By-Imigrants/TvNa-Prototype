@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { databaseErrorMessage } from '../src/common/db.ts';
 import { db } from '../src/database.ts';
 
 // Runs the same migrator as `drizzle-kit migrate`, which exits with code 1 but
@@ -15,11 +15,6 @@ async function main(): Promise<void> {
 main()
   .then(() => process.exit(0))
   .catch((error: unknown) => {
-    // The wrapper's message repeats the whole statement; its cause says what went wrong.
-    const cause = error instanceof DrizzleQueryError ? error.cause : error;
-    console.error(
-      '[migrate] failed, nothing was changed:',
-      (cause instanceof Error && cause.message) || cause,
-    );
+    console.error('[migrate] failed, nothing was changed:', databaseErrorMessage(error));
     process.exit(1);
   });

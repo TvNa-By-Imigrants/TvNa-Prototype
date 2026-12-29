@@ -40,6 +40,31 @@ shared environments; always commit migrations.
 that comes from `apps/server/.env` (loaded by the `db:*` scripts). In containers
 it is provided by Compose.
 
+## Place data
+
+- `area` holds the 14 Phnom Penh districts, inserted by migration `0010`.
+  `place.area` is a foreign key to `area.district`, so use an exact district name.
+- `place` has the shape of the research database's `tvna.final_dataset`
+  (`TvNa-Web`), plus website-only columns: `name_km`, `province`, `rating`,
+  `reviews_count`, `is_24_hours`, `is_partnered`, `address`, `description`,
+  `lat`, `lng` and `tags`. The first photo is the cover image.
+- `clip` holds the TikTok videos that `place.mentions[].clip_id` names.
+
+Migration `0010` renames the areas `BKK1` and `Toul Kork`. If a place has any
+other area that is not a district, it stops, lists the names and changes
+nothing. Give those places a district name, then migrate again.
+
+| Command | What it does |
+| --- | --- |
+| `npm run seed:places` | Adds or resets the demo places |
+| `npm run seed:research` | Copies areas, clips and places from the research database |
+
+`seed:research` reads `RESEARCH_DATABASE_URL` in a read-only transaction and
+writes to `DATABASE_URL` in one transaction. Run it again to pick up changes: ids
+are kept, only changed rows are updated, and the website-only columns are never
+overwritten. It lists places it skips (no area or no name) and mentions whose
+clip does not exist. It does not delete places that were removed from research.
+
 ## Time zone
 
 `timestamp` columns have no time zone and always hold UTC. The server's pool
