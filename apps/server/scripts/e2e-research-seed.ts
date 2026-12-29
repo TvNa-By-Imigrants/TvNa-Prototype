@@ -4,26 +4,20 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { paginatedPlacesSchema, placeSchema, planSchema } from '@repo/contracts';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Effect } from 'effect';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
 import { z } from 'zod';
 import { AppModule } from '../src/app.module.ts';
+import { databaseErrorMessage } from '../src/common/db.ts';
+import { DbFailure } from '../src/common/effect/index.ts';
 import { db, pool } from '../src/database.ts';
 import { schema } from '../src/db/schema.ts';
 import { seedFromResearch } from '../src/modules/places/research-seed.ts';
+import { assert, assertEqual, withThrowawayDatabase } from './e2e-support.ts';
 
 const ORIGIN = 'http://localhost:3000';
 const RESEARCH_DB = 'tvna_research_e2e';
 const PLACE = 'e2e-place';
 const BARE_PLACE = 'e2e-bare-place';
-
-function assert(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(`ASSERTION FAILED: ${message}`);
-}
-
-function assertEqual(actual: unknown, expected: unknown, message: string): void {
-  const [a, e] = [JSON.stringify(actual), JSON.stringify(expected)];
-  assert(a === e, `${message}: expected ${e}, got ${a}`);
-}
 
 async function removeSeededRows(): Promise<void> {
   await pool.query(`delete from day_plan where title = 'e2e research seed'`);
@@ -54,6 +48,7 @@ async function createResearch(research: Pool): Promise<void> {
         '[{"url": "https://img.test/1", "source": "s", "credit": "c"}]',
         '[{"clip_id": "e2e-clip", "speaker_opinion": "good"}, {"clip_id": "e2e-gone"}]'),
       ('${BARE_PLACE}', 'Bare Place', 'Daun Penh', '{}', '{}', '{}', '[]', '[]'),
+      ('e2e-broken', 'Broken', 'Daun Penh', '{}', '{}', '{}', '[null]', '[]'),
       ('e2e-no-area', 'Nowhere', null, '{}', '{}', '{}', '[]', '[{"clip_id": "e2e-unused-clip"}]');
   `);
 }
@@ -65,7 +60,11 @@ async function checkSeed(research: Pool): Promise<void> {
   const first = await seed();
   assertEqual(first.places, { inserted: 2, updated: 0, unchanged: 0 }, 'first run places');
   assertEqual(first.clips, { inserted: 1, updated: 0, unchanged: 0 }, 'first run clips');
-  assertEqual(first.skippedPlaces.map((p) => p.id), ['e2e-no-area'], 'skipped places');
+  assertEqual(
+    first.skippedPlaces.map((p) => [p.id, p.reason]),
+    [['e2e-broken', 'malformed photos'], ['e2e-no-area', 'no area']],
+    'skipped places',
+  );
   assertEqual(first.missingClips.map((c) => c.clipId), ['e2e-gone'], 'missing clips');
 
   const second = await seed();
@@ -98,6 +97,44 @@ async function checkSeed(research: Pool): Promise<void> {
     same._tag === 'Failure' && 'code' in same.failure && same.failure.code === 'VALIDATION_ERROR',
     'one database as both source and target should be refused',
   );
+
+  // nextval() writes, so reading this view works only if the seed's transaction is not read-only.
+  await research.query(`
+    create sequence tvna.writes;
+    alter table tvna.areas rename to areas_table;
+    create view tvna.areas as
+      select district, district_km from tvna.areas_table where nextval('tvna.writes') > 0`);
+  const write = await Effect.runPromise(Effect.result(seedFromResearch(researchDb, db)));
+  assert(
+    write._tag === 'Failure' &&
+      write.failure instanceof DbFailure &&
+      databaseErrorMessage(write.failure.cause).includes('read-only transaction'),
+    'writing to the research database should be refused',
+  );
+}
+
+async function checkSearch(base: string): Promise<void> {
+  const search = async (query: string) => {
+    const response = await fetch(`${base}/api/v1/places?q=e2e%20search&${query}`);
+    return paginatedPlacesSchema.parse(await response.json()).items.map((item) => item.id);
+  };
+
+  // Same creation time and no rating, stored in reverse, so only the id can order them.
+  await pool.query(`
+    insert into place (id, name, area, category_id, price_range, rating, created_at)
+    select 'e2e-tie-' || n, 'e2e search', 'Daun Penh', 'eat', '{$1-5}'::text[], null::real, timestamp '2026-01-01'
+    from generate_series(6, 1, -1) n
+    union all
+    select 'e2e-rated', 'e2e search', 'Daun Penh', 'eat', '{$$}', 3, timestamp '2025-01-01'`);
+
+  const pages: string[] = [];
+  for (const page of [1, 2, 3, 4]) pages.push(...(await search(`limit=2&page=${page}`)));
+  assertEqual(
+    pages,
+    ['e2e-rated', ...[1, 2, 3, 4, 5, 6].map((n) => `e2e-tie-${n}`)],
+    'rated places first, then each unrated place exactly once',
+  );
+  assertEqual(await search('price_level=$$'), ['e2e-rated'], 'price filter');
 }
 
 async function checkApi(base: string): Promise<void> {
@@ -140,29 +177,24 @@ async function checkApi(base: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  assert(process.env.DATABASE_URL, 'DATABASE_URL required');
-  const researchUrl = new URL(process.env.DATABASE_URL);
-  researchUrl.pathname = `/${RESEARCH_DB}`;
-
   await removeSeededRows();
-  await pool.query(`drop database if exists ${RESEARCH_DB}`);
-  await pool.query(`create database ${RESEARCH_DB}`);
-  const research = new Pool({ connectionString: researchUrl.href });
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), {
     bodyParser: false,
     logger: false,
   });
 
   try {
-    await createResearch(research);
-    await checkSeed(research);
+    await withThrowawayDatabase(RESEARCH_DB, async (research) => {
+      await createResearch(research);
+      await checkSeed(research);
+    });
     await app.listen({ port: 0, host: '127.0.0.1' });
-    await checkApi(await app.getUrl());
-    console.log('[e2e-research-seed] PASS: first run, rerun, update, API shape');
+    const base = await app.getUrl();
+    await checkApi(base);
+    await checkSearch(base);
+    console.log('[e2e-research-seed] PASS: seed, rerun, update, read-only, API shape, search');
   } finally {
-    await research.end();
     await removeSeededRows();
-    await pool.query(`drop database ${RESEARCH_DB}`);
     await app.close();
   }
 }

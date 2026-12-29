@@ -65,4 +65,5 @@ jobs:
       - run: npm run seed:admin -w @repo/server
       - run: npm run test:e2e -w @repo/server
       - run: npm run test:e2e:users -w @repo/server
+      - run: npm run test:e2e:migration -w @repo/server
       - run: npm run test:e2e:research-seed -w @repo/server
