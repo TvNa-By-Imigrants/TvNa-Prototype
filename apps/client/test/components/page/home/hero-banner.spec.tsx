@@ -51,6 +51,15 @@ describe('HeroBanner slide copy', () => {
       screen.getByRole('heading', { name: 'Tatsuya Bookstore Cafe' }),
     ).toBeTruthy()
   })
+
+  it('labels partner slides with the kind of place, not an area name', () => {
+    localStorage.setItem('tvna-language', 'en')
+    renderBanner()
+
+    for (const kind of ['Bookstore Cafe', 'Restaurant', 'Park & Cafe', 'Arcade & Games']) {
+      expect(screen.getByText(`· ${kind}`)).toBeTruthy()
+    }
+  })
 })
 
 describe('HeroBanner labels characterization (T15)', () => {
