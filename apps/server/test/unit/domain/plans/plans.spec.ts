@@ -27,6 +27,7 @@ function row(
     place_image: '/cafe.webp',
     place_lat: null,
     place_lng: null,
+    place_google_maps_url: null,
     ...overrides,
   };
 }
@@ -42,6 +43,7 @@ describe('mapPlanRows', () => {
         place_name: 'Museum',
         place_lat: '11.56',
         place_lng: '104.92',
+        place_google_maps_url: null,
       }),
       row({
         plan_id: 'plan-2',
@@ -59,6 +61,7 @@ describe('mapPlanRows', () => {
         place_image: null,
         place_lat: null,
         place_lng: null,
+        place_google_maps_url: null,
       }),
     ]);
 
@@ -81,6 +84,17 @@ describe('mapPlanRows', () => {
     });
     expect(result.value[1]?.items).toEqual([]);
     expect(result.value[0]?.createdAt).toBe('2026-01-01T00:00:00.000Z');
+  });
+
+  it.each([
+    ['https://maps.app.goo.gl/AbC123', 'https://maps.app.goo.gl/AbC123'],
+    ['javascript:alert(1)', null],
+    ['https://maps.google.com/url?q=https://evil.com', null],
+    [null, null],
+  ])('returns the place link %s of an item as %s', (stored, expected) => {
+    const result = mapPlanRows([row({ place_google_maps_url: stored })]);
+
+    expect(result.ok && result.value[0]?.items[0]?.googleMapsUrl).toBe(expected);
   });
 
   it('returns an internal error for incomplete item rows', () => {

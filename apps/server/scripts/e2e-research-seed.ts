@@ -1,7 +1,12 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { paginatedPlacesSchema, placeSchema, planSchema } from '@repo/contracts';
+import {
+  paginatedPlacesSchema,
+  placeSchema,
+  planSchema,
+  planShareSchema,
+} from '@repo/contracts';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Effect } from 'effect';
 import type { Pool } from 'pg';
@@ -261,6 +266,30 @@ async function checkApi(base: string): Promise<void> {
     [[PIN.lat, PIN.lng], [null, null]],
     'saved plan coordinates come from the place',
   );
+
+  const share = await fetch(`${base}/api/v1/plans/${plan.id}/share`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, cookie },
+  });
+  const { token } = planShareSchema.parse(await share.json());
+  const links = async (path: string, headers?: Record<string, string>) =>
+    z
+      .object({ plan: planSchema })
+      .parse(await (await fetch(`${base}${path}`, { headers })).json())
+      .plan.items.map((item) => item.googleMapsUrl);
+  const readPlans = async (expected: (string | null)[], message: string) => {
+    assertEqual(await links(`/api/v1/plans/${plan.id}`, { cookie }), expected, `saved ${message}`);
+    assertEqual(await links(`/api/v1/plans/shared/${token}`), expected, `shared ${message}`);
+  };
+
+  assertEqual(
+    plan.items.map((item) => item.googleMapsUrl),
+    [PIN_LINK, null],
+    'new plan links, one of them unsafe',
+  );
+  await readPlans([PIN_LINK, null], 'plan links, one of them unsafe');
+  await pool.query(`update place set google_maps_url = $2 where id = $1`, [BARE_PLACE, SHORT_LINK]);
+  await readPlans([PIN_LINK, SHORT_LINK], 'plan links');
 }
 
 async function main(): Promise<void> {

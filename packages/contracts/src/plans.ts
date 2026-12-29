@@ -119,6 +119,7 @@ export const planItemSchema = z.object({
   image: z.string(),
   lat: z.number().nullable(),
   lng: z.number().nullable(),
+  googleMapsUrl: z.string().nullable().optional(),
   startTime: z.string().nullable(),
   endTime: z.string().nullable(),
   notes: z.string().nullable(),

@@ -53,7 +53,8 @@ function selectPlanRows(
         pl.area as place_area,
         coalesce(pl.photos->0->>'url', '') as place_image,
         pl.lat as place_lat,
-        pl.lng as place_lng
+        pl.lng as place_lng,
+        pl.google_maps_url as place_google_maps_url
       from day_plan p
       left join itinerary_item i on i.plan_id = p.id
       left join place pl on pl.id = i.place_id

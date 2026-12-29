@@ -1,5 +1,6 @@
 import { planSchema, type Plan } from '@repo/contracts';
 import { ERROR_CODES } from '../../common/errors/codes.ts';
+import { toGoogleMapsUrl } from '../places/google-maps.ts';
 import { domainError, type DomainError } from '../shared/errors.ts';
 import { err, ok, type Result } from '../shared/result.ts';
 import { toIso } from '../shared/timestamps.ts';
@@ -22,6 +23,7 @@ export type PlanJoinRow = {
   place_image: string | null;
   place_lat: number | string | null;
   place_lng: number | string | null;
+  place_google_maps_url: string | null;
 };
 
 export function mapPlanRows(rows: PlanJoinRow[]): Result<Plan[], DomainError> {
@@ -69,6 +71,7 @@ export function mapPlanRows(rows: PlanJoinRow[]): Result<Plan[], DomainError> {
       image: row.place_image,
       lat: row.place_lat === null ? null : Number(row.place_lat),
       lng: row.place_lng === null ? null : Number(row.place_lng),
+      googleMapsUrl: toGoogleMapsUrl(row.place_google_maps_url),
       startTime: row.start_time,
       endTime: row.end_time,
       notes: row.notes,
