@@ -91,6 +91,15 @@ describe('MapPage', () => {
     expect(screen.queryByRole('link', { name: /get directions/i })).toBeNull();
   });
 
+  it('renders no empty controls row for a place with neither coordinates nor link', async () => {
+    mockedFetchPlaceById.mockResolvedValueOnce({ ...place, lat: null, lng: null });
+    renderMapPage(place.id);
+
+    await screen.findByText('Coconut Park Cafe');
+    const row = screen.getByTitle('Map').nextElementSibling!;
+    expect(row.childElementCount).toBe(0);
+  });
+
   it('has no Google Maps link for a place without one', async () => {
     mockedFetchPlaceById.mockResolvedValueOnce({ ...place, googleMapsUrl: null });
     renderMapPage(place.id);

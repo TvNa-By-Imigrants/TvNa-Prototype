@@ -6,11 +6,6 @@ import { LanguageProvider } from '@/i18n';
 import { appEn } from '@/i18n/app-en';
 import type { Place } from '@repo/contracts';
 
-const mockNavigate = vi.fn();
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => mockNavigate,
-}));
-
 const mockPlace: Place = {
   id: 'tsutaya-bkk1',
   name: 'Tatsuya Bookstore Cafe',
@@ -397,11 +392,20 @@ describe('PlaceDetailPage price level characterization (T15)', () => {
       unmount();
     }
   });
+});
 
-  it('has no "View on Map" control, with or without a saved link', () => {
-    renderPage();
-    expect(screen.queryByRole('button', { name: /view on map/i })).toBeNull();
+describe('PlaceDetailPage Google Maps link', () => {
+  beforeEach(() => {
+    localStorage.setItem('tvna-language', 'en');
   });
+
+  it.each([['with', 'https://www.google.com/maps'], ['without', null]])(
+    'has no "View on Map" control %s a saved link',
+    (_, googleMapsUrl) => {
+      renderPage({ place: { ...mockPlace, googleMapsUrl } });
+      expect(screen.queryByRole('button', { name: /view on map/i })).toBeNull();
+    },
+  );
 
   describe('Open in Google Maps', () => {
     const googleMapsUrl = 'https://www.google.com/maps/place/Cafe/data=!3d11.5!4d104.9';
