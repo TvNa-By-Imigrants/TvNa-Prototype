@@ -156,8 +156,15 @@ Run these steps in `bash`. The backup is the only way back, so don't skip step 4
    compose exec -T db pg_restore --file=/dev/null < before-0010.dump
    ```
 
-5. Deploy the new server (with Compose, `compose up -d --build`). It applies
-   `0010`, then boots.
+5. Clear the URLs, then deploy the new server (with Compose,
+   `compose up -d --build`). It applies `0010`, then boots.
+
+   ```bash
+   unset DATABASE_URL NEW_DATABASE_URL
+   ```
+
+   A shell variable overrides `.env` and `.env.production`, so a URL left set would
+   send later Compose and `npm run` commands to this database.
 
 There is no down migration. To roll back, stop the server and restore the backup
 into a new, empty database. Anything written after the backup is lost.
@@ -171,5 +178,8 @@ compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" tvna_restored'
 compose exec -T db sh -c 'pg_restore --no-owner --exit-on-error -U "$POSTGRES_USER" --dbname=tvna_restored' < before-0010.dump
 ```
 
-Then point the server at the restored database (`DATABASE_URL`, or
-`POSTGRES_DB=tvna_restored` in `.env.production`) and deploy the old image.
+Run `unset DATABASE_URL NEW_DATABASE_URL` again, or the old server could still use
+the migrated database. Then point the server at the restored database and deploy the
+old image. With production Compose, set `POSTGRES_DB=tvna_restored` in
+`.env.production`; if that file also sets `DATABASE_URL`, change it too, because it
+takes priority over `POSTGRES_DB`.
