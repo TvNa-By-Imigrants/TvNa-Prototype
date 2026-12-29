@@ -130,6 +130,57 @@ describe('domain places', () => {
       expect(result.ok && result.value.category).toBe('Street food');
     });
 
+    const row = {
+      id: 'tvna_p_4',
+      name: 'Linked',
+      area: 'BKK1',
+      category: ['cafe'],
+      categoryId: 'cafe',
+      photos: [],
+    };
+
+    it.each([
+      ['https://www.google.com/maps/place/A/@11.5,104.8,17z/data=!3d11.6!4d104.9?entry=ttu'],
+      ['https://google.com/maps/place/A'],
+      ['https://www.google.com/maps/search/?api=1&query=Caf%C3%A9%20Riverside'],
+      ['https://www.google.com/maps'],
+      ['https://maps.google.com/?cid=123'],
+      ['https://maps.app.goo.gl/AbC123'],
+      ['https://goo.gl/maps/AbC123'],
+    ])('returns the Google Maps link %s', (googleMapsUrl) => {
+      const result = mapPlaceRow({ ...row, googleMapsUrl });
+      expect(result.ok && result.value.googleMapsUrl).toBe(googleMapsUrl);
+    });
+
+    it.each([
+      [null],
+      [undefined],
+      [''],
+      ['not a url'],
+      ['/maps/place/A'],
+      ['http://www.google.com/maps/place/A'],
+      ['javascript:alert(1)'],
+      ['javascript://www.google.com/maps/%0Aalert(1)'],
+      ['data:text/html,hello'],
+      ['https://evil.com/maps/place/A'],
+      ['https://google.com.evil.com/maps/place/A'],
+      ['https://www.google.com.evil.com/maps'],
+      ['https://evilgoogle.com/maps'],
+      ['https://www.google.com@evil.com/maps'],
+      ['https://evil.com@www.google.com/maps'],
+      ['https://user:secret@maps.app.goo.gl/AbC123'],
+      ['https://evil.com\\@www.google.com/maps'],
+      ['https://www.google.com:8443/maps'],
+      ['https://www.google.com/url?q=https://evil.com'],
+      ['https://www.google.com/maps/../url?q=https://evil.com'],
+      ['https://www.google.com/mapsevil'],
+      ['https://goo.gl/AbC123'],
+    ])('returns null, not an error, for the link %j', (googleMapsUrl) => {
+      const result = mapPlaceRow({ ...row, googleMapsUrl });
+      expect(result.ok).toBe(true);
+      expect(result.ok && result.value.googleMapsUrl).toBeNull();
+    });
+
     it('does not crash on a place without photos', () => {
       const result = mapPlaceRow({
         id: 'tvna_p_2',
