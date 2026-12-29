@@ -1,4 +1,5 @@
 export * from './errors.ts';
+export * from './google-maps.ts';
 export * from './auth.ts';
 export * from './places.ts';
 export * from './plans.ts';

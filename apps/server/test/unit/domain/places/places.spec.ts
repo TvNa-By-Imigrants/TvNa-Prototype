@@ -145,6 +145,7 @@ describe('domain places', () => {
       ['https://www.google.com/maps/search/?api=1&query=Caf%C3%A9%20Riverside'],
       ['https://www.google.com/maps'],
       ['https://maps.google.com/?cid=123'],
+      ['https://maps.google.com/maps?q=urls'],
       ['https://maps.app.goo.gl/AbC123'],
       ['https://goo.gl/maps/AbC123'],
     ])('returns the Google Maps link %s', (googleMapsUrl) => {
@@ -175,6 +176,9 @@ describe('domain places', () => {
       ['https://www.google.com/maps/../url?q=https://evil.com'],
       ['https://www.google.com/mapsevil'],
       ['https://goo.gl/AbC123'],
+      ['https://maps.google.com/url?q=https://evil.com'],
+      ['https://maps.google.com//url?q=https://evil.com'],
+      ['https://maps.google.com/%75rl?q=https://evil.com'],
     ])('returns null, not an error, for the link %j', (googleMapsUrl) => {
       const result = mapPlaceRow({ ...row, googleMapsUrl });
       expect(result.ok).toBe(true);
