@@ -178,20 +178,7 @@ describe('PlaceDetailPage (DE Design)', () => {
     });
   });
 
-  describe('Action Triggers ("View on Map" and "Add to Plan")', () => {
-    it('triggers "View on Map" and navigates to /map', async () => {
-      const user = userEvent.setup();
-      const onViewOnMap = vi.fn();
-      renderPage({ onViewOnMap });
-
-      // There are both desktop and mobile CTA buttons
-      const mapButtons = screen.getAllByRole('button', { name: /view on map/i });
-      expect(mapButtons.length).toBeGreaterThan(0);
-
-      await user.click(mapButtons[0]!);
-      expect(onViewOnMap).toHaveBeenCalledWith(mockPlace);
-    });
-
+  describe('Action Triggers ("Add to Plan")', () => {
     it('triggers "Add to Plan" with visual checkmark confirmation', async () => {
       const user = userEvent.setup();
       const onAddToPlan = vi.fn();
@@ -288,32 +275,6 @@ describe('PlaceDetailPage (DE Design)', () => {
     });
   });
 
-  describe('Characterization: View on Map callback vs navigation', () => {
-    it('calls onViewOnMap with the place and does not navigate when provided', async () => {
-      const user = userEvent.setup();
-      const onViewOnMap = vi.fn();
-      renderPage({ onViewOnMap });
-
-      await user.click(screen.getAllByRole('button', { name: /view on map/i })[0]!);
-
-      expect(onViewOnMap).toHaveBeenCalledWith(mockPlace);
-      expect(mockNavigate).not.toHaveBeenCalled();
-    });
-
-    it('navigates to /map with the place id when onViewOnMap is not provided', async () => {
-      const user = userEvent.setup();
-      renderPage();
-
-      await user.click(screen.getAllByRole('button', { name: /view on map/i })[0]!);
-
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: '/map',
-        search: { place: mockPlace.id },
-      });
-      expect(mockNavigate).toHaveBeenCalledTimes(1);
-    });
-  });
-
   describe('Characterization: Add to Plan across both CTAs', () => {
     it('calls onAddToPlan once and marks both CTAs as added', async () => {
       const user = userEvent.setup();
@@ -370,14 +331,13 @@ describe('PlaceDetailPage (DE Design)', () => {
   });
 
   describe('Characterization: mobile CTA bar', () => {
-    it('renders its own View on Map and Add to Plan controls inside the mobile CTA bar', () => {
+    it('renders its own Add to Plan control inside the mobile CTA bar', () => {
       renderPage();
 
       const bar = document.querySelector('[data-slot="mobile-cta-bar"]');
       expect(bar).not.toBeNull();
 
       const mobile = within(bar as HTMLElement);
-      expect(mobile.getByRole('button', { name: /view on map/i })).toBeDefined();
       expect(mobile.getByRole('button', { name: /add to plan/i })).toBeDefined();
     });
   });
@@ -436,6 +396,11 @@ describe('PlaceDetailPage price level characterization (T15)', () => {
       expect(screen.getByText(description)).toBeDefined();
       unmount();
     }
+  });
+
+  it('has no "View on Map" control, with or without a saved link', () => {
+    renderPage();
+    expect(screen.queryByRole('button', { name: /view on map/i })).toBeNull();
   });
 
   describe('Open in Google Maps', () => {
