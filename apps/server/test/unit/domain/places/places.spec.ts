@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculatePagination,
+  isValidTikTokVideoUrl,
   mapPlaceRow,
   validatePlacesQuery,
 } from '../../../../src/domain/places/places.ts';
@@ -87,8 +88,79 @@ describe('domain places', () => {
           '/assets/tsutaya.webp',
           '/assets/tsutaya-interior.webp',
         ]);
+        expect(result.value.sourceVideos).toEqual([]);
       }
     });
 
+    it('maps multiple sourceVideos including null creator and coverUrl', () => {
+      const result = mapPlaceRow(
+        {
+          id: 'tsutaya',
+          name: 'Tatsuya Bookstore Cafe',
+          area: 'BKK1',
+          category: 'Cafe',
+          categoryId: 'cafe',
+          image: '/assets/tsutaya.webp',
+          photos: [],
+        },
+        [
+          {
+            id: 'sv-1',
+            placeId: 'tsutaya',
+            videoUrl: 'https://www.tiktok.com/@alice/video/111',
+            creator: '@alice',
+            coverUrl: 'https://cdn.example.com/111.jpg',
+          },
+          {
+            id: 'sv-2',
+            placeId: 'tsutaya',
+            videoUrl: 'https://www.tiktok.com/@bob/video/222',
+            creator: null,
+            coverUrl: null,
+          },
+        ],
+      );
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.value.sourceVideos).toEqual([
+          {
+            videoUrl: 'https://www.tiktok.com/@alice/video/111',
+            creator: '@alice',
+            coverUrl: 'https://cdn.example.com/111.jpg',
+          },
+          {
+            videoUrl: 'https://www.tiktok.com/@bob/video/222',
+            creator: null,
+            coverUrl: null,
+          },
+        ]);
+      }
+    });
+  });
+
+  describe('isValidTikTokVideoUrl', () => {
+    it('accepts valid https TikTok video links', () => {
+      expect(
+        isValidTikTokVideoUrl('https://www.tiktok.com/@smilephotos7/video/7651894070515731733'),
+      ).toBe(true);
+      expect(
+        isValidTikTokVideoUrl('https://tiktok.com/@handle/video/123?is_from_webapp=1'),
+      ).toBe(true);
+      expect(
+        isValidTikTokVideoUrl('https://m.tiktok.com/@handle/video/123/'),
+      ).toBe(true);
+    });
+
+    it('rejects non-TikTok, non-https, spoofed-host, short, and photo links', () => {
+      expect(isValidTikTokVideoUrl('https://www.youtube.com/watch?v=123')).toBe(false);
+      expect(isValidTikTokVideoUrl('http://www.tiktok.com/@handle/video/123')).toBe(false);
+      expect(isValidTikTokVideoUrl('https://tiktok.com.example.com/@handle/video/123')).toBe(false);
+      expect(isValidTikTokVideoUrl('https://tiktok.com@evil.com/@handle/video/123')).toBe(false);
+      expect(isValidTikTokVideoUrl('https://vm.tiktok.com/ZM12345/')).toBe(false);
+      expect(isValidTikTokVideoUrl('https://vt.tiktok.com/ZS12345/')).toBe(false);
+      expect(isValidTikTokVideoUrl('https://www.tiktok.com/@handle/photo/123')).toBe(false);
+      expect(isValidTikTokVideoUrl('not-a-url')).toBe(false);
+    });
   });
 });

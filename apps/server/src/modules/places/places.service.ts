@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Effect } from 'effect';
-import { and, count, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
 import { InjectDrizzle } from '@nest-native/drizzle';
 import {
   type PaginatedPlaces,
@@ -8,7 +8,7 @@ import {
 } from '@repo/contracts';
 import { ERROR_CODES } from '../../common/errors/codes.ts';
 import type { AppDatabase } from '../../database.ts';
-import { place } from '../../db/schema.ts';
+import { place, placeSourceVideo } from '../../db/schema.ts';
 import {
   DbFailure,
   tryDb,
@@ -137,7 +137,15 @@ export class PlacesService {
           );
         }
 
-        return yield* fromResult(mapPlaceRow(row));
+        const sourceVideoRows = yield* tryDb(() =>
+          self.db
+            .select()
+            .from(placeSourceVideo)
+            .where(eq(placeSourceVideo.placeId, row.id))
+            .orderBy(asc(placeSourceVideo.createdAt), asc(placeSourceVideo.id)),
+        );
+
+        return yield* fromResult(mapPlaceRow(row, sourceVideoRows));
       }),
       { idempotent: true, timeoutMs: 5000 },
     );
