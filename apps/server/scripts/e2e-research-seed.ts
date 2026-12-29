@@ -11,7 +11,10 @@ import { databaseErrorMessage } from '../src/common/db.ts';
 import { DbFailure } from '../src/common/effect/index.ts';
 import { db, pool } from '../src/database.ts';
 import { schema } from '../src/db/schema.ts';
-import { seedFromResearch } from '../src/modules/places/research-seed.ts';
+import {
+  seedFromResearch,
+  type ResearchSeedReport,
+} from '../src/modules/places/research-seed.ts';
 import {
   assert,
   assertEqual,
@@ -23,6 +26,11 @@ const ORIGIN = 'http://localhost:3000';
 const RESEARCH_DB = 'tvna_research_e2e';
 const PLACE = 'e2e-place';
 const BARE_PLACE = 'e2e-bare-place';
+const PIN_LINK =
+  'https://www.google.com/maps/place/Stall/@11.58,104.87,17z/data=!8m2!3d11.5821775!4d104.8805887';
+const SHORT_LINK = 'https://maps.app.goo.gl/AbC123';
+// lat and lng are `real` columns, which keep about seven digits.
+const PIN = { lat: 11.582177, lng: 104.88059 };
 
 async function removeSeededRows(): Promise<void> {
   await pool.query(`delete from day_plan where title = 'e2e research seed'`);
@@ -55,7 +63,61 @@ async function createResearch(research: Pool): Promise<void> {
       ('${BARE_PLACE}', 'Bare Place', 'Daun Penh', '{}', '{}', '{}', '[]', '[]'),
       ('e2e-broken', 'Broken', 'Daun Penh', '{}', '{}', '{}', '[null]', '[]'),
       ('e2e-no-area', 'Nowhere', null, '{}', '{}', '{}', '[]', '[{"clip_id": "e2e-unused-clip"}]');
+    update tvna.final_dataset set google_maps_url = '${PIN_LINK}' where place_id = '${PLACE}';
+    update tvna.final_dataset set google_maps_url = '${SHORT_LINK}' where place_id = '${BARE_PLACE}';
   `);
+}
+
+async function coordinates(): Promise<unknown[]> {
+  const { rows } = await pool.query(
+    `select lat, lng, updated_at::text from place where id in ($1, $2) order by id desc`,
+    [PLACE, BARE_PLACE],
+  );
+  return rows;
+}
+
+// Runs on the two places already seeded, and leaves PLACE with the pin's coordinates.
+async function checkCoordinates(
+  research: Pool,
+  seed: () => Promise<ResearchSeedReport>,
+): Promise<void> {
+  const position = async () =>
+    (await coordinates()).map((row) => {
+      const { lat, lng } = row as { lat: number | null; lng: number | null };
+      return [lat, lng];
+    });
+  const pinned = [PIN.lat, PIN.lng];
+  const empty = [null, null];
+  assertEqual(await position(), [pinned, empty], 'coordinates on insert: pin and short link');
+
+  // As seeded before coordinates were derived.
+  await pool.query(`update place set lat = null, lng = null where id = $1`, [PLACE]);
+  const filled = await seed();
+  assertEqual(filled.places, { inserted: 0, updated: 1, unchanged: 1 }, 'fill coordinates');
+  assertEqual(await position(), [pinned, empty], 'filled coordinates');
+
+  const before = await coordinates();
+  const rerun = await seed();
+  assertEqual(rerun.places, { inserted: 0, updated: 0, unchanged: 2 }, 'rerun after filling');
+  assertEqual(await coordinates(), before, 'rerun leaves coordinates and updated_at alone');
+
+  // Coordinates the website already has, even only one of them, are never replaced.
+  for (const [lat, lng] of [[1.5, 2.5], [1.5, null], [null, 2.5]]) {
+    await pool.query(`update place set lat = $2, lng = $3 where id = $1`, [PLACE, lat, lng]);
+    const kept = await seed();
+    assertEqual(kept.places, { inserted: 0, updated: 0, unchanged: 2 }, 'website coordinates');
+    assertEqual((await position())[0], [lat, lng], 'website coordinates kept');
+
+    await research.query(
+      `update tvna.final_dataset set popularity = popularity + 1 where place_id = $1`,
+      [PLACE],
+    );
+    assertEqual((await seed()).places.updated, 1, 'research change');
+    assertEqual((await position())[0], [lat, lng], 'website coordinates kept on update');
+  }
+
+  await pool.query(`update place set lat = null, lng = null where id = $1`, [PLACE]);
+  await seed();
 }
 
 async function checkSeed(research: Pool): Promise<void> {
@@ -75,6 +137,8 @@ async function checkSeed(research: Pool): Promise<void> {
   const second = await seed();
   assertEqual(second.places, { inserted: 0, updated: 0, unchanged: 2 }, 'rerun places');
   assertEqual(second.clips, { inserted: 0, updated: 0, unchanged: 1 }, 'rerun clips');
+
+  await checkCoordinates(research, seed);
 
   await pool.query(
     `update place set name_km = 'ខ្មែរ', rating = 4.5, is_partnered = true, address = 'St 1',
@@ -152,10 +216,20 @@ async function checkApi(base: string): Promise<void> {
     ['Street food', 'eat', 'https://img.test/1', ['https://img.test/1'], 'Mon 7-9, Sun 8-9', null],
     'place response',
   );
+  assertEqual([place.googleMapsUrl, place.lat, place.lng], [PIN_LINK, PIN.lat, PIN.lng], 'place link');
+  const short = placeSchema.parse(await get(`/api/v1/places/${BARE_PLACE}`));
+  assertEqual([short.googleMapsUrl, short.lat, short.lng], [SHORT_LINK, null, null], 'short link');
   const found = paginatedPlacesSchema.parse(
     await get('/api/v1/places?q=Noodle%20House'),
   );
   assertEqual(found.items.map((p) => p.id), [PLACE], 'place search');
+  assertEqual(found.items.map((p) => p.googleMapsUrl), [PIN_LINK], 'place search link');
+
+  await pool.query(`update place set google_maps_url = 'javascript:alert(1)' where id = $1`, [
+    BARE_PLACE,
+  ]);
+  const unsafe = placeSchema.parse(await get(`/api/v1/places/${BARE_PLACE}`));
+  assertEqual(unsafe.googleMapsUrl, null, 'unsafe link');
 
   const signIn = await fetch(`${base}/api/auth/sign-in/email`, {
     method: 'POST',
@@ -179,6 +253,14 @@ async function checkApi(base: string): Promise<void> {
     ['https://img.test/1', ''],
     'plan images, with and without a photo',
   );
+  const saved = z
+    .object({ plan: planSchema })
+    .parse(await (await fetch(`${base}/api/v1/plans/${plan.id}`, { headers: { cookie } })).json());
+  assertEqual(
+    saved.plan.items.map((item) => [item.lat, item.lng]),
+    [[PIN.lat, PIN.lng], [null, null]],
+    'saved plan coordinates come from the place',
+  );
 }
 
 async function main(): Promise<void> {
@@ -198,7 +280,7 @@ async function main(): Promise<void> {
     const base = await app.getUrl();
     await checkApi(base);
     await checkSearch(base);
-    console.log('[e2e-research-seed] PASS: seed, rerun, update, read-only, API shape, search');
+    console.log('[e2e-research-seed] PASS: seed, rerun, coordinates, update, read-only, API shape, search');
   } finally {
     await removeSeededRows();
     await app.close();

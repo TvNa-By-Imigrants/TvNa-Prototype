@@ -146,7 +146,8 @@ function upsertClips(tx: EffectTransactionClient, rows: ResearchSeed['clips']) {
   );
 }
 
-// The columns research owns. Every other place column belongs to the website and is never written here.
+// The columns research owns. Every other place column belongs to the website and is never written
+// here, except lat and lng, which `upsertPlaces` only fills while both are empty.
 const researchPlaceColumns = {
   name: place.name,
   area: place.area,
@@ -161,7 +162,14 @@ const researchPlaceColumns = {
   menuItems: place.menuItems,
   mentions: place.mentions,
   publishedAt: place.publishedAt,
-} satisfies Record<keyof Omit<ResearchSeed['places'][number], 'id'>, PgColumn>;
+} satisfies Record<keyof Omit<ResearchSeed['places'][number], 'id' | 'lat' | 'lng'>, PgColumn>;
+
+// Coordinates are a pair: half of one is never completed from the research link.
+const noCoordinates = sql`(${place.lat} is null and ${place.lng} is null)`;
+
+function fillCoordinate(column: PgColumn): SQL {
+  return sql`case when ${noCoordinates} then ${excluded(column)} else ${column} end`;
+}
 
 function upsertPlaces(tx: EffectTransactionClient, rows: ResearchSeed['places']) {
   return tryDb(async () =>
@@ -181,9 +189,12 @@ function upsertPlaces(tx: EffectTransactionClient, rows: ResearchSeed['places'])
                     excluded(column),
                   ]),
                 ),
+                lat: fillCoordinate(place.lat),
+                lng: fillCoordinate(place.lng),
                 updatedAt: sql`now()`,
               },
-              setWhere: anyChanged(Object.values(researchPlaceColumns)),
+              setWhere: sql`${anyChanged(Object.values(researchPlaceColumns))}
+                or (${noCoordinates} and ${excluded(place.lat)} is not null)`,
             })
             .returning({ inserted }),
     ),
@@ -192,7 +203,8 @@ function upsertPlaces(tx: EffectTransactionClient, rows: ResearchSeed['places'])
 
 /**
  * Copies areas, clips and places from the research database into the website database.
- * Safe to repeat: rows keep their ids, and only rows whose research values changed are updated.
+ * Safe to repeat: rows keep their ids, and only rows whose research values changed, or whose empty
+ * coordinates can now be filled, are updated.
  */
 export function seedFromResearch(
   research: AppDatabase,

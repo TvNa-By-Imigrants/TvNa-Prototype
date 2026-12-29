@@ -62,7 +62,10 @@ changes nothing. Give those places a district name, then migrate again.
 `seed:research` reads `RESEARCH_DATABASE_URL` in a read-only transaction and
 writes to `DATABASE_URL` in one transaction. Run it again to pick up changes: ids
 are kept, only changed rows are updated, and the website-only columns are never
-overwritten. It lists places it skips (no area, no name, or malformed photos or
+overwritten. The one exception is `lat` and `lng`: while both are empty, it fills
+them from the pin (`!3d<lat>!4d<lng>`) in the place's Google Maps link, so running
+it again also fills places seeded without them. A short link has no pin, and
+coordinates already set are kept even if the link changes. It lists places it skips (no area, no name, or malformed photos or
 mentions) and mentions whose clip does not exist. It does not delete places that were removed from research.
 
 ## Time zone

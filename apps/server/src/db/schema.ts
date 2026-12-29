@@ -104,7 +104,8 @@ export type PlaceMention = { clip_id: string; speaker_opinion: string | null };
 
 // Matches the research database's tvna.final_dataset, plus website-only columns
 // (name_km, province, rating, reviews_count, is_24_hours, is_partnered, address,
-// description, lat, lng, tags) that the research seed never writes.
+// description, lat, lng, tags) that the research seed never writes, except that it fills
+// lat and lng from the Google Maps link while both are empty.
 export const place = pgTable(
   'place',
   {
