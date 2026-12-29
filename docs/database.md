@@ -81,7 +81,11 @@ as a one-off step before deploying the new image. The entrypoint ignores
 arguments, so replace it:
 
 ```bash
+# development
 docker compose run --rm --entrypoint npm server run db:migrate
+# production
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  run --rm --entrypoint npm server run db:migrate
 ```
 
 Migrations are additive by default. For destructive changes, ship an
@@ -94,18 +98,78 @@ the type of `place.category` and `place.photos`. An older server still starts an
 passes its health check on the new schema, but every place request, and every plan
 request, fails. Don't run `0010` as a one-off step while the old server is up.
 
-1. Check for areas that would stop the migration:
-   `select distinct area from place;` (see [Place data](#place-data)).
-2. Stop the old server, or accept a short outage while the new one starts.
-3. Back up the database:
-   `pg_dump --format=custom --file=before-0010.dump "$DATABASE_URL"`.
-4. Deploy the new server. It applies `0010`, then boots.
+Run these steps in `bash`. The backup is the only way back, so don't skip step 4.
 
-There is no down migration. To roll back, stop the server, restore the backup
-into a new, empty database, point `DATABASE_URL` at it, and deploy the old image:
+1. Choose how to reach the database.
+   - **By URL.** Set the variable in your shell; these commands don't read `.env`.
+     Encode special characters in the password, such as `@` as `%40`. The server
+     accepts a plain `@`, but `pg_dump` takes the rest of the password as the host.
+
+     ```bash
+     export DATABASE_URL='postgresql://user:p%40ssword@host:5432/database'
+     ```
+
+     `pg_dump` must be at least the server's major version. If yours is older or
+     missing, put this before each `psql`, `pg_dump` and `pg_restore` command:
+
+     ```bash
+     docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD":/w -w /w postgres:17-alpine
+     ```
+
+   - **Production Compose.** The `db` service publishes no port, so run the tools
+     inside it. This is only for the Compose database: if `DATABASE_URL` in
+     `.env.production` names another server, use the URL commands.
+
+     ```bash
+     compose() { docker compose --env-file .env.production -f docker-compose.prod.yml "$@"; }
+     ```
+
+2. Look for areas that would stop the migration (see [Place data](#place-data)):
+
+   ```bash
+   # by URL
+   psql "${DATABASE_URL:?}" -c 'select distinct area from place'
+   # production Compose
+   compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select distinct area from place"'
+   ```
+
+3. Stop the old server, so that nothing is written after the backup (with Compose,
+   `compose stop server`). Then back up:
+
+   ```bash
+   # by URL
+   pg_dump --format=custom --file=before-0010.dump "${DATABASE_URL:?}"
+   # production Compose
+   compose exec -T db sh -c 'pg_dump --format=custom -U "$POSTGRES_USER" "$POSTGRES_DB"' > before-0010.dump
+   ```
+
+4. **Check the backup. Don't deploy unless both commands succeed** and the first
+   prints a line with `TABLE DATA public place`. The second reads the whole file, so
+   it also catches a cut-off one.
+
+   ```bash
+   # by URL
+   pg_restore --list before-0010.dump | grep 'TABLE DATA public place '
+   pg_restore --file=/dev/null before-0010.dump
+   # production Compose
+   compose exec -T db pg_restore --list < before-0010.dump | grep 'TABLE DATA public place '
+   compose exec -T db pg_restore --file=/dev/null < before-0010.dump
+   ```
+
+5. Deploy the new server (with Compose, `compose up -d --build`). It applies
+   `0010`, then boots.
+
+There is no down migration. To roll back, stop the server and restore the backup
+into a new, empty database. Anything written after the backup is lost.
 
 ```bash
-pg_restore --no-owner --dbname="$NEW_DATABASE_URL" before-0010.dump
+# by URL: create the empty database first, and encode this password too
+export NEW_DATABASE_URL='postgresql://user:p%40ssword@host:5432/new_database'
+pg_restore --no-owner --exit-on-error --dbname="${NEW_DATABASE_URL:?}" before-0010.dump
+# production Compose
+compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" tvna_restored'
+compose exec -T db sh -c 'pg_restore --no-owner --exit-on-error -U "$POSTGRES_USER" --dbname=tvna_restored' < before-0010.dump
 ```
 
-Anything written after the backup is lost.
+Then point the server at the restored database (`DATABASE_URL`, or
+`POSTGRES_DB=tvna_restored` in `.env.production`) and deploy the old image.

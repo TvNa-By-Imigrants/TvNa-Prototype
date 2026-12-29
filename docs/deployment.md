@@ -34,7 +34,11 @@ one-off container. The Compose files leave it out because the running server doe
 not need it:
 
 ```bash
+# development
 docker compose run --rm -e RESEARCH_DATABASE_URL --entrypoint npm server run seed:research
+# production
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  run --rm -e RESEARCH_DATABASE_URL --entrypoint npm server run seed:research
 ```
 
 For production, use the standalone production Compose file:
