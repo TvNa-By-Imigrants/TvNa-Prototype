@@ -244,7 +244,7 @@ describe('PlanPage', () => {
       ).toBeDefined();
     });
 
-    it('does not pass Enter, Space or pointer down on to the drag handle', () => {
+    it('does not pass Enter or Space on to the drag handle', () => {
       store([shortLinkStop]);
       renderPlanPage();
       const link = screen.getByRole('link', { name: /in google maps/i });
@@ -252,9 +252,25 @@ describe('PlanPage', () => {
       // Not prevented, so the browser still follows the link.
       expect(fireEvent.keyDown(link, { code: 'Enter', key: 'Enter' })).toBe(true);
       expect(fireEvent.keyDown(link, { code: 'Space', key: ' ' })).toBe(true);
-      expect(fireEvent.pointerDown(link, { button: 0, isPrimary: true })).toBe(true);
       const card = screen.getByRole('button', { name: /drag to reorder/i });
       expect(card.getAttribute('aria-pressed')).toBeNull();
+    });
+
+    it('starts no drag when the pointer moves from the link', () => {
+      store([shortLinkStop]);
+      renderPlanPage();
+      const card = screen.getByRole('button', { name: /drag to reorder/i });
+      const dragFrom = (element: Element) => {
+        fireEvent.pointerDown(element, { button: 0, isPrimary: true, clientX: 0, clientY: 0 });
+        fireEvent.pointerMove(document, { clientX: 0, clientY: 20 });
+        const dragging = card.getAttribute('aria-pressed') === 'true';
+        fireEvent.pointerUp(document);
+        return dragging;
+      };
+
+      expect(dragFrom(screen.getByRole('link', { name: /in google maps/i }))).toBe(false);
+      // The same movement elsewhere on the card does start one.
+      expect(dragFrom(screen.getByText('No Coordinates Place'))).toBe(true);
     });
 
     it.each([
